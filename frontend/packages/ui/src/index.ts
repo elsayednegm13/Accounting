@@ -1,0 +1,121 @@
+import './styles/index.css';
+
+// Utilities
+export { cn } from './lib/cn';
+
+// Providers & Notifications
+export {
+  AccountingUiProvider,
+  ThemeProvider,
+  useAccountingUi,
+  type AccountingUiContextValue,
+  type AccountingUiProviderProps,
+  type Direction,
+  type ResolvedThemeMode,
+  type ThemeMode,
+} from './providers/AccountingUiProvider';
+export { notify, type NotifyPromiseMessages } from './providers/notify';
+
+// CSS Grid & Layout System
+export {
+  Grid,
+  GridItem,
+  type GridColumns,
+  type GridGap,
+  type GridItemProps,
+  type GridProps,
+  type GridSpan,
+} from './components/layout/Grid';
+export { AppShell, type AppShellProps } from './components/layout/AppShell';
+export { PageHeader, type BreadcrumbItem, type PageHeaderProps } from './components/layout/PageHeader';
+export { SectionCard, type SectionCardProps } from './components/layout/SectionCard';
+export { KpiCard, type KpiCardProps, type KpiTrendDirection } from './components/layout/KpiCard';
+
+// Primitives
+export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from './components/primitives/Button';
+export { Input, type InputProps } from './components/primitives/Input';
+export { Textarea, type TextareaProps } from './components/primitives/Textarea';
+export { Label, type LabelProps } from './components/primitives/Label';
+export { Badge, type BadgeProps, type BadgeVariant } from './components/primitives/Badge';
+export {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from './components/primitives/Card';
+export { Tabs, TabsContent, TabsList, TabsTrigger } from './components/primitives/Tabs';
+export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './components/primitives/Tooltip';
+export { Skeleton } from './components/primitives/Skeleton';
+export { EmptyState, type EmptyStateProps } from './components/primitives/EmptyState';
+export {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuPortal,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from './components/primitives/DropdownMenu';
+export {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogOverlay,
+  DialogPortal,
+  DialogTitle,
+  DialogTrigger,
+  type DialogContentProps,
+  type DialogSize,
+} from './components/primitives/Dialog';
+export { ConfirmDialog, type ConfirmDialogProps } from './components/primitives/ConfirmDialog';
+export {
+  Sheet,
+  SheetBody,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+  type SheetContentProps,
+  type SheetSide,
+} from './components/primitives/Sheet';
+export {
+  DataTable,
+  type DataTableColumn,
+  type DataTableProps,
+} from './components/primitives/DataTable';
+export { FinancialAmount, type FinancialAmountProps } from './components/primitives/FinancialAmount';
+
+// Odoo-Style Smart Components
+export {
+  SmartSelect,
+  type SmartSelectOption,
+  type SmartSelectProps,
+} from './components/smart/SmartSelect';
+export {
+  SmartStatButtons,
+  type SmartStatButtonItem,
+  type SmartStatButtonsProps,
+} from './components/smart/SmartStatButtons';
+export {
+  StatusRibbon,
+  type StatusRibbonProps,
+  type StatusRibbonStep,
+} from './components/smart/StatusRibbon';
+export {
+  SmartLineItemsGrid,
+  createEmptyLineItem,
+  type SmartLineItemRow,
+  type SmartLineItemsGridLabels,
+  type SmartLineItemsGridProps,
+} from './components/smart/SmartLineItemsGrid';
