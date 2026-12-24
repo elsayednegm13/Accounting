@@ -1,0 +1,162 @@
+# ==============================================================================
+# Accounting Multi-Tenant SaaS & Dual POS — Monorepo .gitignore
+# ==============================================================================
+
+# Keep directory placeholders
+!.gitkeep
+!**/.gitkeep
+
+# ------------------------------------------------------------------------------
+# Environment & Secrets
+# ------------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+secrets/
+
+# ------------------------------------------------------------------------------
+# PHP / Laravel / Composer
+# ------------------------------------------------------------------------------
+vendor/
+composer.phar
+auth.json
+.phpunit.result.cache
+.pest/
+.php-cs-fixer.cache
+_ide_helper.php
+_ide_helper_models.php
+.phpstorm.meta.php
+
+# Laravel storage & caches
+storage/*.key
+storage/logs/*.log
+storage/framework/cache/*
+!storage/framework/cache/.gitignore
+!storage/framework/cache/data/
+storage/framework/cache/data/*
+storage/framework/sessions/*
+!storage/framework/sessions/.gitignore
+storage/framework/testing/*
+storage/framework/views/*
+!storage/framework/views/.gitignore
+storage/app/tenants/*
+storage/app/private/*
+storage/app/public/*
+!storage/app/public/.gitignore
+
+bootstrap/cache/*
+!bootstrap/cache/.gitignore
+
+public/build/
+public/hot
+public/storage
+
+# ------------------------------------------------------------------------------
+# Node.js / pnpm / Next.js / Vite / Turborepo
+# ------------------------------------------------------------------------------
+node_modules/
+.pnpm-store/
+.pnpm-debug.log*
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+
+.next/
+out/
+dist/
+dist-ssr/
+build/
+.turbo/
+.vite/
+.vercel/
+.cache/
+*.tsbuildinfo
+next-env.d.ts
+
+# PWA generated artifacts
+public/sw.js
+public/sw.js.map
+public/workbox-*.js
+public/workbox-*.js.map
+
+# ------------------------------------------------------------------------------
+# Testing, QA & Coverage
+# ------------------------------------------------------------------------------
+coverage/
+.nyc_output/
+.vitest/
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+junit.xml
+clover.xml
+
+# ------------------------------------------------------------------------------
+# Docker & Local Infrastructure Data
+# ------------------------------------------------------------------------------
+docker-compose.override.yml
+docker-compose.local.yml
+docker/data/
+docker/volumes/
+docker/certs/
+docker/logs/
+*.pid
+*.sock
+
+# ------------------------------------------------------------------------------
+# IDEs & Editors
+# ------------------------------------------------------------------------------
+.idea/
+.fleet/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+*~
+*.sublime-project
+*.sublime-workspace
+
+# ------------------------------------------------------------------------------
+# Operating Systems
+# ------------------------------------------------------------------------------
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+
+# Linux
+.directory
+.Trash-*
+
+# ------------------------------------------------------------------------------
+# General Logs & Temporary Files
+# ------------------------------------------------------------------------------
+*.log
+*.tmp
+*.temp
+tmp/
+temp/
