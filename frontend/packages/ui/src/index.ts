@@ -15,6 +15,11 @@ export {
   type ThemeMode,
 } from './providers/AccountingUiProvider';
 export { notify, type NotifyPromiseMessages } from './providers/notify';
+export {
+  ErrorBoundary,
+  type ErrorBoundaryFallbackContext,
+  type ErrorBoundaryProps,
+} from './components/feedback/ErrorBoundary';
 
 // CSS Grid & Layout System
 export {

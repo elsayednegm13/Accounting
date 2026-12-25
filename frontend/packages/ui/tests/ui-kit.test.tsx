@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  Button,
   Dialog,
   DialogBody,
   DialogContent,
@@ -10,6 +11,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  ErrorBoundary,
   FinancialAmount,
   SmartLineItemsGrid,
   SmartSelect,
@@ -274,5 +276,77 @@ describe('SmartStatButtons, StatusRibbon, and Flex-Scroll Dialog', () => {
 
     const body = screen.getByTestId('scroll-body');
     expect(body).toHaveClass('min-h-0', 'flex-1', 'overflow-y-auto');
+  });
+});
+
+describe('Button asChild (Radix Slot) and ErrorBoundary', () => {
+  it('renders Button with asChild cleanly for both idle and loading states without Slot errors', () => {
+    render(
+      <div>
+        <Button variant="ghost" size="sm" asChild>
+          <a href="/chat">Open Chat</a>
+        </Button>
+        <Button variant="primary" size="sm" asChild loading>
+          <a href="/accounting">Loading Link</a>
+        </Button>
+      </div>
+    );
+
+    const chatLink = screen.getByRole('link', { name: 'Open Chat' });
+    expect(chatLink).toHaveAttribute('href', '/chat');
+    expect(chatLink.className).toContain('inline-flex');
+
+    const loadingLink = screen.getByRole('link', { name: 'Loading Link' });
+    expect(loadingLink).toHaveAttribute('href', '/accounting');
+    expect(loadingLink).toHaveAttribute('aria-busy', 'true');
+    expect(loadingLink).toHaveAttribute('aria-disabled', 'true');
+    expect(loadingLink.querySelector('svg')).not.toBeNull();
+  });
+
+  it('catches uncaught render exceptions in ErrorBoundary and recovers via retry or logout', async () => {
+    const user = userEvent.setup();
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const onLogout = vi.fn();
+    let shouldThrow = true;
+
+    function Bomb(): React.JSX.Element {
+      if (shouldThrow) {
+        throw new Error('Simulated render crash');
+      }
+      return <div>Recovered Content</div>;
+    }
+
+    const first = render(
+      <ErrorBoundary direction="rtl" onLogout={onLogout}>
+        <Bomb />
+      </ErrorBoundary>
+    );
+
+    expect(screen.getByTestId('ui-error-boundary')).toBeInTheDocument();
+    expect(screen.getByTestId('ui-error-boundary-message')).toHaveTextContent('Simulated render crash');
+
+    await user.click(screen.getByRole('button', { name: 'تسجيل الخروج' }));
+    expect(onLogout).toHaveBeenCalledTimes(1);
+    first.unmount();
+
+    // Trigger again and verify clean recovery via Try Again
+    shouldThrow = true;
+    const { rerender } = render(
+      <ErrorBoundary direction="ltr">
+        <Bomb />
+      </ErrorBoundary>
+    );
+    expect(screen.getByTestId('ui-error-boundary')).toBeInTheDocument();
+
+    shouldThrow = false;
+    await user.click(screen.getByRole('button', { name: 'Try Again' }));
+    rerender(
+      <ErrorBoundary direction="ltr">
+        <Bomb />
+      </ErrorBoundary>
+    );
+    expect(screen.getByText('Recovered Content')).toBeInTheDocument();
+
+    consoleErrorSpy.mockRestore();
   });
 });

@@ -1,7 +1,8 @@
 import * as React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { AccountingUiProvider } from '@accounting/ui';
+import { AccountingUiProvider, ErrorBoundary } from '@accounting/ui';
 import { PosAuthProvider, usePosAuth } from './context/PosAuthContext';
+import { setPosToken } from './lib/tenant';
 import { KdsPage } from './pages/KdsPage';
 import { LoginPage } from './pages/LoginPage';
 import { PosTerminalPage } from './pages/PosTerminalPage';
@@ -28,40 +29,50 @@ function RequirePosAuth({ children }: { children: React.ReactNode }): React.JSX.
 export function App(): React.JSX.Element {
   const routerBasename = import.meta.env.BASE_URL.replace(/\/+$/, '') || undefined;
 
+  const handleEmergencyLogout = (): void => {
+    setPosToken(null);
+    if (typeof window !== 'undefined') {
+      const loginPath = routerBasename ? `${routerBasename}/login` : '/login';
+      window.location.assign(loginPath);
+    }
+  };
+
   return (
-    <AccountingUiProvider defaultDirection="rtl" defaultThemeMode="light">
-      <PosAuthProvider>
-        <BrowserRouter basename={routerBasename}>
-          <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route
-              path="/shift"
-              element={
-                <RequirePosAuth>
-                  <ShiftPage />
-                </RequirePosAuth>
-              }
-            />
-            <Route
-              path="/pos"
-              element={
-                <RequirePosAuth>
-                  <PosTerminalPage />
-                </RequirePosAuth>
-              }
-            />
-            <Route
-              path="/kds"
-              element={
-                <RequirePosAuth>
-                  <KdsPage />
-                </RequirePosAuth>
-              }
-            />
-            <Route path="*" element={<Navigate to="/shift" replace />} />
-          </Routes>
-        </BrowserRouter>
-      </PosAuthProvider>
-    </AccountingUiProvider>
+    <ErrorBoundary onLogout={handleEmergencyLogout}>
+      <AccountingUiProvider defaultDirection="rtl" defaultThemeMode="light">
+        <PosAuthProvider>
+          <BrowserRouter basename={routerBasename}>
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route
+                path="/shift"
+                element={
+                  <RequirePosAuth>
+                    <ShiftPage />
+                  </RequirePosAuth>
+                }
+              />
+              <Route
+                path="/pos"
+                element={
+                  <RequirePosAuth>
+                    <PosTerminalPage />
+                  </RequirePosAuth>
+                }
+              />
+              <Route
+                path="/kds"
+                element={
+                  <RequirePosAuth>
+                    <KdsPage />
+                  </RequirePosAuth>
+                }
+              />
+              <Route path="*" element={<Navigate to="/shift" replace />} />
+            </Routes>
+          </BrowserRouter>
+        </PosAuthProvider>
+      </AccountingUiProvider>
+    </ErrorBoundary>
   );
 }

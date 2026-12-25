@@ -216,19 +216,23 @@ export function TenantAuthProvider({
     }
 
     const channelName = `tenant.${bootstrap.tenant.id}.user.${bootstrap.user.id}`;
-    const channel = instance.private(channelName);
+    try {
+      const channel = instance.private(channelName);
 
-    channel.listen('.notification.created', (event: { notification?: TenantNotificationDto }) => {
-      if (!event?.notification) {
-        return;
-      }
-      const incoming = event.notification;
-      setNotifications((prev) => [incoming, ...prev.slice(0, 39)]);
-      setUnreadCount((c) => c + 1);
-      notify.info(direction === 'rtl' ? incoming.title_ar : incoming.title_en, {
-        description: (direction === 'rtl' ? incoming.body_ar : incoming.body_en) ?? undefined,
+      channel.listen('.notification.created', (event: { notification?: TenantNotificationDto }) => {
+        if (!event?.notification) {
+          return;
+        }
+        const incoming = event.notification;
+        setNotifications((prev) => [incoming, ...prev.slice(0, 39)]);
+        setUnreadCount((c) => c + 1);
+        notify.info(direction === 'rtl' ? incoming.title_ar : incoming.title_en, {
+          description: (direction === 'rtl' ? incoming.body_ar : incoming.body_en) ?? undefined,
+        });
       });
-    });
+    } catch {
+      // Non-blocking fallback when Reverb socket is unavailable
+    }
 
     return () => {
       try {

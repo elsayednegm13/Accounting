@@ -1,8 +1,9 @@
 import * as React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { AccountingUiProvider } from '@accounting/ui';
+import { AccountingUiProvider, ErrorBoundary } from '@accounting/ui';
 import { TenantLayout } from './components/TenantLayout';
 import { TenantAuthProvider, useTenantAuth } from './context/TenantAuthContext';
+import { setTenantToken } from './lib/tenant';
 import { BranchesPage } from './pages/BranchesPage';
 import { ChatPage } from './pages/ChatPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -48,42 +49,51 @@ function ProtectedTenantRoutes(): React.JSX.Element {
 }
 
 export function App(): React.JSX.Element {
+  const handleEmergencyLogout = (): void => {
+    setTenantToken(null);
+    if (typeof window !== 'undefined') {
+      window.location.assign('/login');
+    }
+  };
+
   return (
-    <AccountingUiProvider defaultDirection="rtl" defaultThemeMode="light">
-      <TenantAuthProvider>
-        <BrowserRouter>
-          <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-            <Route path="/reset-password" element={<ResetPasswordPage />} />
-            <Route element={<ProtectedTenantRoutes />}>
-              <Route path="/" element={<DashboardPage />} />
-              <Route path="/operations/items" element={<ItemsPage />} />
-              <Route path="/operations/contacts" element={<ContactsPage />} />
-              <Route path="/operations/quotes" element={<QuotesPage />} />
-              <Route path="/operations/invoices" element={<InvoicesPage />} />
-              <Route path="/operations/expenses" element={<ExpensesPage />} />
-              <Route path="/operations/payments" element={<PaymentsPage />} />
-              <Route path="/pos/setup" element={<PosSetupPage />} />
-              <Route path="/accounting" element={<AccountingDashboardPage />} />
-              <Route path="/accounting/coa" element={<ChartOfAccountsPage />} />
-              <Route path="/accounting/journals" element={<JournalsPage />} />
-              <Route path="/accounting/treasury" element={<TreasuryPage />} />
-              <Route path="/accounting/partners" element={<PartnersPage />} />
-              <Route path="/accounting/settings" element={<AccountingSettingsPage />} />
-              <Route path="/reports" element={<ReportsPage />} />
-              <Route path="/settings/print-templates" element={<PrintTemplatesPage />} />
-              <Route path="/settings/excel" element={<ExcelHubPage />} />
-              <Route path="/settings" element={<SettingsPage />} />
-              <Route path="/branches" element={<BranchesPage />} />
-              <Route path="/team" element={<TeamPage />} />
-              <Route path="/chat" element={<ChatPage />} />
-              <Route path="/support" element={<SupportPage />} />
-            </Route>
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </BrowserRouter>
-      </TenantAuthProvider>
-    </AccountingUiProvider>
+    <ErrorBoundary onLogout={handleEmergencyLogout}>
+      <AccountingUiProvider defaultDirection="rtl" defaultThemeMode="light">
+        <TenantAuthProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
+              <Route element={<ProtectedTenantRoutes />}>
+                <Route path="/" element={<DashboardPage />} />
+                <Route path="/operations/items" element={<ItemsPage />} />
+                <Route path="/operations/contacts" element={<ContactsPage />} />
+                <Route path="/operations/quotes" element={<QuotesPage />} />
+                <Route path="/operations/invoices" element={<InvoicesPage />} />
+                <Route path="/operations/expenses" element={<ExpensesPage />} />
+                <Route path="/operations/payments" element={<PaymentsPage />} />
+                <Route path="/pos/setup" element={<PosSetupPage />} />
+                <Route path="/accounting" element={<AccountingDashboardPage />} />
+                <Route path="/accounting/coa" element={<ChartOfAccountsPage />} />
+                <Route path="/accounting/journals" element={<JournalsPage />} />
+                <Route path="/accounting/treasury" element={<TreasuryPage />} />
+                <Route path="/accounting/partners" element={<PartnersPage />} />
+                <Route path="/accounting/settings" element={<AccountingSettingsPage />} />
+                <Route path="/reports" element={<ReportsPage />} />
+                <Route path="/settings/print-templates" element={<PrintTemplatesPage />} />
+                <Route path="/settings/excel" element={<ExcelHubPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
+                <Route path="/branches" element={<BranchesPage />} />
+                <Route path="/team" element={<TeamPage />} />
+                <Route path="/chat" element={<ChatPage />} />
+                <Route path="/support" element={<SupportPage />} />
+              </Route>
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </BrowserRouter>
+        </TenantAuthProvider>
+      </AccountingUiProvider>
+    </ErrorBoundary>
   );
 }

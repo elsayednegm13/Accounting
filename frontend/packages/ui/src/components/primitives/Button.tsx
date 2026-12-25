@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Slot } from '@radix-ui/react-slot';
+import { Slot, Slottable } from '@radix-ui/react-slot';
 import { Loader2 } from 'lucide-react';
 import { cn } from '../../lib/cn';
 
@@ -48,28 +48,58 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     },
     ref
   ) => {
-    const Comp = asChild ? Slot : 'button';
     const isDisabled = disabled || loading;
+    const buttonClasses = cn(
+      'inline-flex shrink-0 items-center justify-center rounded-brand font-medium whitespace-nowrap transition-colors',
+      'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary',
+      'disabled:pointer-events-none disabled:opacity-55 data-[disabled]:pointer-events-none data-[disabled]:opacity-55 cursor-pointer',
+      VARIANT_CLASSES[variant],
+      SIZE_CLASSES[size],
+      className
+    );
+
+    if (asChild) {
+      if (loading) {
+        return (
+          <Slot
+            ref={ref}
+            aria-busy="true"
+            aria-disabled="true"
+            data-disabled=""
+            className={buttonClasses}
+            {...props}
+          >
+            <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
+            <Slottable>{children}</Slottable>
+          </Slot>
+        );
+      }
+
+      return (
+        <Slot
+          ref={ref}
+          aria-disabled={isDisabled || undefined}
+          data-disabled={isDisabled ? '' : undefined}
+          className={buttonClasses}
+          {...props}
+        >
+          {children}
+        </Slot>
+      );
+    }
 
     return (
-      <Comp
+      <button
         ref={ref}
-        type={asChild ? undefined : type}
+        type={type}
         disabled={isDisabled}
         aria-busy={loading || undefined}
-        className={cn(
-          'inline-flex shrink-0 items-center justify-center rounded-brand font-medium whitespace-nowrap transition-colors',
-          'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary',
-          'disabled:pointer-events-none disabled:opacity-55 cursor-pointer',
-          VARIANT_CLASSES[variant],
-          SIZE_CLASSES[size],
-          className
-        )}
+        className={buttonClasses}
         {...props}
       >
         {loading && <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />}
         {children}
-      </Comp>
+      </button>
     );
   }
 );

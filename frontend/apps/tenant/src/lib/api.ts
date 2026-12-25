@@ -66,6 +66,7 @@ export interface TenantQuotaSummary {
   usage: {
     users: number;
     branches: number;
+    registers?: number;
     storage_bytes: number;
     storage_mb: string;
   };
