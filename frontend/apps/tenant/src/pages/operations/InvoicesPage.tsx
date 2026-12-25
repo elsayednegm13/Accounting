@@ -3,6 +3,7 @@ import {
   BookOpen,
   CheckCircle2,
   CreditCard,
+  Download,
   Eye,
   FileMinus2,
   FileText,
@@ -648,6 +649,25 @@ export function InvoicesPage(): React.JSX.Element {
                       <span>{isAr ? 'إصدار إشعار دائن' : 'Issue Credit Note'}</span>
                     </Button>
                   )}
+
+                <Button
+                  size="sm"
+                  variant="outline"
+                  data-testid="download-invoice-pdf-btn"
+                  onClick={() => {
+                    void tenantApi
+                      .downloadInvoicePdf(activeInvoice.id, activeInvoice.invoice_number)
+                      .then(() =>
+                        notify.success(isAr ? 'تم تنزيل الفاتورة بصيغة PDF بنجاح' : 'Invoice PDF downloaded')
+                      )
+                      .catch((err) =>
+                        notify.error(err instanceof Error ? err.message : 'PDF download failed')
+                      );
+                  }}
+                >
+                  <Download className="h-4 w-4" />
+                  <span>{isAr ? 'تحميل PDF' : 'Download PDF'}</span>
+                </Button>
               </div>
 
               {/* ZATCA Phase 1 & 2 Visual QR + Decoded TLV Card */}

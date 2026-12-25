@@ -938,6 +938,307 @@ export async function downloadSignedFile(signedUrl: string, fileName: string): P
   setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
 }
 
+/**
+ * Fetch an authenticated binary response (Gotenberg PDF or PhpSpreadsheet .xlsx)
+ * with Bearer + X-Tenant-Slug headers and either trigger a download or open in a new tab.
+ */
+export async function downloadAuthenticatedBinary(
+  path: string,
+  fileName: string,
+  options: { openInNewTab?: boolean } = {}
+): Promise<void> {
+  const token = getTenantToken();
+  const slug = getActiveTenantSlug();
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: 'GET',
+    headers: {
+      'X-Tenant-Slug': slug,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+
+  if (!response.ok) {
+    let message = `Download failed (${response.status})`;
+    try {
+      const json = (await response.json()) as { message?: string };
+      if (json.message) message = json.message;
+    } catch {
+      // Binary error response
+    }
+    throw new TenantApiError(message, response.status);
+  }
+
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+
+  if (options.openInNewTab) {
+    window.open(objectUrl, '_blank', 'noopener,noreferrer');
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+    return;
+  }
+
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+}
+
+// Phase 8 — Financial Reports, Print Templates Studio & Smart Excel I/O DTOs
+
+export interface FinancialReportAccountLineDto {
+  account_id: string;
+  code: string;
+  name_ar: string;
+  name_en: string;
+  sub_type: string;
+  amount?: string;
+  balance?: string;
+}
+
+export interface IncomeStatementDto {
+  report_type: 'income_statement';
+  currency: string;
+  from_date: string;
+  to_date: string;
+  branch_id: string | null;
+  revenues: FinancialReportAccountLineDto[];
+  total_revenue: string;
+  cogs_lines: FinancialReportAccountLineDto[];
+  total_cogs: string;
+  gross_profit: string;
+  operating_expenses: FinancialReportAccountLineDto[];
+  total_operating_expenses: string;
+  net_income: string;
+}
+
+export interface BalanceSheetDto {
+  report_type: 'balance_sheet';
+  currency: string;
+  as_of_date: string;
+  branch_id: string | null;
+  assets: FinancialReportAccountLineDto[];
+  total_assets: string;
+  liabilities: FinancialReportAccountLineDto[];
+  total_liabilities: string;
+  equity: FinancialReportAccountLineDto[];
+  total_equity: string;
+  current_period_net_income: string;
+  total_equity_with_net_income: string;
+  total_liabilities_and_equity: string;
+  difference: string;
+  is_balanced: boolean;
+}
+
+export interface CashFlowSectionDto {
+  inflows: string;
+  outflows: string;
+  net: string;
+  items: Array<{
+    source_type: string;
+    label_ar: string;
+    label_en: string;
+    amount: string;
+  }>;
+}
+
+export interface CashFlowStatementDto {
+  report_type: 'cash_flow';
+  currency: string;
+  from_date: string;
+  to_date: string;
+  branch_id: string | null;
+  opening_cash_balance: string;
+  operating: CashFlowSectionDto;
+  investing: CashFlowSectionDto;
+  financing: CashFlowSectionDto;
+  net_cash_change: string;
+  closing_cash_balance: string;
+  is_reconciled: boolean;
+}
+
+export interface VatReturnReportDto {
+  report_type: 'vat_return';
+  currency: string;
+  from_date: string;
+  to_date: string;
+  branch_id: string | null;
+  sales: {
+    standard_rated: {
+      taxable_amount: string;
+      vat_amount: string;
+      by_rate: Array<{ rate: string; taxable_amount: string; vat_amount: string }>;
+    };
+    credit_notes_and_refunds: { taxable_amount: string; vat_amount: string };
+    zero_rated: { taxable_amount: string; vat_amount: string };
+    exempt: { taxable_amount: string; vat_amount: string };
+    total_taxable_amount: string;
+    total_output_vat: string;
+  };
+  purchases: {
+    standard_rated: { taxable_amount: string; vat_amount: string };
+    zero_rated: { taxable_amount: string; vat_amount: string };
+    exempt: { taxable_amount: string; vat_amount: string };
+    total_taxable_amount: string;
+    total_input_vat: string;
+  };
+  summary: {
+    total_output_vat: string;
+    total_input_vat: string;
+    net_vat_due: string;
+    status: 'payable' | 'refundable' | 'zero';
+  };
+}
+
+export interface BranchesPosReportDto {
+  report_type: 'branches_pos';
+  currency: string;
+  from_date: string;
+  to_date: string;
+  branch_id: string | null;
+  branches: Array<{
+    branch_id: string;
+    code: string;
+    name_ar: string;
+    name_en: string;
+    is_main: boolean;
+    invoice_revenue: string;
+    pos_revenue: string;
+    total_revenue: string;
+    expenses_total: string;
+    net_contribution: string;
+    pos_orders_count: number;
+  }>;
+  pos_shifts: Array<{
+    session_id: string;
+    session_number: string;
+    status: string;
+    branch_name_ar?: string | null;
+    branch_name_en?: string | null;
+    register_name_ar?: string | null;
+    register_name_en?: string | null;
+    opened_by_name?: string | null;
+    opened_at?: string | null;
+    closed_at?: string | null;
+    gross_sales: string;
+    total_refunds: string;
+    net_sales: string;
+    total_tax: string;
+    cash_sales: string;
+    mada_sales: string;
+    card_sales: string;
+    cash_difference: string;
+    orders_count: number;
+    refunds_count: number;
+  }>;
+  pos_totals: {
+    gross_sales: string;
+    total_refunds: string;
+    net_sales: string;
+    total_tax: string;
+    cash_sales: string;
+    mada_sales: string;
+    card_sales: string;
+    cash_difference: string;
+    orders_count: number;
+    refunds_count: number;
+  };
+}
+
+export type PrintDocumentType =
+  | 'invoice_a4'
+  | 'quote_a4'
+  | 'thermal_receipt_80mm'
+  | 'financial_report_a4';
+
+export type PrintBlockType =
+  | 'company_header'
+  | 'document_meta'
+  | 'customer_info'
+  | 'items_table'
+  | 'totals_and_qr'
+  | 'bank_details'
+  | 'stamp_and_signature'
+  | 'footer_notes'
+  | 'report_tables';
+
+export interface PrintTemplateBlockDto {
+  id: string;
+  type: PrintBlockType;
+  visible: boolean;
+  props: Record<string, unknown>;
+}
+
+export interface PrintTemplateSchemaDto {
+  theme: {
+    primary_color: string;
+    font_size_px: number;
+    header_align: 'start' | 'center' | 'end';
+    show_borders: boolean;
+  };
+  blocks: PrintTemplateBlockDto[];
+}
+
+export interface PrintTemplateDto {
+  id: string;
+  document_type: PrintDocumentType;
+  code: string;
+  name_ar: string;
+  name_en: string;
+  preset_key: 'classic_zatca' | 'modern_minimal' | 'executive_compact' | 'thermal_standard';
+  paper_size: 'A4' | '80mm' | '58mm';
+  orientation: 'portrait' | 'landscape';
+  language_mode: 'bilingual' | 'ar' | 'en';
+  is_default: boolean;
+  is_system: boolean;
+  schema_json: PrintTemplateSchemaDto;
+  stamp_file_id?: string | null;
+  signature_file_id?: string | null;
+  updated_at?: string;
+}
+
+export type ExcelImportDataset = 'accounts' | 'items' | 'contacts';
+
+export type ExcelExportDataset =
+  | 'invoices'
+  | 'expenses'
+  | 'contacts'
+  | 'items'
+  | 'trial_balance'
+  | 'income_statement'
+  | 'balance_sheet'
+  | 'vat_return'
+  | 'pos_shifts';
+
+export interface ExcelImportRowErrorDto {
+  row: number;
+  column: string;
+  code: string;
+  message_ar: string;
+  message_en: string;
+}
+
+export interface ExcelImportJobDto {
+  id: string;
+  dataset: ExcelImportDataset;
+  original_filename: string;
+  status: 'previewed' | 'queued' | 'processing' | 'completed' | 'failed';
+  total_rows: number;
+  valid_rows: number;
+  error_rows: number;
+  imported_rows: number;
+  skipped_rows: number;
+  validation_summary: Record<string, unknown>;
+  row_errors: ExcelImportRowErrorDto[];
+  error_message?: string | null;
+  created_at?: string;
+  completed_at?: string | null;
+  creator?: { id: string; name: string } | null;
+}
+
 export const tenantApi = {
   // Auth
   login: (payload: { email: string; password: string; tenantSlug: string }) =>
@@ -1651,4 +1952,151 @@ export const tenantApi = {
       method: 'POST',
       body: { pin },
     }),
+
+  // Phase 8 — Financial & ZATCA VAT Reports
+  getIncomeStatement: (params: { from_date: string; to_date: string; branch_id?: string }) => {
+    const qs = new URLSearchParams({ from_date: params.from_date, to_date: params.to_date });
+    if (params.branch_id) qs.set('branch_id', params.branch_id);
+    return apiRequest<IncomeStatementDto>(`/api/v1/tenant/reports/income-statement?${qs.toString()}`);
+  },
+  getBalanceSheet: (params: { as_of_date: string; branch_id?: string }) => {
+    const qs = new URLSearchParams({ as_of_date: params.as_of_date });
+    if (params.branch_id) qs.set('branch_id', params.branch_id);
+    return apiRequest<BalanceSheetDto>(`/api/v1/tenant/reports/balance-sheet?${qs.toString()}`);
+  },
+  getCashFlow: (params: { from_date: string; to_date: string; branch_id?: string }) => {
+    const qs = new URLSearchParams({ from_date: params.from_date, to_date: params.to_date });
+    if (params.branch_id) qs.set('branch_id', params.branch_id);
+    return apiRequest<CashFlowStatementDto>(`/api/v1/tenant/reports/cash-flow?${qs.toString()}`);
+  },
+  getVatReturn: (params: { from_date: string; to_date: string; branch_id?: string }) => {
+    const qs = new URLSearchParams({ from_date: params.from_date, to_date: params.to_date });
+    if (params.branch_id) qs.set('branch_id', params.branch_id);
+    return apiRequest<VatReturnReportDto>(`/api/v1/tenant/reports/vat-return?${qs.toString()}`);
+  },
+  getBranchesPosReport: (params: { from_date: string; to_date: string; branch_id?: string }) => {
+    const qs = new URLSearchParams({ from_date: params.from_date, to_date: params.to_date });
+    if (params.branch_id) qs.set('branch_id', params.branch_id);
+    return apiRequest<BranchesPosReportDto>(`/api/v1/tenant/reports/branches-pos?${qs.toString()}`);
+  },
+
+  // Phase 8 — Print Templates Studio & Gotenberg PDF Downloads
+  listPrintTemplates: (documentType?: PrintDocumentType) => {
+    const qs = documentType ? `?document_type=${encodeURIComponent(documentType)}` : '';
+    return apiRequest<{
+      templates: PrintTemplateDto[];
+      presets: Array<Omit<PrintTemplateDto, 'id' | 'is_default' | 'is_system'>>;
+    }>(`/api/v1/tenant/print-templates${qs}`);
+  },
+  createPrintTemplate: (payload: {
+    document_type: PrintDocumentType;
+    name_ar: string;
+    name_en: string;
+    preset_key?: PrintTemplateDto['preset_key'];
+    paper_size?: PrintTemplateDto['paper_size'];
+    orientation?: PrintTemplateDto['orientation'];
+    language_mode?: PrintTemplateDto['language_mode'];
+    is_default?: boolean;
+    schema_json: PrintTemplateSchemaDto;
+    stamp_file_id?: string | null;
+    signature_file_id?: string | null;
+  }) =>
+    apiRequest<PrintTemplateDto>('/api/v1/tenant/print-templates', {
+      method: 'POST',
+      body: payload,
+    }),
+  updatePrintTemplate: (
+    id: string,
+    payload: Partial<{
+      name_ar: string;
+      name_en: string;
+      preset_key: PrintTemplateDto['preset_key'];
+      paper_size: PrintTemplateDto['paper_size'];
+      orientation: PrintTemplateDto['orientation'];
+      language_mode: PrintTemplateDto['language_mode'];
+      is_default: boolean;
+      schema_json: PrintTemplateSchemaDto;
+      stamp_file_id: string | null;
+      signature_file_id: string | null;
+    }>
+  ) =>
+    apiRequest<PrintTemplateDto>(`/api/v1/tenant/print-templates/${id}`, {
+      method: 'PUT',
+      body: payload,
+    }),
+  deletePrintTemplate: (id: string) =>
+    apiRequest<null>(`/api/v1/tenant/print-templates/${id}`, { method: 'DELETE' }),
+  setDefaultPrintTemplate: (id: string) =>
+    apiRequest<PrintTemplateDto>(`/api/v1/tenant/print-templates/${id}/set-default`, { method: 'POST' }),
+  duplicatePrintTemplate: (id: string) =>
+    apiRequest<PrintTemplateDto>(`/api/v1/tenant/print-templates/${id}/duplicate`, { method: 'POST' }),
+
+  downloadInvoicePdf: (invoiceId: string, invoiceNumber: string, templateId?: string) => {
+    const qs = templateId ? `?template_id=${encodeURIComponent(templateId)}` : '';
+    return downloadAuthenticatedBinary(
+      `/api/v1/tenant/print/invoices/${invoiceId}/pdf${qs}`,
+      `${invoiceNumber}.pdf`
+    );
+  },
+  downloadQuotePdf: (quoteId: string, quoteNumber: string, templateId?: string) => {
+    const qs = templateId ? `?template_id=${encodeURIComponent(templateId)}` : '';
+    return downloadAuthenticatedBinary(
+      `/api/v1/tenant/print/quotes/${quoteId}/pdf${qs}`,
+      `${quoteNumber}.pdf`
+    );
+  },
+  downloadReportPdf: (
+    reportType: 'income_statement' | 'balance_sheet' | 'cash_flow' | 'vat_return' | 'branches_pos',
+    params: { from_date?: string; to_date?: string; as_of_date?: string; branch_id?: string; template_id?: string }
+  ) => {
+    const qs = new URLSearchParams();
+    if (params.from_date) qs.set('from_date', params.from_date);
+    if (params.to_date) qs.set('to_date', params.to_date);
+    if (params.as_of_date) qs.set('as_of_date', params.as_of_date);
+    if (params.branch_id) qs.set('branch_id', params.branch_id);
+    if (params.template_id) qs.set('template_id', params.template_id);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return downloadAuthenticatedBinary(
+      `/api/v1/tenant/print/reports/${reportType}/pdf${suffix}`,
+      `${reportType}.pdf`
+    );
+  },
+
+  // Phase 8 — Smart Excel Import / Export
+  downloadExcelTemplate: (dataset: ExcelImportDataset, locale: 'ar' | 'en' = 'ar') =>
+    downloadAuthenticatedBinary(
+      `/api/v1/tenant/excel/templates/${dataset}?locale=${locale}`,
+      `template_${dataset}.xlsx`
+    ),
+  previewExcelImport: (dataset: ExcelImportDataset, file: File) => {
+    const form = new FormData();
+    form.append('dataset', dataset);
+    form.append('file', file);
+    return apiRequest<ExcelImportJobDto>('/api/v1/tenant/excel/import/preview', {
+      method: 'POST',
+      body: form,
+    });
+  },
+  listExcelImportJobs: () => apiRequest<ExcelImportJobDto[]>('/api/v1/tenant/excel/import/jobs'),
+  commitExcelImport: (jobId: string, payload: { skip_errors: boolean; async?: boolean }) =>
+    apiRequest<{ job: ExcelImportJobDto; queued: boolean }>(
+      `/api/v1/tenant/excel/import/jobs/${jobId}/commit`,
+      { method: 'POST', body: payload }
+    ),
+  exportExcelDataset: (
+    dataset: ExcelExportDataset,
+    params: { from_date?: string; to_date?: string; as_of_date?: string; branch_id?: string; locale?: 'ar' | 'en' }
+  ) => {
+    const qs = new URLSearchParams();
+    if (params.from_date) qs.set('from_date', params.from_date);
+    if (params.to_date) qs.set('to_date', params.to_date);
+    if (params.as_of_date) qs.set('as_of_date', params.as_of_date);
+    if (params.branch_id) qs.set('branch_id', params.branch_id);
+    if (params.locale) qs.set('locale', params.locale);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return downloadAuthenticatedBinary(
+      `/api/v1/tenant/excel/export/${dataset}${suffix}`,
+      `${dataset}_export.xlsx`
+    );
+  },
 };

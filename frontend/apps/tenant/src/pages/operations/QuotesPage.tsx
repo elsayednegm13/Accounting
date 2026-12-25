@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { ArrowRightLeft, Eye, FileCheck2, Plus } from 'lucide-react';
+import { ArrowRightLeft, Download, Eye, FileCheck2, Plus } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { GCC_TAX_PRESETS } from '@accounting/shared';
 import {
@@ -356,26 +356,46 @@ export function QuotesPage(): React.JSX.Element {
                 currentStepId={activeQuote.status}
               />
 
-              {canManage && activeQuote.status !== 'converted' && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    size="sm"
-                    loading={converting}
-                    onClick={() => void handleConvert('b2b')}
-                  >
-                    <ArrowRightLeft className="h-4 w-4" />
-                    <span>{isAr ? 'تحويل إلى فاتورة ضريبية (B2B)' : 'Convert to B2B Invoice'}</span>
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    loading={converting}
-                    onClick={() => void handleConvert('b2c')}
-                  >
-                    <span>{isAr ? 'تحويل إلى فاتورة مبسطة (B2C)' : 'Convert to B2C Invoice'}</span>
-                  </Button>
-                </div>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {canManage && activeQuote.status !== 'converted' && (
+                  <>
+                    <Button
+                      size="sm"
+                      loading={converting}
+                      onClick={() => void handleConvert('b2b')}
+                    >
+                      <ArrowRightLeft className="h-4 w-4" />
+                      <span>{isAr ? 'تحويل إلى فاتورة ضريبية (B2B)' : 'Convert to B2B Invoice'}</span>
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      loading={converting}
+                      onClick={() => void handleConvert('b2c')}
+                    >
+                      <span>{isAr ? 'تحويل إلى فاتورة مبسطة (B2C)' : 'Convert to B2C Invoice'}</span>
+                    </Button>
+                  </>
+                )}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  data-testid="download-quote-pdf-btn"
+                  onClick={() => {
+                    void tenantApi
+                      .downloadQuotePdf(activeQuote.id, activeQuote.quote_number)
+                      .then(() =>
+                        notify.success(isAr ? 'تم تنزيل عرض السعر بصيغة PDF' : 'Quote PDF downloaded')
+                      )
+                      .catch((err) =>
+                        notify.error(err instanceof Error ? err.message : 'PDF download failed')
+                      );
+                  }}
+                >
+                  <Download className="h-4 w-4" />
+                  <span>{isAr ? 'تحميل PDF' : 'Download PDF'}</span>
+                </Button>
+              </div>
 
               <div className="rounded-brand border border-edge-subtle bg-surface-card p-4">
                 <div className="flex items-center justify-between text-sm">

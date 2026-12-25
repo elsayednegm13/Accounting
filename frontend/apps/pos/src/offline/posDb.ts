@@ -11,6 +11,7 @@ import type {
   PosSessionDto,
   PosTableDto,
   PosTaxRateDto,
+  PosThermalTemplateSchema,
 } from '../lib/api';
 
 export interface PosKvRecord {
@@ -64,6 +65,7 @@ export interface LocalReceiptRecord {
   vatNumber: string;
   currency: string;
   thermalWidthMm: 58 | 80;
+  thermalTemplateSchema?: PosThermalTemplateSchema | null;
   headerAr?: string | null;
   footerAr?: string | null;
   serviceType: string;

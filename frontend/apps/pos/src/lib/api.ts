@@ -294,6 +294,32 @@ export interface PosKitchenTicketDto {
   order?: { id: string; order_number: string; service_type: string; notes?: string | null } | null;
 }
 
+export interface PosThermalTemplateBlock {
+  id: string;
+  type: string;
+  visible: boolean;
+  props: Record<string, unknown>;
+}
+
+export interface PosThermalTemplateSchema {
+  theme?: {
+    primary_color?: string;
+    font_size_px?: number;
+    header_align?: 'start' | 'center' | 'end';
+    show_borders?: boolean;
+  };
+  blocks: PosThermalTemplateBlock[];
+}
+
+export interface PosThermalTemplateDto {
+  id: string;
+  document_type: string;
+  paper_size: '80mm' | '58mm' | 'A4';
+  language_mode: 'bilingual' | 'ar' | 'en';
+  is_default: boolean;
+  schema_json: PosThermalTemplateSchema;
+}
+
 export interface PosBootstrapSnapshotDto {
   snapshot_at: string;
   tenant_tax_profile: {
@@ -305,6 +331,7 @@ export interface PosBootstrapSnapshotDto {
     features: Record<string, boolean>;
     branding: Record<string, string | null | undefined>;
   };
+  thermal_template?: PosThermalTemplateDto | null;
   registers: PosRegisterDto[];
   active_register: PosRegisterDto | null;
   open_session: PosSessionDto | null;

@@ -10,6 +10,7 @@ use App\Models\FiscalYear;
 use App\Models\TaxRate;
 use App\Models\Tenant;
 use App\Models\TreasuryAccount;
+use App\Services\Print\PrintTemplatePresetService;
 use Carbon\CarbonImmutable;
 
 class AccountingBootstrapService
@@ -99,6 +100,9 @@ class AccountingBootstrapService
                 'is_active' => true,
             ]
         );
+
+        // Seed 4 default editable Print Templates idempotently (Phase 8)
+        app(PrintTemplatePresetService::class)->ensureDefaultsForCurrentTenant($tenant);
 
         return [
             'fiscal_year' => $fiscalYear,

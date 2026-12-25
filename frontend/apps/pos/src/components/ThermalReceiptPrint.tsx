@@ -62,6 +62,159 @@ export function ThermalReceiptPrint({
     }
   }, [receipt?.zatcaQrTlv]);
 
+  const blocks = React.useMemo(() => {
+    const custom = receipt?.thermalTemplateSchema?.blocks;
+    if (Array.isArray(custom) && custom.length > 0) {
+      return custom.filter((b) => b.visible !== false);
+    }
+    return [
+      { id: 'default-header', type: 'company_header', visible: true, props: { show_vat: true } },
+      { id: 'default-meta', type: 'document_meta', visible: true, props: { show_table: true } },
+      { id: 'default-lines', type: 'items_table', visible: true, props: {} },
+      { id: 'default-totals', type: 'totals_and_qr', visible: true, props: { show_qr: true, show_payments: true } },
+      { id: 'default-footer', type: 'footer_notes', visible: true, props: {} },
+    ];
+  }, [receipt?.thermalTemplateSchema]);
+
+  const renderThermalBlock = (block: { id: string; type: string; props: Record<string, unknown> }): React.ReactNode => {
+    if (!receipt) return null;
+    switch (block.type) {
+      case 'company_header':
+        return (
+          <div key={block.id} className="border-b border-dashed border-neutral-300 pb-3 text-center">
+            <p className="text-sm font-bold">{receipt.headerAr || receipt.sellerNameAr}</p>
+            {receipt.sellerNameEn && receipt.sellerNameEn !== receipt.sellerNameAr && (
+              <p className="text-[11px] text-neutral-600">{receipt.sellerNameEn}</p>
+            )}
+            {block.props.show_vat !== false && (
+              <p className="mt-1 font-mono text-[11px] text-neutral-700">
+                {isAr ? 'الرقم الضريبي:' : 'VAT #:'} {receipt.vatNumber}
+              </p>
+            )}
+            <p className="mt-1 text-xs font-semibold">
+              {isAr ? 'فاتورة ضريبية مبسطة | Simplified Tax Invoice' : 'Simplified Tax Invoice'}
+            </p>
+          </div>
+        );
+      case 'document_meta':
+        return (
+          <div key={block.id} className="border-b border-dashed border-neutral-300 py-2 text-[11px] space-y-0.5">
+            <div className="flex justify-between">
+              <span>{isAr ? 'رقم الفاتورة:' : 'Receipt #:'}</span>
+              <span className="font-mono font-bold" data-testid="receipt-number">
+                {receipt.receiptNumber}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span>{isAr ? 'التاريخ:' : 'Date:'}</span>
+              <span className="font-mono tabular-nums">{new Date(receipt.createdAt).toLocaleString(locale)}</span>
+            </div>
+            {block.props.show_table !== false && receipt.tableLabel && (
+              <div className="flex justify-between">
+                <span>{isAr ? 'الطاولة:' : 'Table:'}</span>
+                <span className="font-semibold">{receipt.tableLabel}</span>
+              </div>
+            )}
+          </div>
+        );
+      case 'items_table':
+        return (
+          <div key={block.id} className="border-b border-dashed border-neutral-300 py-2 text-xs space-y-1.5">
+            {receipt.lines.map((line, idx) => (
+              <div key={idx} className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1 text-start">
+                  <p className="font-medium">
+                    {line.itemName} × <span className="tabular-nums">{Number(line.quantity)}</span>
+                  </p>
+                  {line.modifiersLabel && (
+                    <p className="text-[10px] text-neutral-500">+ {line.modifiersLabel}</p>
+                  )}
+                </div>
+                <span className="shrink-0 font-mono tabular-nums">
+                  {Number(line.total).toFixed(2)}
+                </span>
+              </div>
+            ))}
+          </div>
+        );
+      case 'totals_and_qr':
+        return (
+          <React.Fragment key={block.id}>
+            <div className="border-b border-dashed border-neutral-300 py-2 text-xs space-y-1">
+              <div className="flex justify-between">
+                <span>{isAr ? 'المجموع قبل الضريبة' : 'Subtotal'}</span>
+                <FinancialAmount amount={receipt.subtotal} currency={asGccCurrency(receipt.currency)} locale={locale} />
+              </div>
+              {Number(receipt.discountTotal) > 0 && (
+                <div className="flex justify-between text-neutral-600">
+                  <span>{isAr ? 'الخصم' : 'Discount'}</span>
+                  <FinancialAmount amount={`-${receipt.discountTotal}`} currency={asGccCurrency(receipt.currency)} locale={locale} />
+                </div>
+              )}
+              <div className="flex justify-between">
+                <span>{isAr ? 'ضريبة القيمة المضافة' : 'VAT'}</span>
+                <FinancialAmount amount={receipt.taxTotal} currency={asGccCurrency(receipt.currency)} locale={locale} />
+              </div>
+              <div className="flex justify-between border-t border-neutral-200 pt-1 text-sm font-bold">
+                <span>{isAr ? 'الإجمالي شامل الضريبة' : 'Total incl. VAT'}</span>
+                <FinancialAmount amount={receipt.total} currency={asGccCurrency(receipt.currency)} locale={locale} className="font-bold" />
+              </div>
+            </div>
+
+            {block.props.show_payments !== false && (
+              <div className="border-b border-dashed border-neutral-300 py-2 text-[11px] space-y-0.5">
+                {receipt.payments.map((p, idx) => (
+                  <div key={idx} className="flex justify-between">
+                    <span>
+                      {p.method === 'cash' ? (isAr ? 'نقدي' : 'Cash') : p.method === 'mada' ? (isAr ? 'مدى' : 'Mada') : isAr ? 'بطاقة' : 'Card'}
+                    </span>
+                    <span className="font-mono tabular-nums">{Number(p.amount).toFixed(2)}</span>
+                  </div>
+                ))}
+                {Number(receipt.changeAmount) > 0 && (
+                  <div className="flex justify-between font-semibold">
+                    <span>{isAr ? 'الباقي للعميل' : 'Change'}</span>
+                    <span className="font-mono tabular-nums">{Number(receipt.changeAmount).toFixed(2)}</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {block.props.show_qr !== false && (
+              <div className="flex flex-col items-center pt-3 text-center">
+                {qrSvg ? (
+                  <div
+                    data-testid="receipt-zatca-qr"
+                    className="h-36 w-36 [&>svg]:h-full [&>svg]:w-full"
+                    dangerouslySetInnerHTML={{ __html: qrSvg }}
+                  />
+                ) : (
+                  <QrCode className="h-24 w-24 text-neutral-800" />
+                )}
+                {decoded && (
+                  <p className="mt-1 font-mono text-[10px] text-neutral-500" data-testid="receipt-zatca-decoded">
+                    ZATCA TLV · {decoded.vatNumber} · {decoded.totalWithVat} / {decoded.vatTotal}
+                  </p>
+                )}
+              </div>
+            )}
+          </React.Fragment>
+        );
+      case 'footer_notes': {
+        const footerText =
+          receipt.footerAr ||
+          (typeof block.props.text_ar === 'string' ? block.props.text_ar : null);
+        return footerText ? (
+          <p key={block.id} className="mt-2 text-center text-[11px] text-neutral-600">
+            {footerText}
+          </p>
+        ) : null;
+      }
+      default:
+        return null;
+    }
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="md">
@@ -86,119 +239,7 @@ export function ThermalReceiptPrint({
               data-width={receipt.thermalWidthMm}
               className="w-full max-w-[320px] rounded-brand border border-dashed border-edge-strong bg-white p-4 text-neutral-900 shadow-xs"
             >
-              {/* Header */}
-              <div className="border-b border-dashed border-neutral-300 pb-3 text-center">
-                <p className="text-sm font-bold">{receipt.headerAr || receipt.sellerNameAr}</p>
-                {receipt.sellerNameEn && receipt.sellerNameEn !== receipt.sellerNameAr && (
-                  <p className="text-[11px] text-neutral-600">{receipt.sellerNameEn}</p>
-                )}
-                <p className="mt-1 font-mono text-[11px] text-neutral-700">
-                  {isAr ? 'الرقم الضريبي:' : 'VAT #:'} {receipt.vatNumber}
-                </p>
-                <p className="mt-1 text-xs font-semibold">
-                  {isAr ? 'فاتورة ضريبية مبسطة | Simplified Tax Invoice' : 'Simplified Tax Invoice'}
-                </p>
-              </div>
-
-              {/* Meta */}
-              <div className="border-b border-dashed border-neutral-300 py-2 text-[11px] space-y-0.5">
-                <div className="flex justify-between">
-                  <span>{isAr ? 'رقم الفاتورة:' : 'Receipt #:'}</span>
-                  <span className="font-mono font-bold" data-testid="receipt-number">
-                    {receipt.receiptNumber}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span>{isAr ? 'التاريخ:' : 'Date:'}</span>
-                  <span className="font-mono tabular-nums">{new Date(receipt.createdAt).toLocaleString(locale)}</span>
-                </div>
-                {receipt.tableLabel && (
-                  <div className="flex justify-between">
-                    <span>{isAr ? 'الطاولة:' : 'Table:'}</span>
-                    <span className="font-semibold">{receipt.tableLabel}</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Lines */}
-              <div className="border-b border-dashed border-neutral-300 py-2 text-xs space-y-1.5">
-                {receipt.lines.map((line, idx) => (
-                  <div key={idx} className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1 text-start">
-                      <p className="font-medium">
-                        {line.itemName} × <span className="tabular-nums">{Number(line.quantity)}</span>
-                      </p>
-                      {line.modifiersLabel && (
-                        <p className="text-[10px] text-neutral-500">+ {line.modifiersLabel}</p>
-                      )}
-                    </div>
-                    <span className="shrink-0 font-mono tabular-nums">
-                      {Number(line.total).toFixed(2)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              {/* Totals */}
-              <div className="border-b border-dashed border-neutral-300 py-2 text-xs space-y-1">
-                <div className="flex justify-between">
-                  <span>{isAr ? 'المجموع قبل الضريبة' : 'Subtotal'}</span>
-                  <FinancialAmount amount={receipt.subtotal} currency={asGccCurrency(receipt.currency)} locale={locale} />
-                </div>
-                {Number(receipt.discountTotal) > 0 && (
-                  <div className="flex justify-between text-neutral-600">
-                    <span>{isAr ? 'الخصم' : 'Discount'}</span>
-                    <FinancialAmount amount={`-${receipt.discountTotal}`} currency={asGccCurrency(receipt.currency)} locale={locale} />
-                  </div>
-                )}
-                <div className="flex justify-between">
-                  <span>{isAr ? 'ضريبة القيمة المضافة' : 'VAT'}</span>
-                  <FinancialAmount amount={receipt.taxTotal} currency={asGccCurrency(receipt.currency)} locale={locale} />
-                </div>
-                <div className="flex justify-between border-t border-neutral-200 pt-1 text-sm font-bold">
-                  <span>{isAr ? 'الإجمالي شامل الضريبة' : 'Total incl. VAT'}</span>
-                  <FinancialAmount amount={receipt.total} currency={asGccCurrency(receipt.currency)} locale={locale} className="font-bold" />
-                </div>
-              </div>
-
-              {/* Payments */}
-              <div className="border-b border-dashed border-neutral-300 py-2 text-[11px] space-y-0.5">
-                {receipt.payments.map((p, idx) => (
-                  <div key={idx} className="flex justify-between">
-                    <span>
-                      {p.method === 'cash' ? (isAr ? 'نقدي' : 'Cash') : p.method === 'mada' ? (isAr ? 'مدى' : 'Mada') : isAr ? 'بطاقة' : 'Card'}
-                    </span>
-                    <span className="font-mono tabular-nums">{Number(p.amount).toFixed(2)}</span>
-                  </div>
-                ))}
-                {Number(receipt.changeAmount) > 0 && (
-                  <div className="flex justify-between font-semibold">
-                    <span>{isAr ? 'الباقي للعميل' : 'Change'}</span>
-                    <span className="font-mono tabular-nums">{Number(receipt.changeAmount).toFixed(2)}</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Local/Server ZATCA TLV QR */}
-              <div className="flex flex-col items-center pt-3 text-center">
-                {qrSvg ? (
-                  <div
-                    data-testid="receipt-zatca-qr"
-                    className="h-36 w-36 [&>svg]:h-full [&>svg]:w-full"
-                    dangerouslySetInnerHTML={{ __html: qrSvg }}
-                  />
-                ) : (
-                  <QrCode className="h-24 w-24 text-neutral-800" />
-                )}
-                {decoded && (
-                  <p className="mt-1 font-mono text-[10px] text-neutral-500" data-testid="receipt-zatca-decoded">
-                    ZATCA TLV · {decoded.vatNumber} · {decoded.totalWithVat} / {decoded.vatTotal}
-                  </p>
-                )}
-                {receipt.footerAr && (
-                  <p className="mt-2 text-[11px] text-neutral-600">{receipt.footerAr}</p>
-                )}
-              </div>
+              {blocks.map((blk) => renderThermalBlock(blk))}
             </div>
           )}
         </DialogBody>

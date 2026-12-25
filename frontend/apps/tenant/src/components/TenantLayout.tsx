@@ -3,6 +3,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeftRight,
+  BarChart3,
   Bell,
   BookOpen,
   Briefcase,
@@ -11,11 +12,13 @@ import {
   CheckCheck,
   ContactRound,
   FileCheck2,
+  FileSpreadsheet,
   FolderTree,
   Globe,
   Handshake,
   Landmark,
   LayoutDashboard,
+  LayoutTemplate,
   LifeBuoy,
   LogOut,
   MessageSquare,
@@ -51,6 +54,7 @@ interface NavItemDef {
   labelEn: string;
   icon: React.ComponentType<{ className?: string }>;
   permission?: string;
+  anyPermission?: string[];
   feature?: string;
   anyFeature?: string[];
   accountantOnly?: boolean;
@@ -162,6 +166,29 @@ const NAV_ITEMS: NavItemDef[] = [
     accountantOnly: true,
   },
   {
+    to: '/reports',
+    labelAr: 'التقارير والإقرار الضريبي',
+    labelEn: 'Reports & ZATCA VAT',
+    icon: BarChart3,
+    permission: 'reports.view',
+  },
+  {
+    to: '/settings/print-templates',
+    labelAr: 'استوديو قوالب الطباعة',
+    labelEn: 'Print Studio',
+    icon: LayoutTemplate,
+    feature: 'custom_print_templates',
+    permission: 'print_templates.view',
+  },
+  {
+    to: '/settings/excel',
+    labelAr: 'الاستيراد والتصدير (Excel)',
+    labelEn: 'Excel Import & Export',
+    icon: FileSpreadsheet,
+    feature: 'excel_io',
+    anyPermission: ['excel.import', 'excel.export'],
+  },
+  {
     to: '/branches',
     labelAr: 'الفروع',
     labelEn: 'Branches',
@@ -228,6 +255,9 @@ export function TenantLayout(): React.JSX.Element {
           return false;
         }
         if (item.permission && !hasPermission(item.permission)) {
+          return false;
+        }
+        if (item.anyPermission && !item.anyPermission.some((p) => hasPermission(p))) {
           return false;
         }
         if (item.accountantOnly && workspaceMode !== 'accountant') {

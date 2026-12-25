@@ -19,9 +19,22 @@ class AccountingMetricsService
         return "tenant:{$tenantId}:accounting:metrics";
     }
 
+    public function reportCacheVersionKey(string $tenantId): string
+    {
+        return "tenant:{$tenantId}:reports:version";
+    }
+
+    public function getReportCacheVersion(string $tenantId): int
+    {
+        return (int) Cache::get($this->reportCacheVersionKey($tenantId), 1);
+    }
+
     public function invalidateCache(string $tenantId): void
     {
         Cache::forget($this->cacheKey($tenantId));
+
+        $nextVersion = $this->getReportCacheVersion($tenantId) + 1;
+        Cache::put($this->reportCacheVersionKey($tenantId), $nextVersion, 86400);
     }
 
     /**

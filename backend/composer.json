@@ -7,10 +7,12 @@
     "license": "MIT",
     "require": {
         "php": "^8.2",
+        "chillerlan/php-qrcode": "^6.0",
         "laravel/framework": "^12.0",
         "laravel/reverb": "^1.15",
         "laravel/sanctum": "^4.5",
         "laravel/tinker": "^2.10.1",
+        "phpoffice/phpspreadsheet": "^5.13",
         "resend/resend-laravel": "^1.7"
     },
     "require-dev": {

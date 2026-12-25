@@ -95,6 +95,19 @@ final class TenantPermissions
 
     public const POS_SUPERVISE = 'pos.supervise';
 
+    // Reports, Print Templates & Excel I/O permissions (Phase 8)
+    public const REPORTS_VIEW = 'reports.view';
+
+    public const REPORTS_EXPORT = 'reports.export';
+
+    public const PRINT_TEMPLATES_VIEW = 'print_templates.view';
+
+    public const PRINT_TEMPLATES_MANAGE = 'print_templates.manage';
+
+    public const EXCEL_IMPORT = 'excel.import';
+
+    public const EXCEL_EXPORT = 'excel.export';
+
     /**
      * Structured permission registry grouped by module for UI matrices & validation.
      *
@@ -196,6 +209,19 @@ final class TenantPermissions
                     ['code' => self::POS_SUPERVISE, 'label_ar' => 'الإشراف على الكاشير', 'label_en' => 'Supervise POS'],
                 ],
             ],
+            [
+                'group' => 'reports_io',
+                'label_ar' => 'التقارير المالية وقوالب الطباعة و Excel',
+                'label_en' => 'Financial Reports, Print Studio & Excel I/O',
+                'permissions' => [
+                    ['code' => self::REPORTS_VIEW, 'label_ar' => 'عرض التقارير المالية والإقرار الضريبي', 'label_en' => 'View Financial & ZATCA VAT Reports'],
+                    ['code' => self::REPORTS_EXPORT, 'label_ar' => 'تصدير التقارير المالية (PDF / Excel)', 'label_en' => 'Export Financial Reports (PDF / Excel)'],
+                    ['code' => self::PRINT_TEMPLATES_VIEW, 'label_ar' => 'عرض قوالب الطباعة', 'label_en' => 'View Print Templates'],
+                    ['code' => self::PRINT_TEMPLATES_MANAGE, 'label_ar' => 'تصميم وتعديل قوالب الطباعة', 'label_en' => 'Design & Manage Print Templates'],
+                    ['code' => self::EXCEL_IMPORT, 'label_ar' => 'استيراد البيانات عبر Excel (Dry-Run)', 'label_en' => 'Import Data via Excel'],
+                    ['code' => self::EXCEL_EXPORT, 'label_ar' => 'تصدير البيانات عبر Excel (.xlsx)', 'label_en' => 'Export Data to Excel'],
+                ],
+            ],
         ];
     }
 
@@ -265,6 +291,12 @@ final class TenantPermissions
                     self::OPERATIONS_EXPENSES_POST,
                     self::OPERATIONS_PAYMENTS_VIEW,
                     self::OPERATIONS_PAYMENTS_MANAGE,
+                    self::REPORTS_VIEW,
+                    self::REPORTS_EXPORT,
+                    self::PRINT_TEMPLATES_VIEW,
+                    self::PRINT_TEMPLATES_MANAGE,
+                    self::EXCEL_IMPORT,
+                    self::EXCEL_EXPORT,
                 ],
             ],
             [
@@ -282,6 +314,7 @@ final class TenantPermissions
                     self::CHAT_ACCESS,
                     self::FILES_UPLOAD,
                     self::ACCOUNTING_VIEW,
+                    self::REPORTS_VIEW,
                     self::OPERATIONS_ITEMS_VIEW,
                     self::OPERATIONS_ITEMS_MANAGE,
                     self::OPERATIONS_CONTACTS_VIEW,

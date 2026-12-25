@@ -11,6 +11,7 @@ import {
   type PosOrderLinePayload,
   type PosOrderPaymentPayload,
   type PosRegisterDto,
+  type PosThermalTemplateDto,
 } from '../lib/api';
 import {
   getKvState,
@@ -83,6 +84,7 @@ export async function downloadSnapshot(
       if (snapshot.tables.length > 0) await db.diningTables.bulkPut(snapshot.tables);
 
       await setKvState(db, 'tax_profile', snapshot.tenant_tax_profile);
+      await setKvState(db, 'thermal_template', snapshot.thermal_template ?? null);
       await setKvState(db, 'registers', snapshot.registers);
       await setKvState(db, 'active_register', snapshot.active_register);
       await setKvState(db, 'open_session', snapshot.open_session);
@@ -134,6 +136,15 @@ export async function createOrderOfflineOrOnline(
       features: {},
       branding: {},
     };
+
+  const thermalTemplate = await getKvState<PosThermalTemplateDto>(db, 'thermal_template');
+  const templateFooterBlock = thermalTemplate?.schema_json?.blocks?.find(
+    (b) => b.type === 'footer_notes' && b.visible !== false
+  );
+  const templateFooterAr =
+    typeof templateFooterBlock?.props?.text_ar === 'string'
+      ? templateFooterBlock.props.text_ar
+      : null;
 
   // Compute exact line & grand totals using @accounting/shared decimal.js
   const docTotals = calculateDocumentTotals(
@@ -197,8 +208,9 @@ export async function createOrderOfflineOrOnline(
     vatNumber: taxProfile.vat_number,
     currency: taxProfile.currency || 'SAR',
     thermalWidthMm: input.register.thermal_width_mm || 80,
+    thermalTemplateSchema: thermalTemplate?.schema_json ?? null,
     headerAr: input.register.receipt_header_ar,
-    footerAr: input.register.receipt_footer_ar,
+    footerAr: input.register.receipt_footer_ar || templateFooterAr,
     serviceType: input.serviceType,
     tableLabel: input.tableLabel ?? null,
     createdAt: nowIso,

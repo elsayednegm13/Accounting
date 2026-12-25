@@ -6,9 +6,12 @@ import { TenantAuthProvider, useTenantAuth } from './context/TenantAuthContext';
 import { BranchesPage } from './pages/BranchesPage';
 import { ChatPage } from './pages/ChatPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { ExcelHubPage } from './pages/ExcelHubPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LoginPage } from './pages/LoginPage';
 import { PosSetupPage } from './pages/PosSetupPage';
+import { PrintTemplatesPage } from './pages/PrintTemplatesPage';
+import { ReportsPage } from './pages/ReportsPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SupportPage } from './pages/SupportPage';
@@ -68,6 +71,9 @@ export function App(): React.JSX.Element {
               <Route path="/accounting/treasury" element={<TreasuryPage />} />
               <Route path="/accounting/partners" element={<PartnersPage />} />
               <Route path="/accounting/settings" element={<AccountingSettingsPage />} />
+              <Route path="/reports" element={<ReportsPage />} />
+              <Route path="/settings/print-templates" element={<PrintTemplatesPage />} />
+              <Route path="/settings/excel" element={<ExcelHubPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/branches" element={<BranchesPage />} />
               <Route path="/team" element={<TeamPage />} />

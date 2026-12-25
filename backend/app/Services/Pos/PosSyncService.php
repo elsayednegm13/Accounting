@@ -12,6 +12,7 @@ use App\Models\PosOrder;
 use App\Models\PosRegister;
 use App\Models\PosSession;
 use App\Models\PosTable;
+use App\Models\PrintTemplate;
 use App\Models\TaxRate;
 use App\Models\Tenant;
 use App\Models\User;
@@ -109,6 +110,12 @@ class PosSyncService
                 ->get()
             : collect();
 
+        $thermalTemplate = PrintTemplate::query()
+            ->where('document_type', PrintTemplate::DOC_THERMAL_80MM)
+            ->orderByDesc('is_default')
+            ->orderByDesc('updated_at')
+            ->first();
+
         return [
             'snapshot_at' => now()->toIso8601String(),
             'tenant_tax_profile' => [
@@ -120,6 +127,7 @@ class PosSyncService
                 'features' => $tenant->features ?? [],
                 'branding' => $tenant->branding ?? [],
             ],
+            'thermal_template' => $thermalTemplate,
             'registers' => $registers,
             'active_register' => $selectedRegister,
             'open_session' => $openSession,
