@@ -26,10 +26,12 @@ function RequirePosAuth({ children }: { children: React.ReactNode }): React.JSX.
 }
 
 export function App(): React.JSX.Element {
+  const routerBasename = import.meta.env.BASE_URL.replace(/\/+$/, '') || undefined;
+
   return (
     <AccountingUiProvider defaultDirection="rtl" defaultThemeMode="light">
       <PosAuthProvider>
-        <BrowserRouter>
+        <BrowserRouter basename={routerBasename}>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route

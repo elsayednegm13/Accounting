@@ -96,19 +96,25 @@ class TenantCacheService
 
     public function forget(Tenant $tenant, ?string $previousSlug = null, ?string $previousDomain = null): void
     {
+        $baseDomain = strtolower(trim((string) config('tenancy.base_domain', 'localhost')));
+
         Cache::forget($this->slugCacheKey($tenant->slug));
         Cache::forget($this->idCacheKey($tenant->id));
+        Cache::forget('caddy:ask:'.strtolower($tenant->slug).'.'.$baseDomain);
 
         if (! empty($tenant->custom_domain)) {
             Cache::forget($this->domainCacheKey($tenant->custom_domain));
+            Cache::forget('caddy:ask:'.strtolower($tenant->custom_domain));
         }
 
         if ($previousSlug !== null && $previousSlug !== '' && $previousSlug !== $tenant->slug) {
             Cache::forget($this->slugCacheKey($previousSlug));
+            Cache::forget('caddy:ask:'.strtolower($previousSlug).'.'.$baseDomain);
         }
 
         if ($previousDomain !== null && $previousDomain !== '' && $previousDomain !== $tenant->custom_domain) {
             Cache::forget($this->domainCacheKey($previousDomain));
+            Cache::forget('caddy:ask:'.strtolower($previousDomain));
         }
     }
 

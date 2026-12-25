@@ -1,9 +1,13 @@
-const CACHE_NAME = 'accounting-pos-shell-v1';
-const APP_SHELL_URLS = ['/', '/index.html', '/manifest.webmanifest'];
+const CACHE_NAME = 'accounting-pos-shell-v2';
+
+function scopedUrl(relPath) {
+  return new URL(relPath, self.registration.scope).toString();
+}
 
 self.addEventListener('install', (event) => {
+  const shellUrls = [scopedUrl('./'), scopedUrl('./index.html'), scopedUrl('./manifest.webmanifest')];
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL_URLS)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(shellUrls)).then(() => self.skipWaiting())
   );
 });
 
@@ -20,14 +24,14 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
 
   // Never intercept or cache API / WebSocket traffic — Dexie.js handles offline order queueing cleanly
-  if (request.method !== 'GET' || url.pathname.startsWith('/api/')) {
+  if (request.method !== 'GET' || url.pathname.startsWith('/api/') || url.pathname.startsWith('/broadcasting/')) {
     return;
   }
 
   // Navigation requests fall back to cached app shell when offline
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request).catch(() => caches.match('/index.html'))
+      fetch(request).catch(() => caches.match(scopedUrl('./index.html')))
     );
     return;
   }

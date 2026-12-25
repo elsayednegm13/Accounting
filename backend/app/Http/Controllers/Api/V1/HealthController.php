@@ -8,17 +8,40 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Throwable;
 
 class HealthController extends Controller
 {
     public function __invoke(): JsonResponse
     {
+        return $this->ready();
+    }
+
+    /**
+     * Ultra-lightweight Docker liveness probe (zero external I/O).
+     */
+    public function live(): JsonResponse
+    {
+        return ApiResponse::success([
+            'status' => 'alive',
+            'timestamp' => now()->toIso8601String(),
+        ], 'Service is alive.');
+    }
+
+    /**
+     * Full production readiness probe verifying PostgreSQL (accounting_app NOBYPASSRLS),
+     * Redis, Gotenberg 8, and private local_private storage writability.
+     */
+    public function ready(): JsonResponse
+    {
         $postgres = $this->checkPostgres();
         $redis = $this->checkRedis();
         $gotenberg = $this->checkGotenberg();
+        $storage = $this->checkStorage();
 
-        $allHealthy = $postgres['ok'] && $redis['ok'] && $gotenberg['ok'];
+        $allHealthy = $postgres['ok'] && $redis['ok'] && $gotenberg['ok'] && $storage['ok'];
 
         $payload = [
             'status' => $allHealthy ? 'healthy' : 'degraded',
@@ -27,6 +50,7 @@ class HealthController extends Controller
                 'postgres' => $postgres,
                 'redis' => $redis,
                 'gotenberg' => $gotenberg,
+                'storage' => $storage,
             ],
         ];
 
@@ -109,6 +133,32 @@ class HealthController extends Controller
         } catch (Throwable $e) {
             return [
                 'ok' => false,
+                'error' => $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function checkStorage(): array
+    {
+        try {
+            $disk = Storage::disk('local_private');
+            $probe = '.healthcheck-'.Str::uuid()->toString();
+            $written = $disk->put($probe, 'ok');
+            $deleted = $written ? $disk->delete($probe) : false;
+            $ok = $written && $deleted;
+
+            return [
+                'ok' => $ok,
+                'disk' => 'local_private',
+                'error' => $ok ? null : 'Unable to write/delete probe file on local_private disk.',
+            ];
+        } catch (Throwable $e) {
+            return [
+                'ok' => false,
+                'disk' => 'local_private',
                 'error' => $e->getMessage(),
             ];
         }

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\Internal\CaddyTlsAskController;
 use App\Http\Controllers\Api\V1\PublicSite\ContactController as PublicContactController;
 use App\Http\Controllers\Api\V1\PublicSite\SiteController as PublicSiteController;
 use App\Http\Controllers\Api\V1\SuperAdmin\AuthController as SuperAdminAuthController;
@@ -52,14 +53,19 @@ use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function (): void {
-    // Central System Health Endpoint
+    // Central System Health & Readiness Endpoints
     Route::get('/health', HealthController::class)->name('api.v1.health');
+    Route::get('/health/live', [HealthController::class, 'live'])->name('api.v1.health.live');
+    Route::get('/health/ready', [HealthController::class, 'ready'])->name('api.v1.health.ready');
+
+    // Internal Infrastructure Hook for Caddy On-Demand TLS (not exposed externally by Caddy)
+    Route::get('/internal/caddy/ask', CaddyTlsAskController::class)->name('api.v1.internal.caddy.ask');
 
     // Public Marketing Website & CMS Endpoints (Redis-cached GET + Rate-limited Contact POST)
     Route::prefix('public')->name('public.')->group(function (): void {
         Route::get('/site', [PublicSiteController::class, 'show'])->name('site');
         Route::post('/contact', [PublicContactController::class, 'store'])
-            ->middleware('throttle:10,1')
+            ->middleware('throttle:public-contact')
             ->name('contact');
     });
 
@@ -67,7 +73,7 @@ Route::prefix('v1')->group(function (): void {
     Route::prefix('super-admin')->name('super_admin.')->group(function (): void {
         Route::prefix('auth')->name('auth.')->group(function (): void {
             Route::post('/login', [SuperAdminAuthController::class, 'login'])
-                ->middleware('throttle:10,1')
+                ->middleware('throttle:auth-login')
                 ->name('login');
 
             Route::middleware('super_admin.guard')->group(function (): void {
@@ -105,15 +111,15 @@ Route::prefix('v1')->group(function (): void {
         ->group(function (): void {
             Route::prefix('auth')->name('auth.')->group(function (): void {
                 Route::post('/login', [TenantAuthController::class, 'login'])
-                    ->middleware('throttle:10,1')
+                    ->middleware('throttle:auth-login')
                     ->name('login');
 
                 Route::post('/forgot-password', [TenantAuthController::class, 'forgotPassword'])
-                    ->middleware('throttle:6,1')
+                    ->middleware('throttle:auth-password-reset')
                     ->name('password.email');
 
                 Route::post('/reset-password', [TenantAuthController::class, 'resetPassword'])
-                    ->middleware('throttle:6,1')
+                    ->middleware('throttle:auth-password-reset')
                     ->name('password.reset');
 
                 Route::get('/email/verify/{id}/{hash}', [TenantAuthController::class, 'verifyEmail'])
@@ -198,7 +204,7 @@ Route::prefix('v1')->group(function (): void {
 
                 // Private Tenant Files (upload, signed URL generation, delete)
                 Route::post('/files', [TenantFileController::class, 'store'])
-                    ->middleware('tenant.permission:files.upload')
+                    ->middleware(['tenant.permission:files.upload', 'throttle:heavy-io'])
                     ->name('files.store');
                 Route::get('/files/{file}/signed-url', [TenantFileController::class, 'signedUrl'])
                     ->name('files.signed-url');
@@ -508,7 +514,7 @@ Route::prefix('v1')->group(function (): void {
                             ->middleware('tenant.permission:pos.override')
                             ->name('pin.set');
                         Route::post('/pin/verify', [TenantPosPinController::class, 'verify'])
-                            ->middleware('tenant.permission:pos.access')
+                            ->middleware(['tenant.permission:pos.access', 'throttle:pos-pin-verify'])
                             ->name('pin.verify');
 
                         // Offline Bootstrap Snapshot & Batch Sync
@@ -638,16 +644,16 @@ Route::prefix('v1')->group(function (): void {
                             ->middleware('tenant.permission:operations.invoices.view')
                             ->name('invoices.html');
                         Route::get('/invoices/{invoice}/pdf', [TenantDocumentPrintController::class, 'invoicePdf'])
-                            ->middleware('tenant.permission:operations.invoices.view')
+                            ->middleware(['tenant.permission:operations.invoices.view', 'throttle:heavy-io'])
                             ->name('invoices.pdf');
                         Route::get('/quotes/{quote}/html', [TenantDocumentPrintController::class, 'quoteHtml'])
                             ->middleware('tenant.permission:operations.quotes.view')
                             ->name('quotes.html');
                         Route::get('/quotes/{quote}/pdf', [TenantDocumentPrintController::class, 'quotePdf'])
-                            ->middleware('tenant.permission:operations.quotes.view')
+                            ->middleware(['tenant.permission:operations.quotes.view', 'throttle:heavy-io'])
                             ->name('quotes.pdf');
                         Route::get('/reports/{reportType}/pdf', [TenantDocumentPrintController::class, 'reportPdf'])
-                            ->middleware('tenant.permission:reports.export')
+                            ->middleware(['tenant.permission:reports.export', 'throttle:heavy-io'])
                             ->name('reports.pdf');
                     });
 
@@ -660,7 +666,7 @@ Route::prefix('v1')->group(function (): void {
                             ->middleware('tenant.permission:excel.import')
                             ->name('templates.download');
                         Route::post('/import/preview', [TenantExcelController::class, 'previewImport'])
-                            ->middleware('tenant.permission:excel.import')
+                            ->middleware(['tenant.permission:excel.import', 'throttle:heavy-io'])
                             ->name('import.preview');
                         Route::get('/import/jobs', [TenantExcelController::class, 'listImportJobs'])
                             ->middleware('tenant.permission:excel.import')
@@ -669,10 +675,10 @@ Route::prefix('v1')->group(function (): void {
                             ->middleware('tenant.permission:excel.import')
                             ->name('import.jobs.show');
                         Route::post('/import/jobs/{excelImportJob}/commit', [TenantExcelController::class, 'commitImport'])
-                            ->middleware('tenant.permission:excel.import')
+                            ->middleware(['tenant.permission:excel.import', 'throttle:heavy-io'])
                             ->name('import.jobs.commit');
                         Route::get('/export/{dataset}', [TenantExcelController::class, 'exportDataset'])
-                            ->middleware('tenant.permission:excel.export')
+                            ->middleware(['tenant.permission:excel.export', 'throttle:heavy-io'])
                             ->name('export');
                     });
 

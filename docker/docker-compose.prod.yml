@@ -1,0 +1,348 @@
+name: accounting-prod
+
+# ==============================================================================
+# Accounting SaaS — Production Docker Compose Stack (Hostinger KVM 4)
+# Hardware Target: 4 vCPU / 16 GB RAM / 200 GB NVMe SSD
+# Edge Exposure: ONLY Caddy exposes ports 80 & 443. All other services are
+#                strictly isolated inside the internal bridge network.
+# ==============================================================================
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: accounting_caddy
+    restart: unless-stopped
+    mem_limit: 256m
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      BASE_DOMAIN: ${BASE_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+      super-admin:
+        condition: service_healthy
+      tenant:
+        condition: service_healthy
+      pos:
+        condition: service_healthy
+      reverb:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "caddy version >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - accounting_edge
+      - accounting_internal
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: accounting_postgres_prod
+    restart: unless-stopped
+    mem_limit: 4g
+    shm_size: 1g
+    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-accounting}
+      DB_APP_USERNAME: ${DB_APP_USERNAME:-accounting_app}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD}
+      TZ: UTC
+    volumes:
+      - postgres_prod_data:/var/lib/postgresql/data
+      - ./postgres/postgresql.prod.conf:/etc/postgresql/postgresql.conf:ro
+      - ./postgres/init-prod.sh:/docker-entrypoint-initdb.d/01-init-prod.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_ADMIN_USER:-postgres} -d ${POSTGRES_DB:-accounting}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    networks:
+      - accounting_internal
+
+  redis:
+    image: redis:7-alpine
+    container_name: accounting_redis_prod
+    restart: unless-stopped
+    mem_limit: 1g
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - "${REDIS_PASSWORD}"
+      - --maxmemory
+      - "768mb"
+      - --maxmemory-policy
+      - "noeviction"
+    volumes:
+      - redis_prod_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a ${REDIS_PASSWORD} ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - accounting_internal
+
+  gotenberg:
+    image: gotenberg/gotenberg:8
+    container_name: accounting_gotenberg_prod
+    restart: unless-stopped
+    mem_limit: 1536m
+    command:
+      - "gotenberg"
+      - "--api-timeout=45s"
+      - "--chromium-restart-after=100"
+      - "--chromium-disable-javascript=true"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - accounting_internal
+
+  backend:
+    build:
+      context: ..
+      dockerfile: docker/backend/Dockerfile
+    image: accounting-backend:latest
+    container_name: accounting_backend_prod
+    restart: unless-stopped
+    mem_limit: 1536m
+    env_file:
+      - ../backend/.env
+    volumes:
+      - backend_private_storage:/var/www/html/storage/app/private
+      - backend_logs:/var/www/html/storage/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      gotenberg:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/v1/health/live || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+    networks:
+      - accounting_internal
+
+  queue:
+    image: accounting-backend:latest
+    container_name: accounting_queue_prod
+    restart: unless-stopped
+    mem_limit: 1g
+    env_file:
+      - ../backend/.env
+    command:
+      - php
+      - artisan
+      - queue:work
+      - redis
+      - --sleep=2
+      - --tries=3
+      - --backoff=5,15,60
+      - --max-time=3600
+      - --memory=256
+    volumes:
+      - backend_private_storage:/var/www/html/storage/app/private
+      - backend_logs:/var/www/html/storage/logs
+    depends_on:
+      backend:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f 'artisan queue:work' >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - accounting_internal
+
+  scheduler:
+    image: accounting-backend:latest
+    container_name: accounting_scheduler_prod
+    restart: unless-stopped
+    mem_limit: 256m
+    env_file:
+      - ../backend/.env
+    command:
+      - php
+      - artisan
+      - schedule:work
+    volumes:
+      - backend_private_storage:/var/www/html/storage/app/private
+      - backend_logs:/var/www/html/storage/logs
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f 'artisan schedule:work' >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - accounting_internal
+
+  reverb:
+    image: accounting-backend:latest
+    container_name: accounting_reverb_prod
+    restart: unless-stopped
+    mem_limit: 512m
+    env_file:
+      - ../backend/.env
+    command:
+      - php
+      - artisan
+      - reverb:start
+      - --host=0.0.0.0
+      - --port=8080
+    depends_on:
+      backend:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f 'artisan reverb:start' >/dev/null || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+    networks:
+      - accounting_internal
+
+  web:
+    build:
+      context: ..
+      dockerfile: docker/frontend/Dockerfile.web
+      args:
+        NEXT_PUBLIC_API_BASE_URL: https://api.${BASE_DOMAIN}
+        NEXT_PUBLIC_BASE_DOMAIN: ${BASE_DOMAIN}
+        NEXT_PUBLIC_SUPER_ADMIN_URL: https://superadmin.${BASE_DOMAIN}
+        NEXT_PUBLIC_TENANT_PORTAL_TEMPLATE: https://{slug}.${BASE_DOMAIN}
+    image: accounting-web:latest
+    container_name: accounting_web_prod
+    restart: unless-stopped
+    mem_limit: 768m
+    environment:
+      NODE_ENV: production
+      API_INTERNAL_URL: http://backend:8000
+      NEXT_PUBLIC_API_BASE_URL: https://api.${BASE_DOMAIN}
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/ >/dev/null || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+    networks:
+      - accounting_internal
+
+  super-admin:
+    build:
+      context: ..
+      dockerfile: docker/frontend/Dockerfile.spa
+      args:
+        APP_NAME: super-admin
+        VITE_API_BASE_URL: https://api.${BASE_DOMAIN}
+        VITE_BASE_DOMAIN: ${BASE_DOMAIN}
+        VITE_BASE_PATH: /
+    image: accounting-super-admin:latest
+    container_name: accounting_super_admin_prod
+    restart: unless-stopped
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:80/healthz || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+    networks:
+      - accounting_internal
+
+  tenant:
+    build:
+      context: ..
+      dockerfile: docker/frontend/Dockerfile.spa
+      args:
+        APP_NAME: tenant
+        VITE_API_BASE_URL: https://api.${BASE_DOMAIN}
+        VITE_BASE_DOMAIN: ${BASE_DOMAIN}
+        VITE_BASE_PATH: /
+        VITE_POS_APP_URL: /pos
+        VITE_REVERB_APP_KEY: ${REVERB_APP_KEY}
+        VITE_REVERB_HOST: ws.${BASE_DOMAIN}
+        VITE_REVERB_PORT: "443"
+        VITE_REVERB_SCHEME: https
+    image: accounting-tenant:latest
+    container_name: accounting_tenant_prod
+    restart: unless-stopped
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:80/healthz || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+    networks:
+      - accounting_internal
+
+  pos:
+    build:
+      context: ..
+      dockerfile: docker/frontend/Dockerfile.spa
+      args:
+        APP_NAME: pos
+        VITE_API_BASE_URL: https://api.${BASE_DOMAIN}
+        VITE_BASE_DOMAIN: ${BASE_DOMAIN}
+        VITE_BASE_PATH: /pos/
+        VITE_REVERB_APP_KEY: ${REVERB_APP_KEY}
+        VITE_REVERB_HOST: ws.${BASE_DOMAIN}
+        VITE_REVERB_PORT: "443"
+        VITE_REVERB_SCHEME: https
+    image: accounting-pos:latest
+    container_name: accounting_pos_prod
+    restart: unless-stopped
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:80/healthz || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+    networks:
+      - accounting_internal
+
+volumes:
+  caddy_data:
+  caddy_config:
+  postgres_prod_data:
+  redis_prod_data:
+  backend_private_storage:
+  backend_logs:
+
+networks:
+  accounting_edge:
+    driver: bridge
+  accounting_internal:
+    driver: bridge
+    internal: false

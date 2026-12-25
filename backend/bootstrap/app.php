@@ -8,6 +8,7 @@ use App\Core\Tenancy\Middleware\EnsureTenantFeatureMiddleware;
 use App\Core\Tenancy\Middleware\EnsureTenantGuardMiddleware;
 use App\Core\Tenancy\Middleware\EnsureTenantPermissionMiddleware;
 use App\Core\Tenancy\Middleware\ResolveTenantMiddleware;
+use App\Http\Middleware\SecurityHeadersMiddleware;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -18,6 +19,7 @@ use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Exceptions\InvalidSignatureException;
 use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -41,17 +43,20 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->appendToGroup('api', [
+            SecurityHeadersMiddleware::class,
             ClearTenantContextMiddleware::class,
         ]);
 
-        // Ensure RLS context, guard, feature & permission checks ALWAYS execute in exact order before Route Model Binding:
-        // ClearTenantContext -> ResolveTenant -> EnsureTenantGuard -> EnsureTenantFeature -> EnsureTenantPermission / EnsureSuperAdminGuard -> SubstituteBindings.
-        $middleware->prependToPriorityList(SubstituteBindings::class, ClearTenantContextMiddleware::class);
-        $middleware->prependToPriorityList(SubstituteBindings::class, ResolveTenantMiddleware::class);
-        $middleware->prependToPriorityList(SubstituteBindings::class, EnsureTenantGuardMiddleware::class);
+        // Ensure RLS context & isolated auth guards execute BEFORE ThrottleRequests (so per-user rate limiters
+        // resolve the real authenticated user under RLS instead of falling back to 'guest'), and ensure feature &
+        // permission checks ALWAYS execute BEFORE Route Model Binding (`SubstituteBindings`):
+        // ClearTenantContext -> ResolveTenant -> EnsureTenantGuard / EnsureSuperAdminGuard -> ThrottleRequests -> EnsureTenantFeature -> EnsureTenantPermission -> SubstituteBindings.
+        $middleware->prependToPriorityList(ThrottleRequests::class, ClearTenantContextMiddleware::class);
+        $middleware->prependToPriorityList(ThrottleRequests::class, ResolveTenantMiddleware::class);
+        $middleware->prependToPriorityList(ThrottleRequests::class, EnsureTenantGuardMiddleware::class);
+        $middleware->prependToPriorityList(ThrottleRequests::class, EnsureSuperAdminGuardMiddleware::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, EnsureTenantFeatureMiddleware::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, EnsureTenantPermissionMiddleware::class);
-        $middleware->prependToPriorityList(SubstituteBindings::class, EnsureSuperAdminGuardMiddleware::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $shouldRenderJson = static fn (Request $request): bool => $request->is('api/*') || $request->expectsJson();
