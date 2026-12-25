@@ -1,4 +1,12 @@
+import type { GccCurrency } from '@accounting/shared';
 import { getActiveTenantSlug, getTenantToken } from './tenant';
+
+const GCC_CURRENCY_SET = new Set<GccCurrency>(['SAR', 'AED', 'KWD', 'BHD', 'QAR', 'OMR', 'USD']);
+
+export function asGccCurrency(value?: string | null): GccCurrency {
+  const upper = (value ?? 'SAR').toUpperCase() as GccCurrency;
+  return GCC_CURRENCY_SET.has(upper) ? upper : 'SAR';
+}
 
 export const API_BASE_URL = (
   (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://127.0.0.1:8000'
@@ -262,6 +270,230 @@ export interface TenantTicketDto {
   last_reply_at?: string | null;
   created_at?: string | null;
   messages?: TenantTicketMessageDto[];
+}
+
+// Phase 5 — Accounting Core DTOs
+export type AccountType = 'asset' | 'liability' | 'equity' | 'revenue' | 'expense';
+export type CoaTemplate = 'services_startup' | 'retail_pos' | 'fnb_restaurant';
+
+export interface AccountDto {
+  id: string;
+  parent_id?: string | null;
+  code: string;
+  name_ar: string;
+  name_en: string;
+  type: AccountType;
+  sub_type: string;
+  normal_balance: 'debit' | 'credit';
+  is_group: boolean;
+  is_system: boolean;
+  is_active: boolean;
+  currency: string;
+  description_ar?: string | null;
+  description_en?: string | null;
+  balance?: string;
+}
+
+export interface AccountLedgerDto {
+  account: {
+    id: string;
+    code: string;
+    name_ar: string;
+    name_en: string;
+    type: AccountType;
+    normal_balance: 'debit' | 'credit';
+    currency: string;
+  };
+  from_date?: string | null;
+  to_date?: string | null;
+  opening_balance: string;
+  closing_balance: string;
+  total_debit: string;
+  total_credit: string;
+  movements: Array<{
+    id: string;
+    journal_entry_id: string;
+    entry_number: string;
+    entry_date: string;
+    source_type: string;
+    status: string;
+    reference?: string | null;
+    description?: string | null;
+    debit: string;
+    credit: string;
+    running_balance: string;
+  }>;
+}
+
+export interface AccountingPeriodDto {
+  id: string;
+  fiscal_year_id: string;
+  period_number: number;
+  name_ar: string;
+  name_en: string;
+  start_date: string;
+  end_date: string;
+  status: 'open' | 'locked';
+  locked_at?: string | null;
+  locked_by?: { id: string; name: string } | null;
+  journal_entries_count?: number;
+}
+
+export interface FiscalYearDto {
+  id: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+  status: 'open' | 'closed';
+  periods: AccountingPeriodDto[];
+}
+
+export interface TaxRateDto {
+  id: string;
+  code: string;
+  name_ar: string;
+  name_en: string;
+  rate: string;
+  category: 'standard' | 'zero_rated' | 'exempt' | 'out_of_scope';
+  zatca_code: 'S' | 'Z' | 'E' | 'O';
+  scope: 'sales' | 'purchases' | 'both';
+  output_account_id?: string | null;
+  input_account_id?: string | null;
+  output_account?: { id: string; code: string; name_ar: string; name_en: string } | null;
+  input_account?: { id: string; code: string; name_ar: string; name_en: string } | null;
+  is_default: boolean;
+  is_active: boolean;
+}
+
+export interface TreasuryAccountDto {
+  id: string;
+  branch_id?: string | null;
+  account_id: string;
+  type: 'cash' | 'bank' | 'mada_wallet';
+  name_ar: string;
+  name_en: string;
+  bank_name?: string | null;
+  iban?: string | null;
+  account_number?: string | null;
+  currency: string;
+  opening_balance: string;
+  is_default: boolean;
+  is_active: boolean;
+  balance?: string;
+  account?: { id: string; code: string; name_ar: string; name_en: string } | null;
+  branch?: { id: string; code: string; name_ar: string; name_en: string } | null;
+}
+
+export interface CompanyPartnerDto {
+  id: string;
+  name_ar: string;
+  name_en: string;
+  national_id?: string | null;
+  ownership_percentage: string;
+  current_account_id: string;
+  is_active: boolean;
+  net_balance: string;
+  balance_position: 'owed_to_partner' | 'owed_by_partner' | 'settled';
+  current_account?: { id: string; code: string; name_ar: string; name_en: string } | null;
+}
+
+export interface JournalEntryLineDto {
+  id: string;
+  line_number: number;
+  account_id: string;
+  branch_id?: string | null;
+  description?: string | null;
+  debit: string;
+  credit: string;
+  base_debit: string;
+  base_credit: string;
+  account?: { id: string; code: string; name_ar: string; name_en: string; type: AccountType } | null;
+}
+
+export interface JournalEntryDto {
+  id: string;
+  branch_id?: string | null;
+  entry_number: string;
+  entry_date: string;
+  period_id: string;
+  source_type: string;
+  source_id?: string | null;
+  status: 'draft' | 'posted' | 'reversed';
+  description: string;
+  reference?: string | null;
+  currency: string;
+  exchange_rate: string;
+  total_debit: string;
+  total_credit: string;
+  reversed_entry_id?: string | null;
+  reversal_entry_id?: string | null;
+  posted_at?: string | null;
+  lines_count?: number;
+  chatter_count?: number;
+  lines?: JournalEntryLineDto[];
+  period?: { id: string; name_ar: string; name_en: string; status: 'open' | 'locked' } | null;
+  created_by?: { id: string; name: string } | null;
+  posted_by?: { id: string; name: string } | null;
+  reversed_entry?: { id: string; entry_number: string; entry_date: string } | null;
+  reversal_entry?: { id: string; entry_number: string; entry_date: string } | null;
+}
+
+export interface TrialBalanceDto {
+  from_date?: string | null;
+  to_date?: string | null;
+  is_balanced: boolean;
+  totals: {
+    total_debit: string;
+    total_credit: string;
+    debit_balance: string;
+    credit_balance: string;
+  };
+  rows: Array<{
+    account_id: string;
+    code: string;
+    name_ar: string;
+    name_en: string;
+    type: AccountType;
+    total_debit: string;
+    total_credit: string;
+    debit_balance: string;
+    credit_balance: string;
+  }>;
+}
+
+export interface AccountingOverviewDto {
+  currency: string;
+  total_liquidity: string;
+  month_revenue: string;
+  month_expense: string;
+  burn_rate: string;
+  runway_months: string | null;
+  partners_net_balance: string;
+  ledger_balanced: boolean;
+  ledger_total_debit: string;
+  ledger_total_credit: string;
+  periods: { open: number; locked: number };
+  treasuries: Array<{
+    id: string;
+    account_id: string;
+    account_code?: string | null;
+    type: 'cash' | 'bank' | 'mada_wallet';
+    name_ar: string;
+    name_en: string;
+    bank_name?: string | null;
+    currency: string;
+    is_default: boolean;
+    balance: string;
+  }>;
+  partners: Array<{
+    id: string;
+    name_ar: string;
+    name_en: string;
+    ownership_percentage: string;
+    current_account_id: string;
+    account_code?: string | null;
+    net_balance: string;
+  }>;
 }
 
 interface RequestOptions {
@@ -543,4 +775,213 @@ export const tenantApi = {
       method: 'POST',
       body: { body },
     }),
+
+  // Accounting Core (Phase 5)
+  getAccountingOverview: () =>
+    apiRequest<AccountingOverviewDto>('/api/v1/tenant/accounting/overview'),
+
+  getTrialBalance: (params?: { from_date?: string; to_date?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.from_date) qs.set('from_date', params.from_date);
+    if (params?.to_date) qs.set('to_date', params.to_date);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<TrialBalanceDto>(`/api/v1/tenant/accounting/trial-balance${suffix}`);
+  },
+
+  listAccounts: (params?: { type?: AccountType; postable_only?: boolean }) => {
+    const qs = new URLSearchParams();
+    if (params?.type) qs.set('type', params.type);
+    if (params?.postable_only) qs.set('postable_only', '1');
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ accounts: AccountDto[]; templates: CoaTemplate[] }>(
+      `/api/v1/tenant/accounting/accounts${suffix}`
+    );
+  },
+
+  createAccount: (payload: {
+    parent_id?: string | null;
+    code: string;
+    name_ar: string;
+    name_en: string;
+    type: AccountType;
+    sub_type?: string;
+    is_group?: boolean;
+    description_ar?: string;
+    description_en?: string;
+  }) =>
+    apiRequest<{ account: AccountDto }>('/api/v1/tenant/accounting/accounts', {
+      method: 'POST',
+      body: payload,
+    }),
+
+  updateAccount: (id: string, payload: Partial<AccountDto>) =>
+    apiRequest<{ account: AccountDto }>(`/api/v1/tenant/accounting/accounts/${id}`, {
+      method: 'PUT',
+      body: payload,
+    }),
+
+  deleteAccount: (id: string) =>
+    apiRequest<null>(`/api/v1/tenant/accounting/accounts/${id}`, { method: 'DELETE' }),
+
+  applyCoaTemplate: (template: CoaTemplate) =>
+    apiRequest<{ template: CoaTemplate; created: number; total: number }>(
+      '/api/v1/tenant/accounting/accounts/apply-template',
+      { method: 'POST', body: { template } }
+    ),
+
+  getAccountLedger: (accountId: string, params?: { from_date?: string; to_date?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.from_date) qs.set('from_date', params.from_date);
+    if (params?.to_date) qs.set('to_date', params.to_date);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<AccountLedgerDto>(
+      `/api/v1/tenant/accounting/accounts/${accountId}/ledger${suffix}`
+    );
+  },
+
+  listJournals: (params?: { status?: string; source_type?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.source_type) qs.set('source_type', params.source_type);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ journals: JournalEntryDto[] }>(
+      `/api/v1/tenant/accounting/journals${suffix}`
+    );
+  },
+
+  getJournal: (id: string) =>
+    apiRequest<{ journal: JournalEntryDto }>(`/api/v1/tenant/accounting/journals/${id}`),
+
+  createJournal: (payload: {
+    entry_date: string;
+    description: string;
+    reference?: string;
+    post_immediately?: boolean;
+    idempotency_key?: string;
+    lines: Array<{
+      account_id: string;
+      description?: string;
+      debit: string;
+      credit: string;
+    }>;
+  }) =>
+    apiRequest<{ journal: JournalEntryDto }>('/api/v1/tenant/accounting/journals', {
+      method: 'POST',
+      body: payload,
+    }),
+
+  postJournal: (id: string) =>
+    apiRequest<{ journal: JournalEntryDto }>(`/api/v1/tenant/accounting/journals/${id}/post`, {
+      method: 'POST',
+    }),
+
+  reverseJournal: (id: string, payload: { reversal_date: string; reason: string }) =>
+    apiRequest<{ reversal_journal: JournalEntryDto; original_journal: JournalEntryDto }>(
+      `/api/v1/tenant/accounting/journals/${id}/reverse`,
+      { method: 'POST', body: payload }
+    ),
+
+  deleteJournal: (id: string) =>
+    apiRequest<null>(`/api/v1/tenant/accounting/journals/${id}`, { method: 'DELETE' }),
+
+  listTreasuries: () =>
+    apiRequest<{ treasuries: TreasuryAccountDto[] }>('/api/v1/tenant/accounting/treasury'),
+
+  createTreasury: (payload: {
+    type: 'cash' | 'bank' | 'mada_wallet';
+    name_ar: string;
+    name_en: string;
+    bank_name?: string;
+    iban?: string;
+    account_number?: string;
+    opening_balance?: string;
+    opening_date?: string;
+    is_default?: boolean;
+  }) =>
+    apiRequest<{ treasury: TreasuryAccountDto; opening_journal: JournalEntryDto | null }>(
+      '/api/v1/tenant/accounting/treasury',
+      { method: 'POST', body: payload }
+    ),
+
+  transferTreasury: (payload: {
+    from_treasury_id: string;
+    to_treasury_id: string;
+    amount: string;
+    entry_date: string;
+    description?: string;
+  }) =>
+    apiRequest<{ journal: JournalEntryDto }>('/api/v1/tenant/accounting/treasury/transfer', {
+      method: 'POST',
+      body: payload,
+    }),
+
+  listPartners: () =>
+    apiRequest<{ partners: CompanyPartnerDto[] }>('/api/v1/tenant/accounting/partners'),
+
+  createPartner: (payload: {
+    name_ar: string;
+    name_en: string;
+    national_id?: string;
+    ownership_percentage?: string;
+  }) =>
+    apiRequest<{ partner: CompanyPartnerDto }>('/api/v1/tenant/accounting/partners', {
+      method: 'POST',
+      body: payload,
+    }),
+
+  recordPartnerMovement: (
+    partnerId: string,
+    payload: {
+      direction: 'contribution' | 'withdrawal';
+      treasury_account_id: string;
+      amount: string;
+      entry_date: string;
+      description?: string;
+    }
+  ) =>
+    apiRequest<{ journal: JournalEntryDto; net_balance: string }>(
+      `/api/v1/tenant/accounting/partners/${partnerId}/movements`,
+      { method: 'POST', body: payload }
+    ),
+
+  listTaxRates: () =>
+    apiRequest<{ tax_rates: TaxRateDto[] }>('/api/v1/tenant/accounting/tax-rates'),
+
+  createTaxRate: (payload: {
+    code: string;
+    name_ar: string;
+    name_en: string;
+    rate: string;
+    category: TaxRateDto['category'];
+    zatca_code: TaxRateDto['zatca_code'];
+    scope: TaxRateDto['scope'];
+    output_account_id?: string | null;
+    input_account_id?: string | null;
+    is_default?: boolean;
+  }) =>
+    apiRequest<{ tax_rate: TaxRateDto }>('/api/v1/tenant/accounting/tax-rates', {
+      method: 'POST',
+      body: payload,
+    }),
+
+  updateTaxRate: (id: string, payload: Partial<TaxRateDto>) =>
+    apiRequest<{ tax_rate: TaxRateDto }>(`/api/v1/tenant/accounting/tax-rates/${id}`, {
+      method: 'PUT',
+      body: payload,
+    }),
+
+  listAccountingPeriods: () =>
+    apiRequest<{ fiscal_years: FiscalYearDto[] }>('/api/v1/tenant/accounting/periods'),
+
+  lockAccountingPeriod: (periodId: string) =>
+    apiRequest<{ period: AccountingPeriodDto }>(
+      `/api/v1/tenant/accounting/periods/${periodId}/lock`,
+      { method: 'POST' }
+    ),
+
+  unlockAccountingPeriod: (periodId: string) =>
+    apiRequest<{ period: AccountingPeriodDto }>(
+      `/api/v1/tenant/accounting/periods/${periodId}/unlock`,
+      { method: 'POST' }
+    ),
 };

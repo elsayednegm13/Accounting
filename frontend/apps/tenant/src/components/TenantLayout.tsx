@@ -3,15 +3,23 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   Bell,
+  BookOpen,
+  Briefcase,
   Building2,
+  Calculator,
   CheckCheck,
+  FolderTree,
   Globe,
+  Handshake,
+  Landmark,
   LayoutDashboard,
   LifeBuoy,
   LogOut,
   MessageSquare,
   Moon,
+  Scale,
   Settings,
+  SlidersHorizontal,
   Sun,
   Users,
 } from 'lucide-react';
@@ -37,11 +45,64 @@ interface NavItemDef {
   icon: React.ComponentType<{ className?: string }>;
   permission?: string;
   feature?: string;
+  accountantOnly?: boolean;
   end?: boolean;
 }
 
 const NAV_ITEMS: NavItemDef[] = [
   { to: '/', labelAr: 'لوحة التحكم', labelEn: 'Dashboard', icon: LayoutDashboard, end: true },
+  {
+    to: '/accounting',
+    labelAr: 'السيولة والمحاسبة',
+    labelEn: 'Cash & Accounting',
+    icon: Scale,
+    feature: 'accounting_core',
+    permission: 'accounting.view',
+    end: true,
+  },
+  {
+    to: '/accounting/treasury',
+    labelAr: 'الخزائن والبنوك',
+    labelEn: 'Treasury & Banks',
+    icon: Landmark,
+    feature: 'accounting_core',
+    permission: 'accounting.view',
+  },
+  {
+    to: '/accounting/partners',
+    labelAr: 'جاري الشركاء',
+    labelEn: 'Partners Current',
+    icon: Handshake,
+    feature: 'accounting_core',
+    permission: 'accounting.view',
+  },
+  {
+    to: '/accounting/coa',
+    labelAr: 'شجرة الحسابات',
+    labelEn: 'Chart of Accounts',
+    icon: FolderTree,
+    feature: 'accounting_core',
+    permission: 'accounting.view',
+    accountantOnly: true,
+  },
+  {
+    to: '/accounting/journals',
+    labelAr: 'القيود وميزان المراجعة',
+    labelEn: 'Journals & Trial Balance',
+    icon: BookOpen,
+    feature: 'accounting_core',
+    permission: 'accounting.view',
+    accountantOnly: true,
+  },
+  {
+    to: '/accounting/settings',
+    labelAr: 'الضرائب وإقفال الفترات',
+    labelEn: 'Taxes & Period Locks',
+    icon: SlidersHorizontal,
+    feature: 'accounting_core',
+    permission: 'accounting.view',
+    accountantOnly: true,
+  },
   {
     to: '/branches',
     labelAr: 'الفروع',
@@ -87,6 +148,8 @@ export function TenantLayout(): React.JSX.Element {
     logoObjectUrl,
     notifications,
     unreadCount,
+    workspaceMode,
+    setWorkspaceMode,
     hasPermission,
     hasFeature,
     isReadOnly,
@@ -106,9 +169,12 @@ export function TenantLayout(): React.JSX.Element {
         if (item.permission && !hasPermission(item.permission)) {
           return false;
         }
+        if (item.accountantOnly && workspaceMode !== 'accountant') {
+          return false;
+        }
         return true;
       }),
-    [hasFeature, hasPermission]
+    [hasFeature, hasPermission, workspaceMode]
   );
 
   const handleLogout = async (): Promise<void> => {
@@ -193,6 +259,46 @@ export function TenantLayout(): React.JSX.Element {
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
+        {/* Dual Founder / Accountant Mode Switcher */}
+        {hasFeature('accounting_core') && hasPermission('accounting.view') && (
+          <div
+            role="group"
+            aria-label={isAr ? 'وضع العمل المحاسبي' : 'Accounting Workspace Mode'}
+            className="inline-flex items-center rounded-brand border border-edge-subtle bg-surface-muted p-0.5 text-xs"
+          >
+            <button
+              type="button"
+              data-testid="mode-btn-founder"
+              aria-pressed={workspaceMode === 'founder'}
+              onClick={() => setWorkspaceMode('founder')}
+              className={cn(
+                'inline-flex items-center gap-1 rounded-[calc(var(--radius)-2px)] px-2.5 py-1 font-medium transition-colors cursor-pointer',
+                workspaceMode === 'founder'
+                  ? 'bg-brand-primary text-brand-primary-foreground shadow-xs'
+                  : 'text-ink-secondary hover:text-ink-primary'
+              )}
+            >
+              <Briefcase className="h-3.5 w-3.5" />
+              <span>{isAr ? 'وضع المؤسس' : 'Founder'}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="mode-btn-accountant"
+              aria-pressed={workspaceMode === 'accountant'}
+              onClick={() => setWorkspaceMode('accountant')}
+              className={cn(
+                'inline-flex items-center gap-1 rounded-[calc(var(--radius)-2px)] px-2.5 py-1 font-medium transition-colors cursor-pointer',
+                workspaceMode === 'accountant'
+                  ? 'bg-brand-primary text-brand-primary-foreground shadow-xs'
+                  : 'text-ink-secondary hover:text-ink-primary'
+              )}
+            >
+              <Calculator className="h-3.5 w-3.5" />
+              <span>{isAr ? 'وضع المحاسب' : 'Accountant'}</span>
+            </button>
+          </div>
+        )}
+
         {/* Notifications Bell Dropdown */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

@@ -30,9 +30,22 @@ final class TenantPermissions
 
     public const FILES_DELETE = 'files.delete';
 
-    // Reserved forward-compatible permissions for Phases 5-8
+    // Accounting Core permissions (Phase 5)
     public const ACCOUNTING_VIEW = 'accounting.view';
 
+    public const ACCOUNTING_COA_MANAGE = 'accounting.coa.manage';
+
+    public const ACCOUNTING_JOURNALS_MANAGE = 'accounting.journals.manage';
+
+    public const ACCOUNTING_JOURNALS_POST = 'accounting.journals.post';
+
+    public const ACCOUNTING_TREASURY_MANAGE = 'accounting.treasury.manage';
+
+    public const ACCOUNTING_PARTNERS_MANAGE = 'accounting.partners.manage';
+
+    public const ACCOUNTING_PERIODS_LOCK = 'accounting.periods.lock';
+
+    // Reserved forward-compatible permissions for Phases 6-8
     public const ACCOUNTING_MANAGE = 'accounting.manage';
 
     public const ACCOUNTING_POST = 'accounting.post';
@@ -94,12 +107,18 @@ final class TenantPermissions
             ],
             [
                 'group' => 'accounting',
-                'label_ar' => 'المحاسبة والفوترة (قريباً)',
-                'label_en' => 'Accounting & Invoicing (Upcoming)',
+                'label_ar' => 'النواة المحاسبية ودفتر الأستاذ',
+                'label_en' => 'Accounting Core & General Ledger',
                 'permissions' => [
-                    ['code' => self::ACCOUNTING_VIEW, 'label_ar' => 'عرض السجلات والتقارير المحاسبية', 'label_en' => 'View Accounting & Reports'],
-                    ['code' => self::ACCOUNTING_MANAGE, 'label_ar' => 'إنشاء مسودات الفواتير والمصاريف', 'label_en' => 'Manage Draft Accounting Documents'],
-                    ['code' => self::ACCOUNTING_POST, 'label_ar' => 'ترحيل القيود والفواتير وإغلاق الفترات', 'label_en' => 'Post Journals, Invoices & Lock Periods'],
+                    ['code' => self::ACCOUNTING_VIEW, 'label_ar' => 'عرض لوحة السيولة والشجرة والتقارير المحاسبية', 'label_en' => 'View Accounting Dashboard, COA & Reports'],
+                    ['code' => self::ACCOUNTING_COA_MANAGE, 'label_ar' => 'إدارة شجرة الحسابات والضرائب الخليجية', 'label_en' => 'Manage Chart of Accounts & Tax Rates'],
+                    ['code' => self::ACCOUNTING_JOURNALS_MANAGE, 'label_ar' => 'إنشاء وتعديل مسودات القيود اليومية', 'label_en' => 'Create & Edit Draft Journal Entries'],
+                    ['code' => self::ACCOUNTING_JOURNALS_POST, 'label_ar' => 'ترحيل وعكس القيود المحاسبية', 'label_en' => 'Post & Reverse Journal Entries'],
+                    ['code' => self::ACCOUNTING_TREASURY_MANAGE, 'label_ar' => 'إدارة الخزائن والبنوك والتحويلات الداخلية', 'label_en' => 'Manage Treasury Accounts & Transfers'],
+                    ['code' => self::ACCOUNTING_PARTNERS_MANAGE, 'label_ar' => 'إدارة الشركاء وحركات جاري الشركاء', 'label_en' => 'Manage Partners & Current Accounts'],
+                    ['code' => self::ACCOUNTING_PERIODS_LOCK, 'label_ar' => 'إقفال وإعادة فتح الفترات المحاسبية', 'label_en' => 'Lock & Unlock Accounting Periods'],
+                    ['code' => self::ACCOUNTING_MANAGE, 'label_ar' => 'إدارة الفواتير والمصاريف (المرحلة 6)', 'label_en' => 'Manage Invoices & Expenses (Phase 6)'],
+                    ['code' => self::ACCOUNTING_POST, 'label_ar' => 'ترحيل الفواتير والمستندات (المرحلة 6)', 'label_en' => 'Post Invoices & Documents (Phase 6)'],
                 ],
             ],
             [
@@ -159,6 +178,12 @@ final class TenantPermissions
                     self::CHAT_ACCESS,
                     self::FILES_UPLOAD,
                     self::ACCOUNTING_VIEW,
+                    self::ACCOUNTING_COA_MANAGE,
+                    self::ACCOUNTING_JOURNALS_MANAGE,
+                    self::ACCOUNTING_JOURNALS_POST,
+                    self::ACCOUNTING_TREASURY_MANAGE,
+                    self::ACCOUNTING_PARTNERS_MANAGE,
+                    self::ACCOUNTING_PERIODS_LOCK,
                     self::ACCOUNTING_MANAGE,
                     self::ACCOUNTING_POST,
                 ],

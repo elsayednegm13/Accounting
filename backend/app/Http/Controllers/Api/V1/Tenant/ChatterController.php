@@ -7,6 +7,8 @@ use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\ChatterEntry;
+use App\Models\CompanyPartner;
+use App\Models\JournalEntry;
 use App\Models\SupportTicket;
 use App\Models\Tenant;
 use App\Models\TenantFile;
@@ -99,6 +101,8 @@ class ChatterController extends Controller
             'branch' => Branch::query()->whereKey($entityId)->exists(),
             'support_ticket' => SupportTicket::query()->whereKey($entityId)->exists(),
             'user' => User::query()->whereKey($entityId)->exists(),
+            'journal_entry' => JournalEntry::query()->whereKey($entityId)->exists(),
+            'company_partner' => CompanyPartner::query()->whereKey($entityId)->exists(),
             default => true,
         };
     }

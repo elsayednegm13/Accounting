@@ -14,6 +14,24 @@ import {
   setTenantToken,
 } from '../lib/tenant';
 
+export type WorkspaceMode = 'founder' | 'accountant';
+
+const WORKSPACE_MODE_KEY = 'tenant_workspace_mode';
+
+function readStoredWorkspaceMode(): WorkspaceMode {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage && typeof window.localStorage.getItem === 'function') {
+      const val = window.localStorage.getItem(WORKSPACE_MODE_KEY);
+      if (val === 'founder' || val === 'accountant') {
+        return val;
+      }
+    }
+  } catch {
+    // Ignore storage issues
+  }
+  return 'founder';
+}
+
 export interface TenantAuthContextValue {
   bootstrap: TenantBootstrap | null;
   loading: boolean;
@@ -22,6 +40,9 @@ export interface TenantAuthContextValue {
   notifications: TenantNotificationDto[];
   unreadCount: number;
   echo: TenantEchoInstance | null;
+  workspaceMode: WorkspaceMode;
+  setWorkspaceMode: (mode: WorkspaceMode) => void;
+  toggleWorkspaceMode: () => void;
   hasPermission: (code: string) => boolean;
   hasFeature: (feature: string) => boolean;
   isReadOnly: boolean;
@@ -38,11 +59,13 @@ const TenantAuthContext = React.createContext<TenantAuthContextValue | null>(nul
 export interface TenantAuthProviderProps {
   children: React.ReactNode;
   initialBootstrap?: TenantBootstrap | null;
+  initialWorkspaceMode?: WorkspaceMode;
 }
 
 export function TenantAuthProvider({
   children,
   initialBootstrap,
+  initialWorkspaceMode,
 }: TenantAuthProviderProps): React.JSX.Element {
   const { direction, setBrandTheme, setDirection } = useAccountingUi();
   const [bootstrap, setBootstrap] = React.useState<TenantBootstrap | null>(initialBootstrap ?? null);
@@ -54,6 +77,24 @@ export function TenantAuthProvider({
     initialBootstrap?.unread_notifications_count ?? 0
   );
   const [echo, setEcho] = React.useState<TenantEchoInstance | null>(null);
+  const [workspaceMode, setWorkspaceModeState] = React.useState<WorkspaceMode>(
+    () => initialWorkspaceMode ?? readStoredWorkspaceMode()
+  );
+
+  const setWorkspaceMode = React.useCallback((mode: WorkspaceMode): void => {
+    setWorkspaceModeState(mode);
+    try {
+      if (typeof window !== 'undefined' && window.localStorage && typeof window.localStorage.setItem === 'function') {
+        window.localStorage.setItem(WORKSPACE_MODE_KEY, mode);
+      }
+    } catch {
+      // Ignore storage write issues
+    }
+  }, []);
+
+  const toggleWorkspaceMode = React.useCallback((): void => {
+    setWorkspaceMode(workspaceMode === 'founder' ? 'accountant' : 'founder');
+  }, [workspaceMode, setWorkspaceMode]);
 
   const applyCompanyBranding = React.useCallback(
     (data: TenantBootstrap): void => {
@@ -267,6 +308,9 @@ export function TenantAuthProvider({
       notifications,
       unreadCount,
       echo,
+      workspaceMode,
+      setWorkspaceMode,
+      toggleWorkspaceMode,
       hasPermission,
       hasFeature,
       isReadOnly,
@@ -285,6 +329,9 @@ export function TenantAuthProvider({
       notifications,
       unreadCount,
       echo,
+      workspaceMode,
+      setWorkspaceMode,
+      toggleWorkspaceMode,
       hasPermission,
       hasFeature,
       isReadOnly,

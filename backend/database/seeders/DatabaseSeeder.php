@@ -3,14 +3,22 @@
 namespace Database\Seeders;
 
 use App\Core\Tenancy\TenantContext;
+use App\Models\Account;
 use App\Models\ChatChannel;
+use App\Models\CompanyPartner;
+use App\Models\JournalEntry;
 use App\Models\Plan;
 use App\Models\PlatformSetting;
 use App\Models\SuperAdmin;
 use App\Models\SupportTicket;
 use App\Models\Tenant;
 use App\Models\TenantRole;
+use App\Models\TreasuryAccount;
 use App\Models\User;
+use App\Services\Accounting\AccountingBootstrapService;
+use App\Services\Accounting\JournalEngineService;
+use App\Services\Accounting\PartnerCurrentAccountService;
+use App\Services\Accounting\TreasuryService;
 use App\Services\Platform\SupportTicketService;
 use App\Services\TenantHub\ChatService;
 use App\Services\TenantHub\TenantRbacService;
@@ -44,6 +52,8 @@ class DatabaseSeeder extends Seeder
         $tenantContext = app(TenantContext::class);
         /** @var TenantRbacService $rbacService */
         $rbacService = app(TenantRbacService::class);
+        /** @var AccountingBootstrapService $accountingBootstrap */
+        $accountingBootstrap = app(AccountingBootstrapService::class);
 
         $demoTenants = [
             [
@@ -113,7 +123,7 @@ class DatabaseSeeder extends Seeder
                 array_merge($entry['tenant'], ['plan_id' => $entry['plan']->id])
             );
 
-            $user = $tenantContext->runForTenant($tenant, static function () use ($entry, $tenant, $rbacService): User {
+            $user = $tenantContext->runForTenant($tenant, static function () use ($entry, $tenant, $rbacService, $accountingBootstrap): User {
                 $created = User::query()->updateOrCreate(
                     ['email' => $entry['user']['email']],
                     [
@@ -130,6 +140,8 @@ class DatabaseSeeder extends Seeder
                 }
 
                 $rbacService->provisionDefaultsForCurrentTenant($tenant, $created);
+                $template = $accountingBootstrap->inferTemplateFromFeatures($tenant->features ?? []);
+                $accountingBootstrap->initializeForTenant($tenant, $template);
 
                 return $created;
             });
@@ -160,7 +172,79 @@ class DatabaseSeeder extends Seeder
 
             $accountantRole = TenantRole::query()->where('code', 'accountant')->first();
             if ($accountantRole !== null) {
+                $accountantRole->update([
+                    'permissions' => collect(\App\Core\Rbac\TenantPermissions::defaultSystemRoles())
+                        ->firstWhere('code', 'accountant')['permissions'] ?? $accountantRole->permissions,
+                ]);
                 $rbacService->syncUserRoles($ofoqTenant, $accountant, [$accountantRole->id]);
+            }
+
+            if (! JournalEntry::query()->exists()) {
+                /** @var TreasuryService $treasuryService */
+                $treasuryService = app(TreasuryService::class);
+                /** @var PartnerCurrentAccountService $partnerService */
+                $partnerService = app(PartnerCurrentAccountService::class);
+                /** @var JournalEngineService $journalEngine */
+                $journalEngine = app(JournalEngineService::class);
+
+                $today = now()->toDateString();
+                $bankRes = $treasuryService->createAccount([
+                    'type' => 'bank',
+                    'name_ar' => 'البنك الأهلي السعودي (SNB)',
+                    'name_en' => 'Saudi National Bank (SNB)',
+                    'bank_name' => 'SNB',
+                    'iban' => 'SA4420000001234567890001',
+                    'opening_balance' => '120000.0000',
+                    'opening_date' => $today,
+                ], $ofoqOwner);
+
+                /** @var TreasuryAccount $bankTreasury */
+                $bankTreasury = $bankRes['treasury'];
+                $mainCash = TreasuryAccount::query()->where('type', 'cash')->first();
+                if ($mainCash !== null) {
+                    $treasuryService->transfer(
+                        from: $bankTreasury,
+                        to: $mainCash,
+                        amount: '15000.0000',
+                        date: $today,
+                        description: 'تمويل الصندوق الرئيسي من البنك الأهلي',
+                        actor: $ofoqOwner,
+                        idempotencyKey: 'seed-ofoq-transfer-1',
+                    );
+                }
+
+                if (! CompanyPartner::query()->exists()) {
+                    $partner = $partnerService->createPartner([
+                        'name_ar' => 'أحمد بن عبدالعزيز',
+                        'name_en' => 'Ahmed Al-Abdulaziz',
+                        'ownership_percentage' => '60.0000',
+                    ], $ofoqOwner);
+
+                    $partnerService->recordMovement(
+                        partner: $partner,
+                        direction: PartnerCurrentAccountService::DIRECTION_CONTRIBUTION,
+                        treasury: $bankTreasury,
+                        amount: '25000.0000',
+                        date: $today,
+                        description: 'تمويل مؤقت لتوسعة الفرع الرئيسي',
+                        actor: $ofoqOwner,
+                        idempotencyKey: 'seed-ofoq-partner-1',
+                    );
+                }
+
+                $rentAccount = Account::query()->where('code', '5202')->first();
+                if ($rentAccount !== null) {
+                    $journalEngine->createAndPost([
+                        'entry_date' => $today,
+                        'source_type' => 'manual',
+                        'description' => 'سداد إيجار المقر الرئيسي للشهر الحالي',
+                        'idempotency_key' => 'seed-ofoq-rent-1',
+                        'lines' => [
+                            ['account_id' => $rentAccount->id, 'debit' => '12500.0000', 'credit' => '0.0000', 'description' => 'إيجار المقر'],
+                            ['account_id' => $bankTreasury->account_id, 'debit' => '0.0000', 'credit' => '12500.0000', 'description' => 'حوالة بنكية للإيجار'],
+                        ],
+                    ], $ofoqOwner);
+                }
             }
 
             if (! ChatChannel::query()->exists()) {

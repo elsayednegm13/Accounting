@@ -9,6 +9,7 @@ use App\Models\Plan;
 use App\Models\SuperAdmin;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Accounting\AccountingBootstrapService;
 use App\Services\TenantHub\TenantRbacService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +21,7 @@ class TenantProvisioningService
         private readonly TenantContext $tenantContext,
         private readonly AuditLogger $auditLogger,
         private readonly TenantRbacService $rbacService,
+        private readonly AccountingBootstrapService $accountingBootstrap,
     ) {}
 
     /**
@@ -78,6 +80,11 @@ class TenantProvisioningService
                 $user->forceFill(['email_verified_at' => now()])->save();
 
                 $this->rbacService->provisionDefaultsForCurrentTenant($tenant, $user);
+
+                $template = is_string($data['coa_template'] ?? null)
+                    ? $data['coa_template']
+                    : $this->accountingBootstrap->inferTemplateFromFeatures($tenant->features ?? []);
+                $this->accountingBootstrap->initializeForTenant($tenant, $template);
 
                 return $user;
             });

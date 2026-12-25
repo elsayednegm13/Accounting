@@ -9,7 +9,14 @@ import {
 } from '../lib/api';
 
 export interface DocumentChatterProps {
-  entityType: 'branch' | 'support_ticket' | 'user' | 'invoice' | 'expense' | 'journal_entry';
+  entityType:
+    | 'branch'
+    | 'support_ticket'
+    | 'user'
+    | 'invoice'
+    | 'expense'
+    | 'journal_entry'
+    | 'company_partner';
   entityId: string;
   isReadOnly?: boolean;
   canUploadFiles?: boolean;
