@@ -15,6 +15,12 @@ class ClearTenantContextMiddleware
 
     public function handle(Request $request, Closure $next): Response
     {
+        try {
+            $this->tenantContext->clear();
+        } catch (\Throwable) {
+            // Connection may be unavailable during degraded health checks.
+        }
+
         return $next($request);
     }
 

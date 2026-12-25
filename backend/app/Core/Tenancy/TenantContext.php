@@ -11,28 +11,33 @@ class TenantContext
 
     private ?string $actorScope = null;
 
+    private bool $isSuperAdmin = false;
+
     public function setTenant(Tenant $tenant): void
     {
         $this->tenant = $tenant;
         $this->actorScope = 'tenant';
+        $this->isSuperAdmin = false;
 
-        $this->applyPostgresSettings($tenant->id, 'tenant');
+        $this->applyPostgresSettings($tenant->id, 'tenant', '');
     }
 
     public function setSuperAdminScope(): void
     {
         $this->tenant = null;
         $this->actorScope = 'super_admin';
+        $this->isSuperAdmin = true;
 
-        $this->applyPostgresSettings('', 'super_admin');
+        $this->applyPostgresSettings('', 'super_admin', 'true');
     }
 
     public function clear(): void
     {
         $this->tenant = null;
         $this->actorScope = null;
+        $this->isSuperAdmin = false;
 
-        $this->applyPostgresSettings('', '');
+        $this->applyPostgresSettings('', '', '');
     }
 
     public function tenant(): ?Tenant
@@ -57,7 +62,7 @@ class TenantContext
 
     public function isSuperAdminScope(): bool
     {
-        return $this->actorScope === 'super_admin';
+        return $this->isSuperAdmin && $this->actorScope === 'super_admin';
     }
 
     /**
@@ -71,18 +76,19 @@ class TenantContext
     {
         $previousTenant = $this->tenant;
         $previousScope = $this->actorScope;
+        $previousSuperAdmin = $this->isSuperAdmin;
 
         $this->setTenant($tenant);
 
         try {
             return $callback($tenant);
         } finally {
-            $this->restore($previousTenant, $previousScope);
+            $this->restore($previousTenant, $previousScope, $previousSuperAdmin);
         }
     }
 
     /**
-     * Execute a callback with super_admin PostgreSQL actor_scope and restore prior state afterwards.
+     * Execute a callback with super_admin PostgreSQL scope and restore prior state afterwards.
      *
      * @template TResult
      * @param  callable(): TResult  $callback
@@ -92,17 +98,18 @@ class TenantContext
     {
         $previousTenant = $this->tenant;
         $previousScope = $this->actorScope;
+        $previousSuperAdmin = $this->isSuperAdmin;
 
         $this->setSuperAdminScope();
 
         try {
             return $callback();
         } finally {
-            $this->restore($previousTenant, $previousScope);
+            $this->restore($previousTenant, $previousScope, $previousSuperAdmin);
         }
     }
 
-    private function restore(?Tenant $previousTenant, ?string $previousScope): void
+    private function restore(?Tenant $previousTenant, ?string $previousScope, bool $previousSuperAdmin): void
     {
         if ($previousTenant !== null) {
             $this->setTenant($previousTenant);
@@ -110,7 +117,7 @@ class TenantContext
             return;
         }
 
-        if ($previousScope === 'super_admin') {
+        if ($previousSuperAdmin || $previousScope === 'super_admin') {
             $this->setSuperAdminScope();
 
             return;
@@ -119,13 +126,13 @@ class TenantContext
         $this->clear();
     }
 
-    private function applyPostgresSettings(string $tenantId, string $actorScope): void
+    private function applyPostgresSettings(string $tenantId, string $actorScope, string $isSuperAdmin): void
     {
         $connection = DB::connection('pgsql');
 
         $connection->select(
-            "SELECT set_config('app.current_tenant_id', ?, false), set_config('app.actor_scope', ?, false)",
-            [$tenantId, $actorScope]
+            "SELECT set_config('app.current_tenant_id', ?, false), set_config('app.actor_scope', ?, false), set_config('app.is_super_admin', ?, false)",
+            [$tenantId, $actorScope, $isSuperAdmin]
         );
     }
 }

@@ -15,6 +15,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Exceptions\InvalidSignatureException;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -37,6 +38,13 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->appendToGroup('api', [
             ClearTenantContextMiddleware::class,
         ]);
+
+        // Ensure RLS context & guard verification ALWAYS execute in exact order before Route Model Binding:
+        // ClearTenantContext -> ResolveTenant -> EnsureTenantGuard / EnsureSuperAdminGuard -> SubstituteBindings.
+        $middleware->prependToPriorityList(SubstituteBindings::class, ClearTenantContextMiddleware::class);
+        $middleware->prependToPriorityList(SubstituteBindings::class, ResolveTenantMiddleware::class);
+        $middleware->prependToPriorityList(SubstituteBindings::class, EnsureTenantGuardMiddleware::class);
+        $middleware->prependToPriorityList(SubstituteBindings::class, EnsureSuperAdminGuardMiddleware::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $shouldRenderJson = static fn (Request $request): bool => $request->is('api/*') || $request->expectsJson();

@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -39,11 +40,15 @@ class Tenant extends Model
         'slug',
         'custom_domain',
         'status',
+        'plan_id',
+        'trial_ends_at',
+        'subscription_ends_at',
         'locale',
         'currency',
         'timezone',
         'settings',
         'features',
+        'branding',
     ];
 
     protected $attributes = [
@@ -53,19 +58,33 @@ class Tenant extends Model
         'timezone' => 'Asia/Riyadh',
         'settings' => '{}',
         'features' => '{}',
+        'branding' => '{}',
     ];
 
     protected function casts(): array
     {
         return [
+            'trial_ends_at' => 'datetime',
+            'subscription_ends_at' => 'datetime',
             'settings' => 'array',
             'features' => 'array',
+            'branding' => 'array',
         ];
+    }
+
+    public function plan(): BelongsTo
+    {
+        return $this->belongsTo(Plan::class, 'plan_id');
     }
 
     public function users(): HasMany
     {
         return $this->hasMany(User::class, 'tenant_id');
+    }
+
+    public function supportTickets(): HasMany
+    {
+        return $this->hasMany(SupportTicket::class, 'tenant_id');
     }
 
     public function isSuspended(): bool

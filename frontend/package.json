@@ -5,6 +5,8 @@
   "packageManager": "pnpm@12.16.1",
   "scripts": {
     "dev:ui": "pnpm --filter @accounting/ui dev",
+    "dev:super-admin": "pnpm --filter @accounting/super-admin dev",
+    "dev:web": "pnpm --filter @accounting/web dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test"

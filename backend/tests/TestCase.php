@@ -44,7 +44,11 @@ abstract class TestCase extends BaseTestCase
         $this->app->make(TenantContext::class)->clear();
 
         DB::connection('pgsql_migrator')->statement(
-            'TRUNCATE TABLE personal_access_tokens, password_reset_tokens, sessions, audit_logs, users, tenants, super_admins, jobs, job_batches, failed_jobs RESTART IDENTITY CASCADE'
+            'TRUNCATE TABLE support_ticket_messages, support_tickets, email_campaigns, platform_settings, personal_access_tokens, password_reset_tokens, sessions, audit_logs, users, tenants, plans, super_admins, jobs, job_batches, failed_jobs RESTART IDENTITY CASCADE'
+        );
+
+        DB::connection('pgsql_migrator')->statement(
+            'ALTER SEQUENCE support_ticket_number_seq RESTART WITH 1'
         );
 
         Cache::flush();

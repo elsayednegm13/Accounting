@@ -3,19 +3,24 @@
 namespace Database\Seeders;
 
 use App\Core\Tenancy\TenantContext;
+use App\Models\Plan;
+use App\Models\PlatformSetting;
 use App\Models\SuperAdmin;
+use App\Models\SupportTicket;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Platform\SupportTicketService;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
 {
     /**
-     * Seed development Super Admin and two sample Tenants with demo users.
+     * Seed Super Admin, Saudi Market Plans, Bilingual Platform CMS, and Demo Tenants/Tickets.
      */
     public function run(): void
     {
-        SuperAdmin::query()->updateOrCreate(
+        /** @var SuperAdmin $superAdmin */
+        $superAdmin = SuperAdmin::query()->updateOrCreate(
             ['email' => strtolower((string) env('SEED_SUPER_ADMIN_EMAIL', 'superadmin@accounting.local'))],
             [
                 'name' => (string) env('SEED_SUPER_ADMIN_NAME', 'Platform Super Admin'),
@@ -23,6 +28,9 @@ class DatabaseSeeder extends Seeder
                 'is_active' => true,
             ]
         );
+
+        $plans = $this->seedPlans();
+        $this->seedPlatformSettings($superAdmin);
 
         if (! app()->environment(['local', 'testing'])) {
             return;
@@ -33,6 +41,7 @@ class DatabaseSeeder extends Seeder
 
         $demoTenants = [
             [
+                'plan' => $plans['business-pos'],
                 'tenant' => [
                     'name' => 'شركة أفق للتجارة | Ofoq Trading Co.',
                     'slug' => 'ofoq-trading',
@@ -41,7 +50,8 @@ class DatabaseSeeder extends Seeder
                     'currency' => 'SAR',
                     'timezone' => 'Asia/Riyadh',
                     'settings' => ['vat_rate' => '15.0000'],
-                    'features' => ['pos_retail' => true, 'inventory' => true, 'internal_chat' => true],
+                    'features' => $plans['business-pos']->features,
+                    'branding' => ['primary_color' => '#0F766E'],
                 ],
                 'user' => [
                     'name' => 'أحمد المدير',
@@ -51,15 +61,18 @@ class DatabaseSeeder extends Seeder
                 ],
             ],
             [
+                'plan' => $plans['fnb-enterprise'],
                 'tenant' => [
                     'name' => 'مقهى نجد | Najd Cafe',
                     'slug' => 'najd-cafe',
                     'status' => Tenant::STATUS_TRIAL,
+                    'trial_ends_at' => now()->addDays(14),
                     'locale' => 'ar',
                     'currency' => 'SAR',
                     'timezone' => 'Asia/Riyadh',
                     'settings' => ['vat_rate' => '15.0000'],
-                    'features' => ['pos_fnb' => true, 'inventory' => true, 'internal_chat' => false],
+                    'features' => $plans['fnb-enterprise']->features,
+                    'branding' => ['primary_color' => '#B45309'],
                 ],
                 'user' => [
                     'name' => 'سارة المؤسسة',
@@ -70,15 +83,18 @@ class DatabaseSeeder extends Seeder
             ],
         ];
 
+        $seededTenants = [];
+        $seededUsers = [];
+
         foreach ($demoTenants as $entry) {
             /** @var Tenant $tenant */
             $tenant = Tenant::query()->updateOrCreate(
                 ['slug' => $entry['tenant']['slug']],
-                $entry['tenant']
+                array_merge($entry['tenant'], ['plan_id' => $entry['plan']->id])
             );
 
-            $tenantContext->runForTenant($tenant, static function () use ($entry): void {
-                $user = User::query()->updateOrCreate(
+            $user = $tenantContext->runForTenant($tenant, static function () use ($entry): User {
+                $created = User::query()->updateOrCreate(
                     ['email' => $entry['user']['email']],
                     [
                         'name' => $entry['user']['name'],
@@ -88,10 +104,318 @@ class DatabaseSeeder extends Seeder
                     ]
                 );
 
-                if (! $user->hasVerifiedEmail()) {
-                    $user->forceFill(['email_verified_at' => now()])->save();
+                if (! $created->hasVerifiedEmail()) {
+                    $created->forceFill(['email_verified_at' => now()])->save();
                 }
+
+                return $created;
             });
+
+            $seededTenants[$tenant->slug] = $tenant;
+            $seededUsers[$tenant->slug] = $user;
         }
+
+        $this->seedDemoTickets($tenantContext, $seededTenants['ofoq-trading'], $seededUsers['ofoq-trading']);
+    }
+
+    /**
+     * @return array<string, Plan>
+     */
+    private function seedPlans(): array
+    {
+        $definitions = [
+            [
+                'code' => 'startup-services',
+                'name_ar' => 'باقة الشركات الناشئة والخدمات',
+                'name_en' => 'Startup & Services',
+                'description_ar' => 'مثالية للشركات الناشئة، المكاتب الاستشارية، وشركات الخدمات الباحثة عن محاسبة ذكية وفوترة متوافقة مع ZATCA.',
+                'description_en' => 'Ideal for startups, agencies, and service businesses needing automated double-entry accounting and ZATCA invoicing.',
+                'price_monthly' => '199.0000',
+                'price_yearly' => '1990.0000',
+                'currency' => 'SAR',
+                'trial_days' => 14,
+                'is_public' => true,
+                'is_active' => true,
+                'sort_order' => 1,
+                'quotas' => [
+                    'max_users' => 5,
+                    'max_branches' => 1,
+                    'max_registers' => 0,
+                    'max_storage_mb' => 2048,
+                ],
+                'features' => [
+                    'accounting_core' => true,
+                    'pos_retail' => false,
+                    'pos_fnb' => false,
+                    'inventory' => false,
+                    'internal_chat' => true,
+                    'custom_print_templates' => true,
+                    'excel_io' => true,
+                ],
+            ],
+            [
+                'code' => 'business-pos',
+                'name_ar' => 'باقة الأعمال وكاشير التجزئة',
+                'name_en' => 'Business & Retail POS',
+                'description_ar' => 'تجمع بين المحاسبة الكاملة وإدارة المخزون وتطبيق الكاشير Offline-First لمتاجر التجزئة والعمل بدون إنترنت.',
+                'description_en' => 'Combines full accounting, inventory & COGS tracking, and Offline-First Retail POS for uninterrupted store operations.',
+                'price_monthly' => '449.0000',
+                'price_yearly' => '4490.0000',
+                'currency' => 'SAR',
+                'trial_days' => 14,
+                'is_public' => true,
+                'is_active' => true,
+                'sort_order' => 2,
+                'quotas' => [
+                    'max_users' => 15,
+                    'max_branches' => 3,
+                    'max_registers' => 6,
+                    'max_storage_mb' => 10240,
+                ],
+                'features' => [
+                    'accounting_core' => true,
+                    'pos_retail' => true,
+                    'pos_fnb' => false,
+                    'inventory' => true,
+                    'internal_chat' => true,
+                    'custom_print_templates' => true,
+                    'excel_io' => true,
+                ],
+            ],
+            [
+                'code' => 'fnb-enterprise',
+                'name_ar' => 'باقة المطاعم والفروع المتكاملة',
+                'name_en' => 'F&B & Multi-Branch Enterprise',
+                'description_ar' => 'الحل الشامل للمطاعم والكافيهات وسلاسل الفروع: صالات وطاولات، إضافات، شاشة مطبخ KDS لحظية، وكاشير Offline-First.',
+                'description_en' => 'Complete platform for restaurants, cafes, and chains: dining tables, modifiers, real-time KDS, and Offline-First POS.',
+                'price_monthly' => '799.0000',
+                'price_yearly' => '7990.0000',
+                'currency' => 'SAR',
+                'trial_days' => 14,
+                'is_public' => true,
+                'is_active' => true,
+                'sort_order' => 3,
+                'quotas' => [
+                    'max_users' => 50,
+                    'max_branches' => 10,
+                    'max_registers' => 25,
+                    'max_storage_mb' => 51200,
+                ],
+                'features' => [
+                    'accounting_core' => true,
+                    'pos_retail' => true,
+                    'pos_fnb' => true,
+                    'inventory' => true,
+                    'internal_chat' => true,
+                    'custom_print_templates' => true,
+                    'excel_io' => true,
+                ],
+            ],
+        ];
+
+        $seeded = [];
+        foreach ($definitions as $def) {
+            $plan = Plan::query()->updateOrCreate(['code' => $def['code']], $def);
+            $seeded[$plan->code] = $plan;
+        }
+
+        return $seeded;
+    }
+
+    private function seedPlatformSettings(SuperAdmin $admin): void
+    {
+        $settings = [
+            [
+                'key' => 'branding',
+                'group' => 'branding',
+                'value_ar' => [
+                    'platform_name' => 'Accounting',
+                    'tagline' => 'نظام المحاسبة السحابي ونقاط البيع الذكية للسوق السعودي والخليجي',
+                ],
+                'value_en' => [
+                    'platform_name' => 'Accounting',
+                    'tagline' => 'Cloud Accounting & Offline-First Dual POS Built for Saudi & GCC Businesses',
+                ],
+                'meta' => [
+                    'primary_color' => '#0F766E',
+                    'accent_color' => '#0284C7',
+                    'logo_url' => null,
+                    'radius' => '0.5rem',
+                ],
+            ],
+            [
+                'key' => 'cms_hero',
+                'group' => 'cms_hero',
+                'value_ar' => [
+                    'badge' => 'متوافق مع الفوترة الإلكترونية ZATCA المرحلة 1 و 2',
+                    'title' => 'محاسبة سحابية دقيقة وكاشير يعمل بدون إنترنت في منصة واحدة',
+                    'subtitle' => 'أدر فواتيرك الضريبية، القيود المزدوجة التلقائية، مخزونك، وكاشير التجزئة والمطاعم مع شاشة مطبخ KDS لحظية وعزل بيانات مطلق لكل شركة.',
+                    'primary_cta' => 'اطلب تجربة مجانية 14 يوماً',
+                    'secondary_cta' => 'استعرض الباقات',
+                    'highlights' => [
+                        'جاهزية ZATCA TLV QR و B2B/B2C',
+                        'عمل متواصل Offline-First للكاشير',
+                        'عزل بيانات ثلاثي بـ PostgreSQL RLS',
+                    ],
+                ],
+                'value_en' => [
+                    'badge' => 'ZATCA Phase 1 & 2 E-Invoicing Ready',
+                    'title' => 'Precision Cloud Accounting & Offline-First Dual POS in One Platform',
+                    'subtitle' => 'Automate double-entry accounting, Saudi VAT compliance, inventory COGS, and Retail/F&B POS with real-time KDS and zero-trust tenant isolation.',
+                    'primary_cta' => 'Request 14-Day Free Trial',
+                    'secondary_cta' => 'View Pricing Plans',
+                    'highlights' => [
+                        'ZATCA TLV QR & B2B/B2C Compliant',
+                        'Uninterrupted Offline-First POS',
+                        'Zero-Trust PostgreSQL RLS Isolation',
+                    ],
+                ],
+                'meta' => [],
+            ],
+            [
+                'key' => 'cms_features',
+                'group' => 'cms_features',
+                'value_ar' => [
+                    'title' => 'مبني بمعايير محاسبية وهندسية لا تقبل المساومة',
+                    'items' => [
+                        ['title' => 'دقة مالية مطلقة', 'description' => 'حسابات عشرية بدقة 4 خانات NUMERIC(18,4) بدون أي أخطاء تقريب، وقيد مزدوج متوازن آلياً.'],
+                        ['title' => 'امتثال ZATCA الكامل', 'description' => 'تسلسل ICV وربط PIH ورمز TLV QR وتقارير ضريبة القيمة المضافة للخليج (15%، 5%، 0%، معفى).'],
+                        ['title' => 'مؤشرات السيولة وجاري الشركاء', 'description' => 'تتبّع التدفق النقدي ومعدل الحرق الشهري ومدة البقاء النقدي (Runway) وحسابات الشركاء لحظياً.'],
+                        ['title' => 'تجربة مستخدم فائقة السرعة', 'description' => 'حقول ذكية بإنشاء فوري وتنقل بلوحة المفاتيح ودعم أصيل للعربية RTL والإنجليزية LTR والوضع الليلي.'],
+                    ],
+                ],
+                'value_en' => [
+                    'title' => 'Engineered with Zero-Compromise Accounting & Security Standards',
+                    'items' => [
+                        ['title' => 'Exact Financial Precision', 'description' => '4-decimal NUMERIC(18,4) math with zero floating-point drift and automated balanced double-entry journals.'],
+                        ['title' => 'Saudi & GCC ZATCA Compliance', 'description' => 'Sequential ICV, PIH hash chaining, TLV QR codes, and flexible GCC VAT presets (15%, 5%, 0%, Exempt).'],
+                        ['title' => 'Startup Cash & Partner Accounts', 'description' => 'Monitor real-time Cash Flow, Burn Rate, Cash Runway, and Partner Current Accounts effortlessly.'],
+                        ['title' => 'Odoo-Style Productivity UX', 'description' => 'Smart instant-create pickers, keyboard-first invoice grids, native RTL/LTR, and dark/light themes.'],
+                    ],
+                ],
+                'meta' => [],
+            ],
+            [
+                'key' => 'cms_modules',
+                'group' => 'cms_modules',
+                'value_ar' => [
+                    'title' => 'وحدات متكاملة تنمو مع نشاطك التجاري',
+                    'items' => [
+                        ['key' => 'accounting_core', 'title' => 'المحاسبة الذكية والفوترة', 'description' => 'دليل حسابات سعودي SOCPA، فواتير B2B/B2C، إشعارات دائن ومدين، إغلاق فترات، وتقارير مالية فورية.'],
+                        ['key' => 'pos_retail', 'title' => 'كاشير التجزئة والمخزون', 'description' => 'فروع ونقاط بيع، ورديات X/Z-Report مع العجز والزيادة، قارئ باركود، دفع مقسم، وPIN المشرف.'],
+                        ['key' => 'pos_fnb', 'title' => 'كاشير المطاعم وشاشة KDS', 'description' => 'إدارة الصالات والطاولات، الإضافات والتعديلات (Modifiers)، محلي/سفري/توصيل، وشاشة مطبخ لحظية.'],
+                        ['key' => 'offline_first', 'title' => 'محرك العمل بدون إنترنت Offline-First', 'description' => 'بيع وطباعة إيصال حراري بـ ZATCA QR حتى عند انقطاع الإنترنت، مع مزامنة آمنة بلا تكرار (Idempotency).'],
+                    ],
+                ],
+                'value_en' => [
+                    'title' => 'Modular Architecture Built to Scale with Your Business',
+                    'items' => [
+                        ['key' => 'accounting_core', 'title' => 'Smart Accounting & E-Invoicing', 'description' => 'SOCPA chart of accounts, B2B/B2C invoices, credit/debit notes, period locking, and instant financial statements.'],
+                        ['key' => 'pos_retail', 'title' => 'Retail POS & Inventory', 'description' => 'Multi-branch registers, X/Z-Report shifts with variance tracking, barcode scanning, split payments, and supervisor PIN.'],
+                        ['key' => 'pos_fnb', 'title' => 'Restaurant POS & Live KDS', 'description' => 'Interactive dining halls & tables, paid/free modifiers, dine-in/takeaway/delivery, and real-time kitchen display.'],
+                        ['key' => 'offline_first', 'title' => 'Offline-First Sync Engine', 'description' => 'Keep selling and printing ZATCA QR thermal receipts offline with idempotent background sync and Z-Report gating.'],
+                    ],
+                ],
+                'meta' => [],
+            ],
+            [
+                'key' => 'cms_faq',
+                'group' => 'cms_faq',
+                'value_ar' => [
+                    'title' => 'الأسئلة الشائعة',
+                    'items' => [
+                        ['question' => 'هل يعمل الكاشير فعلياً عند انقطاع الإنترنت؟', 'answer' => 'نعم، يعمل تطبيق الكاشير PWA بالكامل عبر قاعدة IndexedDB محلية ويولّد رمز ZATCA QR ويطبع الإيصالات الحرارية فوراً، ثم يزامن الفواتير تلقائياً دون تكرار عند عودة الاتصال.'],
+                        ['question' => 'كيف تضمن المنصة عزل بيانات شركتي عن باقي الشركات؟', 'answer' => 'نطبق عزلاً ثلاثياً: نطاق فرعي مخصص لكل شركة، عزل على مستوى التطبيق، وتفعيل Row-Level Security (RLS) الإلزامي داخل PostgreSQL 16 نفسه.'],
+                        ['question' => 'هل يمكنني تفعيل وحدة المطاعم أو المخزون لاحقاً؟', 'answer' => 'بالتأكيد، النظام يعتمد على Feature Flags مرنة تتيح تفعيل أو ترقية أي وحدة في أي وقت دون فقدان أي بيانات.'],
+                    ],
+                ],
+                'value_en' => [
+                    'title' => 'Frequently Asked Questions',
+                    'items' => [
+                        ['question' => 'Does the POS truly continue operating when the internet drops?', 'answer' => 'Yes. The standalone POS PWA stores catalog data locally in IndexedDB, generates valid ZATCA TLV QR codes for thermal receipts offline, and syncs idempotently once connectivity returns.'],
+                        ['question' => 'How is our company data isolated from other tenants?', 'answer' => 'We enforce zero-trust triple-layer isolation: dedicated company subdomains, application middleware + global scopes, and forced PostgreSQL 16 Row-Level Security (RLS).'],
+                        ['question' => 'Can we enable F&B POS or Inventory modules later?', 'answer' => 'Absolutely. Modular feature flags let you upgrade plans or enable individual modules instantly without migrating data.'],
+                    ],
+                ],
+                'meta' => [],
+            ],
+            [
+                'key' => 'cms_footer',
+                'group' => 'cms_footer',
+                'value_ar' => [
+                    'copyright' => 'جميع الحقوق محفوظة © 2026 منصة Accounting للمحاسبة ونقاط البيع.',
+                    'address' => 'الرياض، المملكة العربية السعودية',
+                    'email' => 'support@accounting.local',
+                    'phone' => '+966 11 000 0000',
+                ],
+                'value_en' => [
+                    'copyright' => '© 2026 Accounting Cloud Platform. All rights reserved.',
+                    'address' => 'Riyadh, Kingdom of Saudi Arabia',
+                    'email' => 'support@accounting.local',
+                    'phone' => '+966 11 000 0000',
+                ],
+                'meta' => [],
+            ],
+            [
+                'key' => 'cms_seo',
+                'group' => 'cms_seo',
+                'value_ar' => [
+                    'title' => 'Accounting | نظام المحاسبة السحابي ونقاط البيع المتوافق مع ZATCA',
+                    'description' => 'منصة محاسبة سحابية متعددة الشركات ونظام كاشير للتجزئة والمطاعم يعمل بدون إنترنت ومتوافق مع هيئة الزكاة والضريبة والجمارك.',
+                ],
+                'value_en' => [
+                    'title' => 'Accounting | Cloud Accounting & Offline-First Dual POS for GCC',
+                    'description' => 'Multi-tenant SaaS accounting and Offline-First Retail & F&B POS platform built for Saudi Arabia and GCC compliance.',
+                ],
+                'meta' => [],
+            ],
+        ];
+
+        foreach ($settings as $item) {
+            PlatformSetting::query()->updateOrCreate(
+                ['key' => $item['key']],
+                [
+                    'group' => $item['group'],
+                    'value_ar' => $item['value_ar'],
+                    'value_en' => $item['value_en'],
+                    'meta' => $item['meta'],
+                    'updated_by' => $admin->id,
+                ]
+            );
+        }
+    }
+
+    private function seedDemoTickets(TenantContext $tenantContext, Tenant $tenant, User $user): void
+    {
+        $hasTickets = $tenantContext->runAsSuperAdmin(static fn (): bool => SupportTicket::query()->exists());
+        if ($hasTickets) {
+            return;
+        }
+
+        /** @var SupportTicketService $ticketService */
+        $ticketService = app(SupportTicketService::class);
+
+        // 1. Website visitor demo ticket
+        $tenantContext->clear();
+        $ticketService->createWebsiteTicket([
+            'requester_name' => 'فيصل القحطاني',
+            'requester_email' => 'faisal@demo-visitor.local',
+            'requester_phone' => '+966500000001',
+            'requester_company' => 'مطاعم الأصالة',
+            'department' => 'sales',
+            'priority' => 'high',
+            'subject' => 'استفسار عن باقة المطاعم وربط شاشة المطبخ KDS',
+            'message' => 'نرغب في تجربة باقة المطاعم لعدد 3 فروع في الرياض مع العمل بدون إنترنت.',
+        ]);
+
+        // 2. Tenant demo ticket
+        $tenantContext->runForTenant($tenant, static function () use ($ticketService, $tenant, $user): void {
+            $ticketService->createTenantTicket($tenant, $user, [
+                'department' => 'accounting_support',
+                'priority' => 'medium',
+                'subject' => 'تفعيل قوالب الطباعة ثنائية اللغة لـ ZATCA',
+                'message' => 'نحتاج مساعدة سريعة في ضبط ترويسة الفاتورة الضريبية للفرع الرئيسي.',
+            ]);
+        });
     }
 }
