@@ -1,0 +1,189 @@
+import * as React from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ChefHat, LogOut, MonitorSmartphone, Play, RefreshCw, Wifi, WifiOff } from 'lucide-react';
+import {
+  Badge,
+  Button,
+  FinancialAmount,
+  Input,
+  Label,
+  notify,
+  useAccountingUi,
+} from '@accounting/ui';
+import { usePosAuth } from '../context/PosAuthContext';
+import { asGccCurrency, posApi } from '../lib/api';
+
+export function ShiftPage(): React.JSX.Element {
+  const navigate = useNavigate();
+  const { direction } = useAccountingUi();
+  const isAr = direction === 'rtl';
+  const locale = isAr ? 'ar-SA' : 'en-US';
+  const {
+    bootstrap,
+    registers,
+    activeRegister,
+    openSession,
+    isOnline,
+    pendingCount,
+    hasFeature,
+    selectRegister,
+    setOpenSessionState,
+    refreshSnapshot,
+    logout,
+  } = usePosAuth();
+
+  const currency = asGccCurrency(bootstrap?.tenant.currency);
+  const [openingCash, setOpeningCash] = React.useState('0');
+  const [opening, setOpening] = React.useState(false);
+
+  const handleOpenShift = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault();
+    if (!activeRegister) return;
+    setOpening(true);
+    try {
+      const res = await posApi.openSession({
+        register_id: activeRegister.id,
+        opening_cash: openingCash || '0',
+      });
+      await setOpenSessionState(res.session);
+      await refreshSnapshot(activeRegister.id);
+      notify.success(isAr ? `تم فتح الوردية ${res.session.session_number}` : `Shift ${res.session.session_number} opened`);
+      navigate('/pos');
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : 'Failed to open shift');
+    } finally {
+      setOpening(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-surface-canvas p-4 sm:p-8">
+      <div className="mx-auto max-w-3xl space-y-6">
+        <header className="flex flex-wrap items-center justify-between gap-3 rounded-brand border border-edge-subtle bg-surface-card p-4">
+          <div className="flex items-center gap-3 text-start">
+            <div className="flex h-10 w-10 items-center justify-center rounded-brand bg-brand-primary text-brand-primary-foreground">
+              <MonitorSmartphone className="h-5 w-5" />
+            </div>
+            <div>
+              <h1 className="text-base font-bold text-ink-primary">{bootstrap?.tenant.name}</h1>
+              <p className="text-xs text-ink-secondary">{bootstrap?.user.name}</p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant={isOnline ? 'success' : 'warning'}>
+              {isOnline ? <Wifi className="me-1 h-3.5 w-3.5" /> : <WifiOff className="me-1 h-3.5 w-3.5" />}
+              {isOnline ? (isAr ? 'متصل' : 'Online') : isAr ? 'غير متصل' : 'Offline'}
+            </Badge>
+            {pendingCount > 0 && <Badge variant="warning">{pendingCount} {isAr ? 'معلقة' : 'pending'}</Badge>}
+            {hasFeature('pos_fnb') && (
+              <Button size="sm" variant="outline" onClick={() => navigate('/kds')}>
+                <ChefHat className="h-4 w-4" />
+                <span>{isAr ? 'شاشة المطبخ KDS' : 'Open KDS'}</span>
+              </Button>
+            )}
+            <Button size="sm" variant="outline" onClick={() => void refreshSnapshot()}>
+              <RefreshCw className="h-4 w-4" />
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-red-600"
+              onClick={async () => {
+                await logout();
+                navigate('/login', { replace: true });
+              }}
+            >
+              <LogOut className="h-4 w-4" />
+            </Button>
+          </div>
+        </header>
+
+        <section className="rounded-brand border border-edge-subtle bg-surface-card p-5 space-y-4">
+          <h2 className="text-sm font-bold text-ink-primary text-start">
+            {isAr ? '1. اختر جهاز الكاشير (Register)' : '1. Select POS Register'}
+          </h2>
+          {registers.length === 0 ? (
+            <p className="py-6 text-center text-sm text-ink-muted">
+              {isAr
+                ? 'لا توجد أجهزة كاشير مهيّأة بعد. قم بإضافة جهاز من بوابة الشركة (/pos/setup).'
+                : 'No POS registers configured yet. Add one in the Tenant Portal (/pos/setup).'}
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {registers.map((reg) => {
+                const selected = activeRegister?.id === reg.id;
+                return (
+                  <button
+                    key={reg.id}
+                    type="button"
+                    onClick={() => void selectRegister(reg)}
+                    className={`flex flex-col gap-1.5 rounded-brand border p-4 text-start transition-colors cursor-pointer ${
+                      selected
+                        ? 'border-brand-primary bg-brand-primary-soft/50'
+                        : 'border-edge-subtle bg-surface-card hover:bg-surface-muted'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-xs font-bold text-brand-primary">{reg.code}</span>
+                      <Badge variant="info" className="uppercase">{reg.mode}</Badge>
+                    </div>
+                    <p className="text-sm font-semibold text-ink-primary">{isAr ? reg.name_ar : reg.name_en}</p>
+                    <p className="text-xs text-ink-muted">
+                      {reg.branch ? (isAr ? reg.branch.name_ar : reg.branch.name_en) : ''} · {reg.thermal_width_mm}mm
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {activeRegister && (
+          <section className="rounded-brand border border-edge-subtle bg-surface-card p-5 space-y-4">
+            <h2 className="text-sm font-bold text-ink-primary text-start">
+              {isAr ? '2. حالة الوردية (Shift)' : '2. Shift Session'}
+            </h2>
+
+            {openSession ? (
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-brand border border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/30 p-4">
+                <div className="text-start">
+                  <Badge variant="success">{isAr ? 'وردية مفتوحة' : 'Open Shift'}</Badge>
+                  <p className="mt-1 font-mono text-sm font-bold text-ink-primary">{openSession.session_number}</p>
+                  <p className="text-xs text-ink-secondary">
+                    {isAr ? 'العهدة الافتتاحية:' : 'Opening cash:'}{' '}
+                    <FinancialAmount amount={openSession.opening_cash} currency={currency} locale={locale} />
+                  </p>
+                </div>
+                <Button size="lg" onClick={() => navigate('/pos')}>
+                  <Play className="h-4 w-4" />
+                  <span>{isAr ? 'متابعة البيع في الكاشير' : 'Resume POS Selling'}</span>
+                </Button>
+              </div>
+            ) : (
+              <form onSubmit={handleOpenShift} className="flex flex-col gap-4 sm:flex-row sm:items-end">
+                <div className="flex-1 space-y-1.5 text-start">
+                  <Label required>{isAr ? 'الرصيد الافتتاحي للدرج (العهدة)' : 'Opening Cash Float'}</Label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    dir="ltr"
+                    value={openingCash}
+                    onChange={(e) => setOpeningCash(e.target.value)}
+                    required
+                    className="h-11 text-lg tabular-nums"
+                  />
+                </div>
+                <Button type="submit" size="lg" loading={opening} disabled={!isOnline}>
+                  <Play className="h-4 w-4" />
+                  <span>{isAr ? 'فتح وردية جديدة والبدء' : 'Open Shift & Start Selling'}</span>
+                </Button>
+              </form>
+            )}
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}

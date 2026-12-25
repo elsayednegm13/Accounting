@@ -19,6 +19,7 @@ import {
   LifeBuoy,
   LogOut,
   MessageSquare,
+  MonitorSmartphone,
   Moon,
   Package,
   Receipt,
@@ -51,6 +52,7 @@ interface NavItemDef {
   icon: React.ComponentType<{ className?: string }>;
   permission?: string;
   feature?: string;
+  anyFeature?: string[];
   accountantOnly?: boolean;
   end?: boolean;
 }
@@ -98,6 +100,14 @@ const NAV_ITEMS: NavItemDef[] = [
     labelEn: 'Items & Catalog',
     icon: Package,
     permission: 'operations.items.view',
+  },
+  {
+    to: '/pos/setup',
+    labelAr: 'الكاشير ونقاط البيع',
+    labelEn: 'POS & KDS Setup',
+    icon: MonitorSmartphone,
+    anyFeature: ['pos_retail', 'pos_fnb'],
+    permission: 'pos.access',
   },
   {
     to: '/accounting',
@@ -212,6 +222,9 @@ export function TenantLayout(): React.JSX.Element {
     () =>
       NAV_ITEMS.filter((item) => {
         if (item.feature && !hasFeature(item.feature)) {
+          return false;
+        }
+        if (item.anyFeature && !item.anyFeature.some((f) => hasFeature(f))) {
           return false;
         }
         if (item.permission && !hasPermission(item.permission)) {

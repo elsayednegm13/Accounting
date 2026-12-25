@@ -8,6 +8,7 @@ import { ChatPage } from './pages/ChatPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LoginPage } from './pages/LoginPage';
+import { PosSetupPage } from './pages/PosSetupPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SupportPage } from './pages/SupportPage';
@@ -60,6 +61,7 @@ export function App(): React.JSX.Element {
               <Route path="/operations/invoices" element={<InvoicesPage />} />
               <Route path="/operations/expenses" element={<ExpensesPage />} />
               <Route path="/operations/payments" element={<PaymentsPage />} />
+              <Route path="/pos/setup" element={<PosSetupPage />} />
               <Route path="/accounting" element={<AccountingDashboardPage />} />
               <Route path="/accounting/coa" element={<ChartOfAccountsPage />} />
               <Route path="/accounting/journals" element={<JournalsPage />} />

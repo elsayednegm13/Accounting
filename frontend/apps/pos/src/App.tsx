@@ -1,0 +1,65 @@
+import * as React from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AccountingUiProvider } from '@accounting/ui';
+import { PosAuthProvider, usePosAuth } from './context/PosAuthContext';
+import { KdsPage } from './pages/KdsPage';
+import { LoginPage } from './pages/LoginPage';
+import { PosTerminalPage } from './pages/PosTerminalPage';
+import { ShiftPage } from './pages/ShiftPage';
+
+function RequirePosAuth({ children }: { children: React.ReactNode }): React.JSX.Element {
+  const { bootstrap, loading } = usePosAuth();
+
+  if (loading) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-surface-canvas text-sm text-ink-secondary">
+        جاري تحميل تطبيق الكاشير (Offline-First)...
+      </div>
+    );
+  }
+
+  if (!bootstrap) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return <>{children}</>;
+}
+
+export function App(): React.JSX.Element {
+  return (
+    <AccountingUiProvider defaultDirection="rtl" defaultThemeMode="light">
+      <PosAuthProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route
+              path="/shift"
+              element={
+                <RequirePosAuth>
+                  <ShiftPage />
+                </RequirePosAuth>
+              }
+            />
+            <Route
+              path="/pos"
+              element={
+                <RequirePosAuth>
+                  <PosTerminalPage />
+                </RequirePosAuth>
+              }
+            />
+            <Route
+              path="/kds"
+              element={
+                <RequirePosAuth>
+                  <KdsPage />
+                </RequirePosAuth>
+              }
+            />
+            <Route path="*" element={<Navigate to="/shift" replace />} />
+          </Routes>
+        </BrowserRouter>
+      </PosAuthProvider>
+    </AccountingUiProvider>
+  );
+}

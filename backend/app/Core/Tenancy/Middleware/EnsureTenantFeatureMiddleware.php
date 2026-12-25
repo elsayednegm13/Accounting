@@ -22,7 +22,17 @@ class EnsureTenantFeatureMiddleware
             return ApiResponse::error('Tenant context is not initialized.', 404);
         }
 
-        if (! $tenant->hasFeature($feature)) {
+        // Supports pipe-separated OR expressions (e.g. `pos_retail|pos_fnb`) as well as single feature flags
+        $requiredAny = array_filter(array_map('trim', explode('|', $feature)));
+        $enabled = false;
+        foreach ($requiredAny as $candidate) {
+            if ($tenant->hasFeature($candidate)) {
+                $enabled = true;
+                break;
+            }
+        }
+
+        if (! $enabled) {
             return ApiResponse::error(
                 "هذه الوحدة ({$feature}) غير مفعّلة في باقة شركتك | Feature [{$feature}] is not enabled for this tenant.",
                 403

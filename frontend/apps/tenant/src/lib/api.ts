@@ -803,6 +803,57 @@ export interface PaymentDto {
   journal_entry?: { id: string; entry_number: string; status: string } | null;
 }
 
+// Phase 7 — Dual POS Setup DTOs
+export interface PosRegisterSetupDto {
+  id: string;
+  branch_id: string;
+  code: string;
+  name_ar: string;
+  name_en: string;
+  mode: 'retail' | 'fnb' | 'hybrid';
+  cash_treasury_account_id: string;
+  mada_treasury_account_id?: string | null;
+  card_treasury_account_id?: string | null;
+  thermal_width_mm: 58 | 80;
+  max_cashier_discount_percent: string;
+  is_active: boolean;
+  branch?: { id: string; code: string; name_ar: string; name_en: string } | null;
+  cash_treasury?: { id: string; name_ar: string; name_en: string; type: string } | null;
+  mada_treasury?: { id: string; name_ar: string; name_en: string; type: string } | null;
+}
+
+export interface PosSessionSetupDto {
+  id: string;
+  session_number: string;
+  status: 'open' | 'closed';
+  opened_at: string;
+  closed_at?: string | null;
+  opening_cash: string;
+  expected_cash: string;
+  counted_cash?: string | null;
+  cash_difference: string;
+  net_sales: string;
+  total_tax: string;
+  orders_count: number;
+  register?: { id: string; code: string; name_ar: string; name_en: string } | null;
+  closing_journal_entry?: { id: string; entry_number: string; status: string } | null;
+}
+
+export interface PosDiningAreaSetupDto {
+  id: string;
+  branch_id: string;
+  name_ar: string;
+  name_en: string;
+  tables?: Array<{
+    id: string;
+    code: string;
+    name_ar: string;
+    name_en: string;
+    capacity: number;
+    status: string;
+  }>;
+}
+
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
@@ -1559,5 +1610,45 @@ export const tenantApi = {
     apiRequest<{ payment: PaymentDto }>('/api/v1/tenant/operations/payments', {
       method: 'POST',
       body: payload,
+    }),
+
+  // Phase 7 — POS Setup & Monitoring
+  listPosRegisters: () =>
+    apiRequest<{ registers: PosRegisterSetupDto[]; quotas: TenantQuotaSummary }>('/api/v1/tenant/pos/registers'),
+  createPosRegister: (payload: {
+    branch_id: string;
+    code: string;
+    name_ar: string;
+    name_en?: string;
+    mode: 'retail' | 'fnb' | 'hybrid';
+    cash_treasury_account_id: string;
+    mada_treasury_account_id?: string | null;
+    thermal_width_mm?: 58 | 80;
+    max_cashier_discount_percent?: string;
+  }) =>
+    apiRequest<{ register: PosRegisterSetupDto }>('/api/v1/tenant/pos/registers', {
+      method: 'POST',
+      body: payload,
+    }),
+  deletePosRegister: (id: string) =>
+    apiRequest<null>(`/api/v1/tenant/pos/registers/${id}`, { method: 'DELETE' }),
+  listPosSessions: () =>
+    apiRequest<{ sessions: PosSessionSetupDto[] }>('/api/v1/tenant/pos/sessions'),
+  listPosDiningAreas: () =>
+    apiRequest<{ dining_areas: PosDiningAreaSetupDto[] }>('/api/v1/tenant/pos/dining-areas'),
+  createPosDiningArea: (payload: { branch_id: string; name_ar: string; name_en?: string }) =>
+    apiRequest<{ dining_area: PosDiningAreaSetupDto }>('/api/v1/tenant/pos/dining-areas', {
+      method: 'POST',
+      body: payload,
+    }),
+  createPosTable: (payload: { dining_area_id: string; code: string; name_ar: string; name_en?: string; capacity?: number }) =>
+    apiRequest<{ table: Record<string, unknown> }>('/api/v1/tenant/pos/tables', {
+      method: 'POST',
+      body: payload,
+    }),
+  setPosPin: (pin: string) =>
+    apiRequest<{ user_id: string; has_pin: boolean }>('/api/v1/tenant/pos/pin/set', {
+      method: 'POST',
+      body: { pin },
     }),
 };

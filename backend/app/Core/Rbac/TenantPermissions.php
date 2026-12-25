@@ -79,11 +79,21 @@ final class TenantPermissions
 
     public const ACCOUNTING_POST = 'accounting.post';
 
+    public const POS_ACCESS = 'pos.access';
+
+    public const POS_REGISTERS_MANAGE = 'pos.registers.manage';
+
+    public const POS_SESSIONS_MANAGE = 'pos.sessions.manage';
+
+    public const POS_OVERRIDE = 'pos.override';
+
+    public const POS_KDS_ACCESS = 'pos.kds.access';
+
+    public const POS_TABLES_MANAGE = 'pos.tables.manage';
+
     public const POS_SELL = 'pos.sell';
 
     public const POS_SUPERVISE = 'pos.supervise';
-
-    public const POS_SESSIONS_MANAGE = 'pos.sessions.manage';
 
     /**
      * Structured permission registry grouped by module for UI matrices & validation.
@@ -173,12 +183,17 @@ final class TenantPermissions
             ],
             [
                 'group' => 'pos',
-                'label_ar' => 'نقاط البيع والكاشير (قريباً)',
-                'label_en' => 'Dual POS (Upcoming)',
+                'label_ar' => 'نقاط البيع والكاشير والمطبخ (Dual POS & KDS)',
+                'label_en' => 'Dual POS (Retail, F&B & KDS)',
                 'permissions' => [
+                    ['code' => self::POS_ACCESS, 'label_ar' => 'الوصول لشاشة الكاشير وتنفيذ المبيعات', 'label_en' => 'Access POS & Create Sales'],
+                    ['code' => self::POS_REGISTERS_MANAGE, 'label_ar' => 'إدارة أجهزة ونقاط البيع', 'label_en' => 'Manage POS Registers'],
+                    ['code' => self::POS_SESSIONS_MANAGE, 'label_ar' => 'فتح وإغلاق الورديات وتقارير X/Z-Report', 'label_en' => 'Manage POS Sessions & X/Z Reports'],
+                    ['code' => self::POS_OVERRIDE, 'label_ar' => 'اعتماد الخصومات والمرتجعات برقم المشرف (Manager PIN)', 'label_en' => 'Manager PIN Overrides (Discounts & Refunds)'],
+                    ['code' => self::POS_KDS_ACCESS, 'label_ar' => 'الوصول لشاشة المطبخ اللحظية (KDS)', 'label_en' => 'Access Live Kitchen Display (KDS)'],
+                    ['code' => self::POS_TABLES_MANAGE, 'label_ar' => 'إدارة الصالات والطاولات للمطاعم', 'label_en' => 'Manage Dining Areas & Tables'],
                     ['code' => self::POS_SELL, 'label_ar' => 'البيع عبر شاشة الكاشير', 'label_en' => 'Sell via POS'],
-                    ['code' => self::POS_SUPERVISE, 'label_ar' => 'اعتماد الخصومات والمرتجعات (PIN)', 'label_en' => 'Supervisor PIN Overrides'],
-                    ['code' => self::POS_SESSIONS_MANAGE, 'label_ar' => 'فتح وإغلاق الورديات (X/Z-Report)', 'label_en' => 'Manage POS Sessions'],
+                    ['code' => self::POS_SUPERVISE, 'label_ar' => 'الإشراف على الكاشير', 'label_en' => 'Supervise POS'],
                 ],
             ],
         ];
@@ -279,9 +294,14 @@ final class TenantPermissions
                     self::OPERATIONS_EXPENSES_MANAGE,
                     self::OPERATIONS_PAYMENTS_VIEW,
                     self::OPERATIONS_PAYMENTS_MANAGE,
+                    self::POS_ACCESS,
+                    self::POS_REGISTERS_MANAGE,
+                    self::POS_SESSIONS_MANAGE,
+                    self::POS_OVERRIDE,
+                    self::POS_KDS_ACCESS,
+                    self::POS_TABLES_MANAGE,
                     self::POS_SELL,
                     self::POS_SUPERVISE,
-                    self::POS_SESSIONS_MANAGE,
                 ],
             ],
             [
@@ -295,6 +315,9 @@ final class TenantPermissions
                     self::FILES_UPLOAD,
                     self::OPERATIONS_ITEMS_VIEW,
                     self::OPERATIONS_CONTACTS_VIEW,
+                    self::POS_ACCESS,
+                    self::POS_SESSIONS_MANAGE,
+                    self::POS_KDS_ACCESS,
                     self::POS_SELL,
                 ],
             ],

@@ -8,6 +8,7 @@
     "dev:super-admin": "pnpm --filter @accounting/super-admin dev",
     "dev:web": "pnpm --filter @accounting/web dev",
     "dev:tenant": "pnpm --filter @accounting/tenant dev",
+    "dev:pos": "pnpm --filter @accounting/pos dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test"

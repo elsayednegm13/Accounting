@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Core\Rbac\TenantPermissions;
 use App\Core\Tenancy\TenantContext;
 use App\Models\Account;
+use App\Models\Branch;
 use App\Models\ChatChannel;
 use App\Models\CompanyPartner;
 use App\Models\Contact;
@@ -17,6 +18,9 @@ use App\Models\ItemModifierGroup;
 use App\Models\JournalEntry;
 use App\Models\Plan;
 use App\Models\PlatformSetting;
+use App\Models\PosDiningArea;
+use App\Models\PosRegister;
+use App\Models\PosTable;
 use App\Models\Quote;
 use App\Models\SuperAdmin;
 use App\Models\SupportTicket;
@@ -34,6 +38,7 @@ use App\Services\Operations\InventoryService;
 use App\Services\Operations\InvoiceService;
 use App\Services\Operations\QuoteService;
 use App\Services\Platform\SupportTicketService;
+use App\Services\Pos\PosPinService;
 use App\Services\TenantHub\ChatService;
 use App\Services\TenantHub\TenantRbacService;
 use Illuminate\Database\Seeder;
@@ -162,6 +167,55 @@ class DatabaseSeeder extends Seeder
                 }
                 $template = $accountingBootstrap->inferTemplateFromFeatures($tenant->features ?? []);
                 $accountingBootstrap->initializeForTenant($tenant, $template);
+
+                // Phase 7: Default POS Register & Demo Manager PIN (1234) + F&B dining tables if pos_fnb enabled
+                if ($tenant->hasFeature('pos_retail') || $tenant->hasFeature('pos_fnb')) {
+                    if (empty($created->pos_pin_hash)) {
+                        app(PosPinService::class)->setPin($created, '1234', $created);
+                    }
+
+                    $mainBranch = Branch::query()->orderByDesc('is_main')->first();
+                    $mainCash = TreasuryAccount::query()->where('type', 'cash')->first()
+                        ?? TreasuryAccount::query()->first();
+
+                    if ($mainBranch !== null && $mainCash !== null && ! PosRegister::query()->exists()) {
+                        PosRegister::query()->create([
+                            'branch_id' => $mainBranch->id,
+                            'code' => 'POS-01',
+                            'name_ar' => 'كاشير الفرع الرئيسي 1',
+                            'name_en' => 'Main Branch Register 1',
+                            'mode' => $tenant->hasFeature('pos_fnb') ? 'fnb' : 'retail',
+                            'cash_treasury_account_id' => $mainCash->id,
+                            'thermal_width_mm' => 80,
+                            'receipt_header_ar' => data_get($tenant->settings, 'name_ar') ?: $tenant->name,
+                            'receipt_header_en' => data_get($tenant->settings, 'name_en') ?: $tenant->name,
+                            'receipt_footer_ar' => 'شكراً لتسوقكم معنا — الفاتورة الضريبية المبسطة',
+                            'receipt_footer_en' => 'Thank you for your business — Simplified Tax Invoice',
+                            'max_cashier_discount_percent' => '5.00',
+                        ]);
+                    }
+
+                    if ($tenant->hasFeature('pos_fnb') && $mainBranch !== null && ! PosDiningArea::query()->exists()) {
+                        $hall = PosDiningArea::query()->create([
+                            'branch_id' => $mainBranch->id,
+                            'name_ar' => 'الصالة الداخلية الرئيسية',
+                            'name_en' => 'Main Dining Hall',
+                            'sort_order' => 1,
+                        ]);
+
+                        foreach ([1, 2, 3, 4] as $num) {
+                            PosTable::query()->create([
+                                'branch_id' => $mainBranch->id,
+                                'dining_area_id' => $hall->id,
+                                'code' => "T-0{$num}",
+                                'name_ar' => "طاولة {$num}",
+                                'name_en' => "Table {$num}",
+                                'capacity' => $num <= 2 ? 2 : 4,
+                                'status' => 'available',
+                            ]);
+                        }
+                    }
+                }
 
                 return $created;
             });

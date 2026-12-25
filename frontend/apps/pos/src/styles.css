@@ -1,0 +1,39 @@
+@import "tailwindcss";
+@import "@accounting/ui/styles.css";
+@source "../../../packages/ui/src";
+
+/* Thermal Receipt Printing (80mm & 58mm) */
+@media print {
+  @page {
+    margin: 0;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  #thermal-receipt-print-area,
+  #thermal-receipt-print-area * {
+    visibility: visible;
+  }
+
+  #thermal-receipt-print-area {
+    position: fixed;
+    inset-inline-start: 0;
+    top: 0;
+    margin: 0;
+    padding: 4mm;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  #thermal-receipt-print-area[data-width="80"] {
+    width: 80mm;
+  }
+
+  #thermal-receipt-print-area[data-width="58"] {
+    width: 58mm;
+  }
+}

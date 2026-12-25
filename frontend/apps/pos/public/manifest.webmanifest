@@ -1,0 +1,13 @@
+{
+  "name": "Accounting Dual POS (Offline-First)",
+  "short_name": "Accounting POS",
+  "description": "Offline-First Retail & F&B POS PWA with ZATCA TLV QR & Live KDS",
+  "start_url": "/pos",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0F172A",
+  "theme_color": "#0F766E",
+  "lang": "ar",
+  "dir": "rtl"
+}

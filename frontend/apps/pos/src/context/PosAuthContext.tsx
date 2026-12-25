@@ -1,0 +1,293 @@
+import * as React from 'react';
+import { notify, useAccountingUi } from '@accounting/ui';
+import {
+  posApi,
+  type PosBootstrapUser,
+  type PosRegisterDto,
+  type PosSessionDto,
+} from '../lib/api';
+import {
+  getActivePosTenantSlug,
+  getPosToken,
+  getSavedRegisterId,
+  setPosTenantSlug,
+  setPosToken,
+  setSavedRegisterId,
+} from '../lib/tenant';
+import { getKvState, getPosDb, setKvState } from '../offline/posDb';
+import { downloadSnapshot, getPendingSyncCount, syncPendingOrders } from '../offline/syncEngine';
+
+export interface PosAuthContextValue {
+  tenantSlug: string;
+  bootstrap: PosBootstrapUser | null;
+  registers: PosRegisterDto[];
+  activeRegister: PosRegisterDto | null;
+  openSession: PosSessionDto | null;
+  loading: boolean;
+  isOnline: boolean;
+  pendingCount: number;
+  syncing: boolean;
+  hasFeature: (key: string) => boolean;
+  hasPermission: (code: string) => boolean;
+  login: (email: string, password: string, tenantSlug: string) => Promise<void>;
+  logout: () => Promise<void>;
+  selectRegister: (register: PosRegisterDto) => Promise<void>;
+  setOpenSessionState: (session: PosSessionDto | null) => Promise<void>;
+  refreshSnapshot: (registerId?: string | null) => Promise<void>;
+  refreshPendingCount: () => Promise<number>;
+  runSyncNow: () => Promise<void>;
+}
+
+const PosAuthContext = React.createContext<PosAuthContextValue | null>(null);
+
+export interface PosAuthProviderProps {
+  children: React.ReactNode;
+  initialBootstrap?: PosBootstrapUser | null;
+  initialRegister?: PosRegisterDto | null;
+  initialSession?: PosSessionDto | null;
+}
+
+export function PosAuthProvider({
+  children,
+  initialBootstrap,
+  initialRegister,
+  initialSession,
+}: PosAuthProviderProps): React.JSX.Element {
+  const { setBrandTheme, direction } = useAccountingUi();
+  const isAr = direction === 'rtl';
+
+  const [tenantSlug, setTenantSlugState] = React.useState<string>(() => getActivePosTenantSlug());
+  const [bootstrap, setBootstrap] = React.useState<PosBootstrapUser | null>(initialBootstrap ?? null);
+  const [registers, setRegisters] = React.useState<PosRegisterDto[]>(initialRegister ? [initialRegister] : []);
+  const [activeRegister, setActiveRegister] = React.useState<PosRegisterDto | null>(initialRegister ?? null);
+  const [openSession, setOpenSession] = React.useState<PosSessionDto | null>(initialSession ?? null);
+  const [loading, setLoading] = React.useState<boolean>(initialBootstrap === undefined);
+  const [isOnline, setIsOnline] = React.useState<boolean>(
+    typeof navigator === 'undefined' ? true : navigator.onLine
+  );
+  const [pendingCount, setPendingCount] = React.useState<number>(0);
+  const [syncing, setSyncing] = React.useState<boolean>(false);
+
+  const applyBranding = React.useCallback(
+    (b: PosBootstrapUser | null) => {
+      if (!b) return;
+      setBrandTheme({
+        primary: b.tenant.branding?.primary_color || '#0F766E',
+        accent: b.tenant.branding?.accent_color || '#0284C7',
+        radius: b.tenant.branding?.radius || '0.5rem',
+      });
+    },
+    [setBrandTheme]
+  );
+
+  const refreshPendingCount = React.useCallback(async (): Promise<number> => {
+    const count = await getPendingSyncCount(tenantSlug);
+    setPendingCount(count);
+    return count;
+  }, [tenantSlug]);
+
+  const refreshSnapshot = React.useCallback(
+    async (registerId?: string | null) => {
+      const targetRegId = registerId ?? getSavedRegisterId();
+      try {
+        const snap = await downloadSnapshot(tenantSlug, targetRegId);
+        setRegisters(snap.registers);
+        setActiveRegister(snap.active_register);
+        setOpenSession(snap.open_session);
+        if (snap.active_register) {
+          setSavedRegisterId(snap.active_register.id);
+        }
+      } catch {
+        // Offline fallback: hydrate register & open session directly from IndexedDB
+        const db = getPosDb(tenantSlug);
+        const cachedRegs = (await getKvState<PosRegisterDto[]>(db, 'registers')) ?? [];
+        const cachedReg = await getKvState<PosRegisterDto>(db, 'active_register');
+        const cachedSess = await getKvState<PosSessionDto>(db, 'open_session');
+        if (cachedRegs.length > 0) setRegisters(cachedRegs);
+        if (cachedReg) setActiveRegister(cachedReg);
+        if (cachedSess) setOpenSession(cachedSess);
+      }
+      await refreshPendingCount();
+    },
+    [refreshPendingCount, tenantSlug]
+  );
+
+  const runSyncNow = React.useCallback(async () => {
+    if (syncing) return;
+    setSyncing(true);
+    try {
+      const res = await syncPendingOrders(tenantSlug);
+      setPendingCount(res.remaining);
+      if (res.synced > 0 || res.duplicate > 0) {
+        notify.success(
+          isAr
+            ? `تمت مزامنة ${res.synced} فاتورة بنجاح${res.duplicate > 0 ? ` (${res.duplicate} مكررة مسبقاً)` : ''}`
+            : `Synced ${res.synced} offline order(s)`
+        );
+      }
+      if (res.failed > 0) {
+        notify.error(
+          isAr
+            ? `تعذرت مزامنة ${res.failed} فاتورة — يرجى المراجعة`
+            : `${res.failed} order(s) failed sync`
+        );
+      }
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : isAr ? 'فشل الاتصال بالمزامنة' : 'Sync failed');
+    } finally {
+      setSyncing(false);
+    }
+  }, [isAr, syncing, tenantSlug]);
+
+  // Listen to browser online/offline connectivity events & auto-sync when restored
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleOnline = (): void => {
+      setIsOnline(true);
+      void runSyncNow();
+    };
+    const handleOffline = (): void => {
+      setIsOnline(false);
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [runSyncNow]);
+
+  // Initial hydrate
+  React.useEffect(() => {
+    if (initialBootstrap !== undefined) {
+      applyBranding(initialBootstrap);
+      void refreshPendingCount();
+      return;
+    }
+
+    const token = getPosToken();
+    if (!token) {
+      setLoading(false);
+      return;
+    }
+
+    (async () => {
+      setLoading(true);
+      const db = getPosDb(tenantSlug);
+      try {
+        const b = await posApi.getBootstrap();
+        setBootstrap(b);
+        applyBranding(b);
+        await setKvState(db, 'bootstrap', b);
+        await refreshSnapshot();
+      } catch {
+        // Offline launch: resume from cached IndexedDB bootstrap & session!
+        const cachedB = await getKvState<PosBootstrapUser>(db, 'bootstrap');
+        if (cachedB) {
+          setBootstrap(cachedB);
+          applyBranding(cachedB);
+          const cachedRegs = (await getKvState<PosRegisterDto[]>(db, 'registers')) ?? [];
+          const cachedReg = await getKvState<PosRegisterDto>(db, 'active_register');
+          const cachedSess = await getKvState<PosSessionDto>(db, 'open_session');
+          setRegisters(cachedRegs);
+          setActiveRegister(cachedReg);
+          setOpenSession(cachedSess);
+        } else {
+          setPosToken(null);
+          setBootstrap(null);
+        }
+      } finally {
+        await refreshPendingCount();
+        setLoading(false);
+      }
+    })();
+  }, [applyBranding, initialBootstrap, refreshPendingCount, refreshSnapshot, tenantSlug]);
+
+  const login = async (email: string, password: string, slug: string): Promise<void> => {
+    const cleanSlug = slug.trim().toLowerCase();
+    const res = await posApi.login({ email, password, tenantSlug: cleanSlug });
+    setPosTenantSlug(cleanSlug);
+    setTenantSlugState(cleanSlug);
+    setPosToken(res.token);
+    const b = await posApi.getBootstrap();
+    setBootstrap(b);
+    applyBranding(b);
+    const db = getPosDb(cleanSlug);
+    await setKvState(db, 'bootstrap', b);
+    const snap = await downloadSnapshot(cleanSlug);
+    setRegisters(snap.registers);
+    setActiveRegister(snap.active_register);
+    setOpenSession(snap.open_session);
+    if (snap.active_register) {
+      setSavedRegisterId(snap.active_register.id);
+    }
+    const cnt = await getPendingSyncCount(cleanSlug);
+    setPendingCount(cnt);
+  };
+
+  const logout = async (): Promise<void> => {
+    try {
+      await posApi.logout();
+    } catch {
+      // ignore if offline
+    }
+    setPosToken(null);
+    setBootstrap(null);
+    setOpenSession(null);
+  };
+
+  const selectRegister = async (register: PosRegisterDto): Promise<void> => {
+    setActiveRegister(register);
+    setSavedRegisterId(register.id);
+    const db = getPosDb(tenantSlug);
+    await setKvState(db, 'active_register', register);
+    await refreshSnapshot(register.id);
+  };
+
+  const setOpenSessionState = async (session: PosSessionDto | null): Promise<void> => {
+    setOpenSession(session);
+    const db = getPosDb(tenantSlug);
+    await setKvState(db, 'open_session', session);
+  };
+
+  const hasFeature = React.useCallback(
+    (key: string): boolean => Boolean(bootstrap?.tenant.features?.[key]),
+    [bootstrap]
+  );
+
+  const hasPermission = React.useCallback(
+    (code: string): boolean => Boolean(bootstrap?.user.permissions?.includes(code)),
+    [bootstrap]
+  );
+
+  const value: PosAuthContextValue = {
+    tenantSlug,
+    bootstrap,
+    registers,
+    activeRegister,
+    openSession,
+    loading,
+    isOnline,
+    pendingCount,
+    syncing,
+    hasFeature,
+    hasPermission,
+    login,
+    logout,
+    selectRegister,
+    setOpenSessionState,
+    refreshSnapshot,
+    refreshPendingCount,
+    runSyncNow,
+  };
+
+  return <PosAuthContext.Provider value={value}>{children}</PosAuthContext.Provider>;
+}
+
+export function usePosAuth(): PosAuthContextValue {
+  const ctx = React.useContext(PosAuthContext);
+  if (!ctx) {
+    throw new Error('usePosAuth must be used inside PosAuthProvider');
+  }
+  return ctx;
+}

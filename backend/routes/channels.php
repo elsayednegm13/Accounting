@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Branch;
 use App\Models\ChatChannelMember;
 use App\Models\User;
 use Illuminate\Support\Facades\Broadcast;
@@ -17,4 +18,20 @@ Broadcast::channel('tenant.{tenantId}.chat.{channelId}', function (User $user, s
         ->where('channel_id', $channelId)
         ->where('user_id', $user->id)
         ->exists();
+});
+
+Broadcast::channel('tenant.{tenantId}.pos.kds.{branchId}', function (User $user, string $tenantId, string $branchId): bool {
+    if ($user->tenant_id !== $tenantId) {
+        return false;
+    }
+
+    return Branch::query()->whereKey($branchId)->exists();
+});
+
+Broadcast::channel('tenant.{tenantId}.pos.tables.{branchId}', function (User $user, string $tenantId, string $branchId): bool {
+    if ($user->tenant_id !== $tenantId) {
+        return false;
+    }
+
+    return Branch::query()->whereKey($branchId)->exists();
 });

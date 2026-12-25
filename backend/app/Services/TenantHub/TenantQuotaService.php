@@ -5,6 +5,7 @@ namespace App\Services\TenantHub;
 use App\Core\Http\ApiResponse;
 use App\Models\Branch;
 use App\Models\Plan;
+use App\Models\PosRegister;
 use App\Models\Tenant;
 use App\Models\TenantFile;
 use App\Models\User;
@@ -31,6 +32,7 @@ class TenantQuotaService
 
         $usersCount = User::query()->count();
         $branchesCount = Branch::query()->count();
+        $registersCount = PosRegister::query()->count();
         $storageBytes = (int) TenantFile::query()->sum('size_bytes');
         $storageMb = bcdiv((string) $storageBytes, '1048576', 2);
 
@@ -39,6 +41,7 @@ class TenantQuotaService
             'usage' => [
                 'users' => $usersCount,
                 'branches' => $branchesCount,
+                'registers' => $registersCount,
                 'storage_bytes' => $storageBytes,
                 'storage_mb' => $storageMb,
             ],
@@ -69,6 +72,20 @@ class TenantQuotaService
                 "تم الوصول للحد الأقصى للفروع في الباقة ({$max}) | Plan max branches quota ({$max}) reached.",
                 422,
                 ['quota' => ["max_branches limit ({$max}) exceeded."]]
+            ));
+        }
+    }
+
+    public function assertCanCreateRegister(Tenant $tenant): void
+    {
+        $summary = $this->summary($tenant);
+        $max = $summary['limits']['max_registers'];
+
+        if ($max > 0 && $summary['usage']['registers'] >= $max) {
+            throw new HttpResponseException(ApiResponse::error(
+                "تم الوصول للحد الأقصى لأجهزة الكاشير في الباقة ({$max}) | Plan max registers quota ({$max}) reached.",
+                422,
+                ['quota' => ["max_registers limit ({$max}) exceeded."]]
             ));
         }
     }
