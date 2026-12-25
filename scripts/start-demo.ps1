@@ -4,10 +4,11 @@
 
 .DESCRIPTION
     Starts Docker infrastructure (PostgreSQL 16, Redis 7, Gotenberg 8, Mailpit),
-    ensures migrations and demo seed data are ready, launches all 7 local services
-    (Laravel API, Redis Queue Worker, Laravel Reverb, Next.js Web, Super Admin,
-    Tenant Portal, and POS PWA), waits for /api/v1/health/ready, and prints URLs
-    and real credentials from DatabaseSeeder.
+    ensures migrations and demo seed data are ready, launches Reverb WebSockets first
+    and waits for port 8080, then launches Laravel API directly via `php -S` with
+    Laravel's built-in router (preserving full Windows/Herd SystemRoot & Path env for curl),
+    Redis Queue Worker, and the 4 frontend apps, waits for /api/v1/health/ready,
+    and prints URLs and real credentials from DatabaseSeeder.
 
 .PARAMETER FreshSeed
     Resets the local `accounting` database via `migrate:fresh --database=pgsql_migrator`
@@ -32,6 +33,8 @@ $ErrorActionPreference = 'Stop'
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot = (Resolve-Path (Join-Path $ScriptDir '..')).Path
 $BackendDir = Join-Path $RepoRoot 'backend'
+$BackendPublicDir = Join-Path $BackendDir 'public'
+$LaravelRouter = Join-Path $BackendDir 'vendor\laravel\framework\src\Illuminate\Foundation\resources\server.php'
 $FrontendDir = Join-Path $RepoRoot 'frontend'
 $ComposeFile = Join-Path $RepoRoot 'docker\docker-compose.yml'
 $PidFile = Join-Path $ScriptDir '.demo-pids.json'
@@ -84,6 +87,24 @@ function Test-PortListening {
     }
 }
 
+function Wait-PortListening {
+    param(
+        [string]$Name,
+        [int]$Port,
+        [int]$TimeoutSeconds = 30,
+        [string]$HostName = '127.0.0.1'
+    )
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    while ((Get-Date) -lt $deadline) {
+        if (Test-PortListening -HostName $HostName -Port $Port) {
+            Write-Ok "Service '$Name' is listening on ${HostName}:${Port}."
+            return $true
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    return $false
+}
+
 function Get-EnvFileValue {
     param(
         [string]$EnvPath,
@@ -121,11 +142,9 @@ function Wait-DockerContainerHealthy {
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     while ((Get-Date) -lt $deadline) {
         $status = (& docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' $ContainerName 2>$null)
-        if ($LASTEXITCODE -eq 0 -and ($status -eq 'healthy' -or $status -eq 'running')) {
-            if ($status -eq 'healthy') {
-                Write-Ok "Container '$ContainerName' is healthy."
-                return
-            }
+        if ($LASTEXITCODE -eq 0 -and $status -eq 'healthy') {
+            Write-Ok "Container '$ContainerName' is healthy."
+            return
         }
         Start-Sleep -Seconds 2
     }
@@ -148,12 +167,12 @@ function Start-TrackedProcess {
             return $ExistingByName[$Name]
         }
         return [ordered]@{
-            name         = $Name
-            port         = $Port
-            pid          = $null
-            reused       = $true
-            stdout_log   = (Join-Path $LogDir "$Name.out.log")
-            stderr_log   = (Join-Path $LogDir "$Name.err.log")
+            name       = $Name
+            port       = $Port
+            pid        = $null
+            reused     = $true
+            stdout_log = (Join-Path $LogDir "$Name.out.log")
+            stderr_log = (Join-Path $LogDir "$Name.err.log")
         }
     }
 
@@ -180,13 +199,23 @@ function Start-TrackedProcess {
     Write-Ok "Started '$Name' (PID $($proc.Id))$(if ($Port -gt 0) { " on port $Port" } else { '' })."
 
     return [ordered]@{
-        name         = $Name
-        port         = $Port
-        pid          = $proc.Id
-        reused       = $false
-        stdout_log   = $stdoutLog
-        stderr_log   = $stderrLog
+        name       = $Name
+        port       = $Port
+        pid        = $proc.Id
+        reused     = $false
+        stdout_log = $stdoutLog
+        stderr_log = $stderrLog
     }
+}
+
+function Save-PidState {
+    param([array]$TrackedServices)
+    $pidState = [ordered]@{
+        started_at = (Get-Date).ToUniversalTime().ToString('o')
+        repo_root  = $RepoRoot
+        services   = $TrackedServices
+    }
+    $pidState | ConvertTo-Json -Depth 5 | Set-Content -Path $PidFile -Encoding UTF8
 }
 
 # 1. Pre-flight tool & environment checks
@@ -194,6 +223,10 @@ Write-Step "Checking prerequisites (Docker, PHP, pnpm)"
 Assert-CommandAvailable 'docker'
 Assert-CommandAvailable 'php'
 Assert-CommandAvailable 'pnpm'
+
+if (-not (Test-Path $LaravelRouter)) {
+    throw "Laravel built-in router not found at '$LaravelRouter'. Run 'composer install' inside backend/ first."
+}
 
 $phpCmd = (Get-Command 'php').Source
 $pnpmCmdObj = Get-Command 'pnpm.cmd' -ErrorAction SilentlyContinue
@@ -293,15 +326,36 @@ if (Test-Path $PidFile) {
     }
 }
 
-# 4. Launch all 7 local services
-Write-Step "Launching local Backend & Frontend services (7 processes)"
+# 4. Launch Backend & Frontend services in strict dependency order:
+#    Reverb (8080, wait ready) -> API (8000 via direct `php -S`, wait ready) -> Queue Worker -> Frontend Apps
+Write-Step "Launching Laravel Reverb WebSockets first (waiting for port 8080)"
 $tracked = @()
 
 $tracked += Start-TrackedProcess `
+    -Name 'reverb' `
+    -FilePath $phpCmd `
+    -ArgumentList 'artisan reverb:start --host=127.0.0.1 --port=8080' `
+    -WorkingDirectory $BackendDir `
+    -Port 8080 `
+    -ExistingByName $existingByName
+
+Save-PidState -TrackedServices $tracked
+
+if (-not (Wait-PortListening -Name 'reverb' -Port 8080 -TimeoutSeconds 25)) {
+    throw "Laravel Reverb did not start listening on 127.0.0.1:8080 within 25s. Inspect scripts/logs/reverb.err.log."
+}
+
+Write-Step "Launching Laravel API (direct php -S preserving full Windows/Herd environment), Queue Worker, and Frontend Apps"
+
+# Launch `php -S` directly instead of `php artisan serve` to bypass ServeCommand's case-sensitive
+# $passthroughVariables env filtering on Windows (which drops mixed-case `SystemRoot` and `Path`
+# and causes Herd's `php_curl.dll` to fail with `Unable to start curl module`).
+$apiArgs = "-S 127.0.0.1:8000 `"$LaravelRouter`""
+$tracked += Start-TrackedProcess `
     -Name 'api' `
     -FilePath $phpCmd `
-    -ArgumentList 'artisan serve --host=127.0.0.1 --port=8000' `
-    -WorkingDirectory $BackendDir `
+    -ArgumentList $apiArgs `
+    -WorkingDirectory $BackendPublicDir `
     -Port 8000 `
     -ExistingByName $existingByName
 
@@ -311,14 +365,6 @@ $tracked += Start-TrackedProcess `
     -ArgumentList 'artisan queue:work redis --queue=mail,default --tries=3 --sleep=2' `
     -WorkingDirectory $BackendDir `
     -Port 0 `
-    -ExistingByName $existingByName
-
-$tracked += Start-TrackedProcess `
-    -Name 'reverb' `
-    -FilePath $phpCmd `
-    -ArgumentList 'artisan reverb:start --host=127.0.0.1 --port=8080' `
-    -WorkingDirectory $BackendDir `
-    -Port 8080 `
     -ExistingByName $existingByName
 
 $tracked += Start-TrackedProcess `
@@ -353,12 +399,7 @@ $tracked += Start-TrackedProcess `
     -Port 5176 `
     -ExistingByName $existingByName
 
-$pidState = [ordered]@{
-    started_at = (Get-Date).ToUniversalTime().ToString('o')
-    repo_root  = $RepoRoot
-    services   = $tracked
-}
-$pidState | ConvertTo-Json -Depth 5 | Set-Content -Path $PidFile -Encoding UTF8
+Save-PidState -TrackedServices $tracked
 Write-Ok "Saved process tracking file to scripts/.demo-pids.json"
 
 # 5. Wait for Backend Readiness Probe (/api/v1/health/ready -> 200 OK)
@@ -377,16 +418,25 @@ while ((Get-Date) -lt $deadline) {
     } catch {
         # Keep polling until API finishes booting
     }
-    Start-Sleep -Seconds 2
+    Start-Sleep -Seconds 1
 }
 
 if (-not $healthReady) {
-    throw "Backend readiness probe failed ($healthUrl did not return 200 OK within 45s). Inspect scripts/logs/api.err.log."
+    throw "Backend readiness probe failed ($healthUrl did not return 200 OK within 45s). Inspect scripts/logs/api.out.log and scripts/logs/api.err.log."
 }
 Write-Ok "Backend readiness probe returned HTTP 200 OK (PostgreSQL accounting_app + Redis + Gotenberg + Storage healthy)."
 
-# Brief warm-up check for frontend dev servers (non-blocking if Next.js is still compiling first route)
-Start-Sleep -Seconds 2
+# Wait briefly for Frontend Dev Servers so links are immediately clickable
+foreach ($fe in @(
+    @{ Name = 'web'; Port = 3000 },
+    @{ Name = 'super-admin'; Port = 5174 },
+    @{ Name = 'tenant'; Port = 5175 },
+    @{ Name = 'pos'; Port = 5176 }
+)) {
+    if (-not (Wait-PortListening -Name $fe.Name -Port $fe.Port -TimeoutSeconds 25)) {
+        Write-WarnLine "Frontend '$($fe.Name)' is still compiling on port $($fe.Port) — check scripts/logs/$($fe.Name).out.log if needed."
+    }
+}
 
 # 6. Print clear URLs & Verified Demo Credentials Table
 $saEmail = Get-EnvFileValue -EnvPath $BackendEnvPath -Key 'SEED_SUPER_ADMIN_EMAIL' -DefaultValue 'superadmin@accounting.local'
