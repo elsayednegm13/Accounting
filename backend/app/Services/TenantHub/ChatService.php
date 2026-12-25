@@ -117,7 +117,11 @@ class ChatService
                 $docType = match ($prefix) {
                     'TKT' => 'support_ticket',
                     'INV' => 'invoice',
+                    'CN' => 'credit_note',
+                    'QT' => 'quote',
                     'EXP' => 'expense',
+                    'PAY' => 'payment',
+                    'REC' => 'receipt',
                     'JE' => 'journal_entry',
                     default => 'document',
                 };

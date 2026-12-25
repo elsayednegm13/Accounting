@@ -21,6 +21,9 @@ class ChatterEntry extends Model
         'expense',
         'journal_entry',
         'company_partner',
+        'quote',
+        'contact',
+        'item',
     ];
 
     protected $table = 'chatter_entries';

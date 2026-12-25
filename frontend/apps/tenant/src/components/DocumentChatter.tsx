@@ -16,7 +16,10 @@ export interface DocumentChatterProps {
     | 'invoice'
     | 'expense'
     | 'journal_entry'
-    | 'company_partner';
+    | 'company_partner'
+    | 'quote'
+    | 'contact'
+    | 'item';
   entityId: string;
   isReadOnly?: boolean;
   canUploadFiles?: boolean;

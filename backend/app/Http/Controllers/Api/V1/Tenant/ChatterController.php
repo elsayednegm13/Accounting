@@ -8,7 +8,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\ChatterEntry;
 use App\Models\CompanyPartner;
+use App\Models\Contact;
+use App\Models\Expense;
+use App\Models\Invoice;
+use App\Models\Item;
 use App\Models\JournalEntry;
+use App\Models\Quote;
 use App\Models\SupportTicket;
 use App\Models\Tenant;
 use App\Models\TenantFile;
@@ -103,7 +108,12 @@ class ChatterController extends Controller
             'user' => User::query()->whereKey($entityId)->exists(),
             'journal_entry' => JournalEntry::query()->whereKey($entityId)->exists(),
             'company_partner' => CompanyPartner::query()->whereKey($entityId)->exists(),
-            default => true,
+            'invoice' => Invoice::query()->whereKey($entityId)->exists(),
+            'expense' => Expense::query()->whereKey($entityId)->exists(),
+            'quote' => Quote::query()->whereKey($entityId)->exists(),
+            'contact' => Contact::query()->whereKey($entityId)->exists(),
+            'item' => Item::query()->whereKey($entityId)->exists(),
+            default => false,
         };
     }
 

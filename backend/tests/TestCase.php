@@ -45,7 +45,7 @@ abstract class TestCase extends BaseTestCase
         $this->app->make(TenantContext::class)->clear();
 
         DB::connection('pgsql_migrator')->statement(
-            'TRUNCATE TABLE journal_entry_lines, journal_entries, company_partners, treasury_accounts, tax_rates, accounts, accounting_periods, fiscal_years, tenant_notifications, chatter_entries, chat_message_reactions, chat_messages, chat_channel_members, chat_channels, tenant_files, tenant_role_user, tenant_roles, branches, support_ticket_messages, support_tickets, email_campaigns, platform_settings, personal_access_tokens, password_reset_tokens, sessions, audit_logs, users, tenants, plans, super_admins, jobs, job_batches, failed_jobs RESTART IDENTITY CASCADE'
+            'TRUNCATE TABLE payments, expense_lines, expenses, invoice_lines, invoices, quote_lines, quotes, contacts, inventory_movements, item_modifier_group_item, item_modifiers, item_modifier_groups, items, item_categories, journal_entry_lines, journal_entries, company_partners, treasury_accounts, tax_rates, accounts, accounting_periods, fiscal_years, tenant_notifications, chatter_entries, chat_message_reactions, chat_messages, chat_channel_members, chat_channels, tenant_files, tenant_role_user, tenant_roles, branches, support_ticket_messages, support_tickets, email_campaigns, platform_settings, personal_access_tokens, password_reset_tokens, sessions, audit_logs, users, tenants, plans, super_admins, jobs, job_batches, failed_jobs RESTART IDENTITY CASCADE'
         );
 
         DB::connection('pgsql_migrator')->statement(

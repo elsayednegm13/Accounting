@@ -45,6 +45,35 @@ final class TenantPermissions
 
     public const ACCOUNTING_PERIODS_LOCK = 'accounting.periods.lock';
 
+    // Daily Operations permissions (Phase 6)
+    public const OPERATIONS_ITEMS_VIEW = 'operations.items.view';
+
+    public const OPERATIONS_ITEMS_MANAGE = 'operations.items.manage';
+
+    public const OPERATIONS_CONTACTS_VIEW = 'operations.contacts.view';
+
+    public const OPERATIONS_CONTACTS_MANAGE = 'operations.contacts.manage';
+
+    public const OPERATIONS_QUOTES_VIEW = 'operations.quotes.view';
+
+    public const OPERATIONS_QUOTES_MANAGE = 'operations.quotes.manage';
+
+    public const OPERATIONS_INVOICES_VIEW = 'operations.invoices.view';
+
+    public const OPERATIONS_INVOICES_MANAGE = 'operations.invoices.manage';
+
+    public const OPERATIONS_INVOICES_POST = 'operations.invoices.post';
+
+    public const OPERATIONS_EXPENSES_VIEW = 'operations.expenses.view';
+
+    public const OPERATIONS_EXPENSES_MANAGE = 'operations.expenses.manage';
+
+    public const OPERATIONS_EXPENSES_POST = 'operations.expenses.post';
+
+    public const OPERATIONS_PAYMENTS_VIEW = 'operations.payments.view';
+
+    public const OPERATIONS_PAYMENTS_MANAGE = 'operations.payments.manage';
+
     // Reserved forward-compatible permissions for Phases 6-8
     public const ACCOUNTING_MANAGE = 'accounting.manage';
 
@@ -122,6 +151,27 @@ final class TenantPermissions
                 ],
             ],
             [
+                'group' => 'operations',
+                'label_ar' => 'العمليات اليومية والفواتير والمخزون',
+                'label_en' => 'Daily Operations, Invoicing & Catalog',
+                'permissions' => [
+                    ['code' => self::OPERATIONS_ITEMS_VIEW, 'label_ar' => 'عرض الأصناف والخدمات والإضافات', 'label_en' => 'View Items, Categories & Modifiers'],
+                    ['code' => self::OPERATIONS_ITEMS_MANAGE, 'label_ar' => 'إدارة الأصناف وتعديل المخزون', 'label_en' => 'Manage Items & Adjust Inventory'],
+                    ['code' => self::OPERATIONS_CONTACTS_VIEW, 'label_ar' => 'عرض العملاء والموردين وأعمار الديون', 'label_en' => 'View Contacts, Statements & Aging'],
+                    ['code' => self::OPERATIONS_CONTACTS_MANAGE, 'label_ar' => 'إدارة العملاء والموردين', 'label_en' => 'Manage Customers & Suppliers'],
+                    ['code' => self::OPERATIONS_QUOTES_VIEW, 'label_ar' => 'عرض عروض الأسعار', 'label_en' => 'View Quotes'],
+                    ['code' => self::OPERATIONS_QUOTES_MANAGE, 'label_ar' => 'إنشاء وتحويل عروض الأسعار', 'label_en' => 'Create & Convert Quotes'],
+                    ['code' => self::OPERATIONS_INVOICES_VIEW, 'label_ar' => 'عرض الفواتير الضريبية والإشعارات الدائنة', 'label_en' => 'View Tax Invoices & Credit Notes'],
+                    ['code' => self::OPERATIONS_INVOICES_MANAGE, 'label_ar' => 'إنشاء وتعديل مسودات الفواتير والإشعارات الدائنة', 'label_en' => 'Create & Edit Draft Invoices & Credit Notes'],
+                    ['code' => self::OPERATIONS_INVOICES_POST, 'label_ar' => 'ترحيل الفواتير الضريبية والإشعارات الدائنة (ZATCA)', 'label_en' => 'Post ZATCA Invoices & Credit Notes'],
+                    ['code' => self::OPERATIONS_EXPENSES_VIEW, 'label_ar' => 'عرض المصروفات وفواتير الموردين', 'label_en' => 'View Expenses & Supplier Bills'],
+                    ['code' => self::OPERATIONS_EXPENSES_MANAGE, 'label_ar' => 'إنشاء مسودات المصروفات وفواتير الموردين', 'label_en' => 'Create Draft Expenses & Supplier Bills'],
+                    ['code' => self::OPERATIONS_EXPENSES_POST, 'label_ar' => 'ترحيل المصروفات وفواتير الموردين', 'label_en' => 'Post Expenses & Supplier Bills'],
+                    ['code' => self::OPERATIONS_PAYMENTS_VIEW, 'label_ar' => 'عرض سندات القبض والصرف', 'label_en' => 'View Receipts & Payments'],
+                    ['code' => self::OPERATIONS_PAYMENTS_MANAGE, 'label_ar' => 'تسجيل سندات القبض والصرف', 'label_en' => 'Record Receipts & Payments'],
+                ],
+            ],
+            [
                 'group' => 'pos',
                 'label_ar' => 'نقاط البيع والكاشير (قريباً)',
                 'label_en' => 'Dual POS (Upcoming)',
@@ -186,6 +236,20 @@ final class TenantPermissions
                     self::ACCOUNTING_PERIODS_LOCK,
                     self::ACCOUNTING_MANAGE,
                     self::ACCOUNTING_POST,
+                    self::OPERATIONS_ITEMS_VIEW,
+                    self::OPERATIONS_ITEMS_MANAGE,
+                    self::OPERATIONS_CONTACTS_VIEW,
+                    self::OPERATIONS_CONTACTS_MANAGE,
+                    self::OPERATIONS_QUOTES_VIEW,
+                    self::OPERATIONS_QUOTES_MANAGE,
+                    self::OPERATIONS_INVOICES_VIEW,
+                    self::OPERATIONS_INVOICES_MANAGE,
+                    self::OPERATIONS_INVOICES_POST,
+                    self::OPERATIONS_EXPENSES_VIEW,
+                    self::OPERATIONS_EXPENSES_MANAGE,
+                    self::OPERATIONS_EXPENSES_POST,
+                    self::OPERATIONS_PAYMENTS_VIEW,
+                    self::OPERATIONS_PAYMENTS_MANAGE,
                 ],
             ],
             [
@@ -203,6 +267,18 @@ final class TenantPermissions
                     self::CHAT_ACCESS,
                     self::FILES_UPLOAD,
                     self::ACCOUNTING_VIEW,
+                    self::OPERATIONS_ITEMS_VIEW,
+                    self::OPERATIONS_ITEMS_MANAGE,
+                    self::OPERATIONS_CONTACTS_VIEW,
+                    self::OPERATIONS_CONTACTS_MANAGE,
+                    self::OPERATIONS_QUOTES_VIEW,
+                    self::OPERATIONS_QUOTES_MANAGE,
+                    self::OPERATIONS_INVOICES_VIEW,
+                    self::OPERATIONS_INVOICES_MANAGE,
+                    self::OPERATIONS_EXPENSES_VIEW,
+                    self::OPERATIONS_EXPENSES_MANAGE,
+                    self::OPERATIONS_PAYMENTS_VIEW,
+                    self::OPERATIONS_PAYMENTS_MANAGE,
                     self::POS_SELL,
                     self::POS_SUPERVISE,
                     self::POS_SESSIONS_MANAGE,
@@ -217,6 +293,8 @@ final class TenantPermissions
                     self::BRANCHES_VIEW,
                     self::CHAT_ACCESS,
                     self::FILES_UPLOAD,
+                    self::OPERATIONS_ITEMS_VIEW,
+                    self::OPERATIONS_CONTACTS_VIEW,
                     self::POS_SELL,
                 ],
             ],

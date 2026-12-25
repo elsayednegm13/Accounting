@@ -18,6 +18,12 @@ import { ChartOfAccountsPage } from './pages/accounting/ChartOfAccountsPage';
 import { JournalsPage } from './pages/accounting/JournalsPage';
 import { PartnersPage } from './pages/accounting/PartnersPage';
 import { TreasuryPage } from './pages/accounting/TreasuryPage';
+import { ContactsPage } from './pages/operations/ContactsPage';
+import { ExpensesPage } from './pages/operations/ExpensesPage';
+import { InvoicesPage } from './pages/operations/InvoicesPage';
+import { ItemsPage } from './pages/operations/ItemsPage';
+import { PaymentsPage } from './pages/operations/PaymentsPage';
+import { QuotesPage } from './pages/operations/QuotesPage';
 
 function ProtectedTenantRoutes(): React.JSX.Element {
   const { bootstrap, loading } = useTenantAuth();
@@ -48,6 +54,12 @@ export function App(): React.JSX.Element {
             <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route element={<ProtectedTenantRoutes />}>
               <Route path="/" element={<DashboardPage />} />
+              <Route path="/operations/items" element={<ItemsPage />} />
+              <Route path="/operations/contacts" element={<ContactsPage />} />
+              <Route path="/operations/quotes" element={<QuotesPage />} />
+              <Route path="/operations/invoices" element={<InvoicesPage />} />
+              <Route path="/operations/expenses" element={<ExpensesPage />} />
+              <Route path="/operations/payments" element={<PaymentsPage />} />
               <Route path="/accounting" element={<AccountingDashboardPage />} />
               <Route path="/accounting/coa" element={<ChartOfAccountsPage />} />
               <Route path="/accounting/journals" element={<JournalsPage />} />

@@ -496,6 +496,313 @@ export interface AccountingOverviewDto {
   }>;
 }
 
+// Phase 6 — Daily Operations DTOs
+export interface ItemCategoryDto {
+  id: string;
+  parent_id?: string | null;
+  code: string;
+  name_ar: string;
+  name_en: string;
+  sort_order: number;
+  show_in_pos: boolean;
+  is_active: boolean;
+  items_count?: number;
+}
+
+export interface ItemModifierDto {
+  id: string;
+  modifier_group_id: string;
+  name_ar: string;
+  name_en: string;
+  price_delta: string;
+  is_default: boolean;
+  is_active: boolean;
+}
+
+export interface ItemModifierGroupDto {
+  id: string;
+  name_ar: string;
+  name_en: string;
+  selection_type: 'single' | 'multiple';
+  is_required: boolean;
+  min_select: number;
+  max_select?: number | null;
+  is_active: boolean;
+  modifiers?: ItemModifierDto[];
+}
+
+export interface InventoryMovementDto {
+  id: string;
+  item_id: string;
+  movement_type: 'sale' | 'credit_note_return' | 'purchase' | 'manual_in' | 'manual_out' | 'pos_sale';
+  quantity_delta: string;
+  unit_cost: string;
+  total_cost: string;
+  stock_after: string;
+  reference_type?: string | null;
+  reference_id?: string | null;
+  notes?: string | null;
+  created_at?: string;
+}
+
+export interface ItemDto {
+  id: string;
+  category_id?: string | null;
+  type: 'service' | 'product';
+  sku: string;
+  barcode?: string | null;
+  name_ar: string;
+  name_en: string;
+  description_ar?: string | null;
+  description_en?: string | null;
+  unit: string;
+  sale_price: string;
+  cost_price: string;
+  tax_rate_id?: string | null;
+  tax_inclusive: boolean;
+  revenue_account_id?: string | null;
+  cogs_account_id?: string | null;
+  inventory_account_id?: string | null;
+  track_inventory: boolean;
+  current_stock: string;
+  reorder_level: string;
+  show_in_pos: boolean;
+  kitchen_station?: string | null;
+  is_active: boolean;
+  category?: { id: string; code: string; name_ar: string; name_en: string } | null;
+  tax_rate?: { id: string; code: string; name_ar: string; name_en: string; rate: string } | null;
+  modifier_groups?: ItemModifierGroupDto[];
+  inventory_movements?: InventoryMovementDto[];
+}
+
+export interface ContactDto {
+  id: string;
+  type: 'customer' | 'supplier' | 'both';
+  code: string;
+  name_ar: string;
+  name_en: string;
+  contact_person?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  vat_number?: string | null;
+  cr_number?: string | null;
+  national_address?: Record<string, string>;
+  payment_terms_days: number;
+  is_walk_in: boolean;
+  is_active: boolean;
+  notes?: string | null;
+  receivable_due?: string;
+  payable_due?: string;
+  chatter_count?: number;
+}
+
+export interface ContactStatementDto {
+  contact: ContactDto;
+  total_debit: string;
+  total_credit: string;
+  closing_balance: string;
+  entries: Array<{
+    id: string;
+    date: string;
+    type: 'invoice' | 'credit_note' | 'supplier_bill' | 'receipt' | 'payment';
+    number: string;
+    description: string;
+    debit: string;
+    credit: string;
+    running_balance: string;
+  }>;
+}
+
+export interface AgingReportDto {
+  type: 'customer' | 'supplier';
+  as_of_date: string;
+  rows: Array<{
+    contact_id: string;
+    code: string;
+    name_ar: string;
+    name_en: string;
+    phone?: string | null;
+    bucket_0_30: string;
+    bucket_31_60: string;
+    bucket_61_90: string;
+    bucket_90_plus: string;
+    total_due: string;
+  }>;
+  totals: {
+    bucket_0_30: string;
+    bucket_31_60: string;
+    bucket_61_90: string;
+    bucket_90_plus: string;
+    total_due: string;
+  };
+}
+
+export interface DocumentLineDto {
+  id: string;
+  line_number: number;
+  item_id?: string | null;
+  description: string;
+  quantity: string;
+  unit_price: string;
+  discount_type: 'none' | 'percent' | 'fixed';
+  discount_value: string;
+  tax_rate_id?: string | null;
+  tax_rate: string;
+  tax_inclusive: boolean;
+  subtotal: string;
+  discount_amount: string;
+  taxable_amount: string;
+  tax_amount: string;
+  total: string;
+  item?: { id: string; sku: string; name_ar: string; name_en: string } | null;
+}
+
+export interface QuoteDto {
+  id: string;
+  branch_id?: string | null;
+  contact_id: string;
+  quote_number: string;
+  issue_date: string;
+  expiry_date?: string | null;
+  status: 'draft' | 'sent' | 'accepted' | 'rejected' | 'converted' | 'expired';
+  currency: string;
+  exchange_rate: string;
+  subtotal: string;
+  discount_total: string;
+  taxable_amount: string;
+  tax_total: string;
+  total: string;
+  notes_ar?: string | null;
+  notes_en?: string | null;
+  terms_ar?: string | null;
+  terms_en?: string | null;
+  converted_invoice_id?: string | null;
+  chatter_count?: number;
+  contact?: ContactDto | null;
+  lines?: DocumentLineDto[];
+  converted_invoice?: { id: string; invoice_number: string; status: string } | null;
+}
+
+export interface ZatcaDecodedDto {
+  seller_name: string;
+  vat_number: string;
+  timestamp_iso: string;
+  total_with_vat: string;
+  vat_total: string;
+}
+
+export interface InvoiceDto {
+  id: string;
+  branch_id?: string | null;
+  contact_id: string;
+  document_type: 'invoice' | 'credit_note';
+  invoice_type: 'b2b' | 'b2c';
+  invoice_number: string;
+  original_invoice_id?: string | null;
+  quote_id?: string | null;
+  issue_date: string;
+  issue_time?: string | null;
+  due_date?: string | null;
+  hijri_date?: string | null;
+  status: 'draft' | 'posted' | 'partially_paid' | 'paid' | 'credited';
+  currency: string;
+  exchange_rate: string;
+  subtotal: string;
+  discount_total: string;
+  taxable_amount: string;
+  tax_total: string;
+  total: string;
+  paid_amount: string;
+  balance_due: string;
+  zatca_uuid?: string | null;
+  zatca_icv?: number | null;
+  zatca_pih?: string | null;
+  zatca_hash?: string | null;
+  zatca_qr_tlv?: string | null;
+  zatca_decoded?: ZatcaDecodedDto | null;
+  reason?: string | null;
+  notes_ar?: string | null;
+  notes_en?: string | null;
+  journal_entry_id?: string | null;
+  chatter_count?: number;
+  contact?: ContactDto | null;
+  lines?: DocumentLineDto[];
+  journal_entry?: { id: string; entry_number: string; status: string; total_debit?: string; total_credit?: string } | null;
+  payments?: PaymentDto[];
+  credit_notes?: Array<{ id: string; invoice_number: string; status: string; total: string; issue_date: string; zatca_icv?: number | null }>;
+  original_invoice?: { id: string; invoice_number: string; total: string; balance_due: string; status: string } | null;
+}
+
+export interface ExpenseLineDto {
+  id: string;
+  line_number: number;
+  account_id: string;
+  description: string;
+  quantity: string;
+  unit_price: string;
+  tax_rate_id?: string | null;
+  tax_rate: string;
+  tax_inclusive: boolean;
+  taxable_amount: string;
+  tax_amount: string;
+  total: string;
+  account?: { id: string; code: string; name_ar: string; name_en: string } | null;
+}
+
+export interface ExpenseDto {
+  id: string;
+  branch_id?: string | null;
+  contact_id?: string | null;
+  expense_number: string;
+  expense_type: 'direct_expense' | 'supplier_bill';
+  vendor_invoice_number?: string | null;
+  expense_date: string;
+  due_date?: string | null;
+  status: 'draft' | 'posted' | 'partially_paid' | 'paid';
+  payment_source: 'payable' | 'treasury' | 'partner';
+  treasury_account_id?: string | null;
+  company_partner_id?: string | null;
+  receipt_file_id?: string | null;
+  currency: string;
+  subtotal: string;
+  tax_total: string;
+  total: string;
+  paid_amount: string;
+  balance_due: string;
+  notes?: string | null;
+  journal_entry_id?: string | null;
+  chatter_count?: number;
+  contact?: ContactDto | null;
+  treasury_account?: { id: string; name_ar: string; name_en: string; type: string } | null;
+  partner?: { id: string; name_ar: string; name_en: string } | null;
+  receipt_file?: TenantFileDto | null;
+  lines?: ExpenseLineDto[];
+  journal_entry?: { id: string; entry_number: string; status: string } | null;
+  payments?: PaymentDto[];
+}
+
+export interface PaymentDto {
+  id: string;
+  payment_number: string;
+  direction: 'inbound' | 'outbound';
+  contact_id: string;
+  treasury_account_id: string;
+  payment_method: 'cash' | 'bank_transfer' | 'mada' | 'card' | 'cheque';
+  payment_date: string;
+  amount: string;
+  currency: string;
+  reference?: string | null;
+  notes?: string | null;
+  invoice_id?: string | null;
+  expense_id?: string | null;
+  journal_entry_id?: string | null;
+  contact?: { id: string; code: string; name_ar: string; name_en: string } | null;
+  treasury_account?: { id: string; name_ar: string; name_en: string; type: string } | null;
+  invoice?: { id: string; invoice_number: string; status: string; paid_amount?: string; balance_due?: string } | null;
+  expense?: { id: string; expense_number: string; status: string; paid_amount?: string; balance_due?: string } | null;
+  journal_entry?: { id: string; entry_number: string; status: string } | null;
+}
+
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
@@ -984,4 +1291,273 @@ export const tenantApi = {
       `/api/v1/tenant/accounting/periods/${periodId}/unlock`,
       { method: 'POST' }
     ),
+
+  // Daily Operations Engine (Phase 6)
+  listItemCategories: () =>
+    apiRequest<{ categories: ItemCategoryDto[] }>('/api/v1/tenant/operations/item-categories'),
+  createItemCategory: (payload: {
+    code: string;
+    name_ar: string;
+    name_en: string;
+    show_in_pos?: boolean;
+    sort_order?: number;
+  }) =>
+    apiRequest<{ category: ItemCategoryDto }>('/api/v1/tenant/operations/item-categories', {
+      method: 'POST',
+      body: payload,
+    }),
+  deleteItemCategory: (id: string) =>
+    apiRequest<null>(`/api/v1/tenant/operations/item-categories/${id}`, { method: 'DELETE' }),
+
+  listItems: (params?: { type?: 'service' | 'product'; search?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.type) qs.set('type', params.type);
+    if (params?.search) qs.set('search', params.search);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ items: ItemDto[] }>(`/api/v1/tenant/operations/items${suffix}`);
+  },
+  getItem: (id: string) =>
+    apiRequest<{ item: ItemDto }>(`/api/v1/tenant/operations/items/${id}`),
+  createItem: (payload: {
+    category_id?: string | null;
+    type: 'service' | 'product';
+    sku: string;
+    barcode?: string | null;
+    name_ar: string;
+    name_en?: string;
+    unit?: string;
+    sale_price: string;
+    cost_price?: string;
+    tax_rate_id?: string | null;
+    tax_inclusive?: boolean;
+    track_inventory?: boolean;
+    opening_stock?: string;
+    reorder_level?: string;
+    show_in_pos?: boolean;
+    kitchen_station?: string | null;
+    modifier_group_ids?: string[];
+  }) =>
+    apiRequest<{ item: ItemDto }>('/api/v1/tenant/operations/items', {
+      method: 'POST',
+      body: payload,
+    }),
+  updateItem: (id: string, payload: Record<string, unknown>) =>
+    apiRequest<{ item: ItemDto }>(`/api/v1/tenant/operations/items/${id}`, {
+      method: 'PUT',
+      body: payload,
+    }),
+  deleteItem: (id: string) =>
+    apiRequest<null>(`/api/v1/tenant/operations/items/${id}`, { method: 'DELETE' }),
+  adjustItemStock: (
+    id: string,
+    payload: { movement_type: 'manual_in' | 'manual_out'; quantity: string; unit_cost?: string; notes?: string }
+  ) =>
+    apiRequest<{ item: ItemDto; movement: InventoryMovementDto }>(
+      `/api/v1/tenant/operations/items/${id}/adjust-stock`,
+      { method: 'POST', body: payload }
+    ),
+
+  listModifierGroups: () =>
+    apiRequest<{ modifier_groups: ItemModifierGroupDto[] }>('/api/v1/tenant/operations/modifier-groups'),
+  createModifierGroup: (payload: {
+    name_ar: string;
+    name_en: string;
+    selection_type: 'single' | 'multiple';
+    is_required?: boolean;
+    modifiers: Array<{ name_ar: string; name_en?: string; price_delta?: string }>;
+  }) =>
+    apiRequest<{ modifier_group: ItemModifierGroupDto }>('/api/v1/tenant/operations/modifier-groups', {
+      method: 'POST',
+      body: payload,
+    }),
+  deleteModifierGroup: (id: string) =>
+    apiRequest<null>(`/api/v1/tenant/operations/modifier-groups/${id}`, { method: 'DELETE' }),
+
+  listContacts: (params?: { type?: 'customer' | 'supplier' | 'both'; search?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.type) qs.set('type', params.type);
+    if (params?.search) qs.set('search', params.search);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ contacts: ContactDto[] }>(`/api/v1/tenant/operations/contacts${suffix}`);
+  },
+  createContact: (payload: {
+    type: 'customer' | 'supplier' | 'both';
+    code?: string;
+    name_ar: string;
+    name_en?: string;
+    phone?: string;
+    email?: string;
+    vat_number?: string;
+    cr_number?: string;
+    payment_terms_days?: number;
+    notes?: string;
+  }) =>
+    apiRequest<{ contact: ContactDto }>('/api/v1/tenant/operations/contacts', {
+      method: 'POST',
+      body: payload,
+    }),
+  updateContact: (id: string, payload: Partial<ContactDto>) =>
+    apiRequest<{ contact: ContactDto }>(`/api/v1/tenant/operations/contacts/${id}`, {
+      method: 'PUT',
+      body: payload,
+    }),
+  deleteContact: (id: string) =>
+    apiRequest<null>(`/api/v1/tenant/operations/contacts/${id}`, { method: 'DELETE' }),
+  getContactStatement: (id: string) =>
+    apiRequest<ContactStatementDto>(`/api/v1/tenant/operations/contacts/${id}/statement`),
+  getAgingReport: (params?: { type?: 'customer' | 'supplier'; as_of_date?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.type) qs.set('type', params.type);
+    if (params?.as_of_date) qs.set('as_of_date', params.as_of_date);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<AgingReportDto>(`/api/v1/tenant/operations/contacts/aging${suffix}`);
+  },
+
+  listQuotes: (params?: { status?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ quotes: QuoteDto[] }>(`/api/v1/tenant/operations/quotes${suffix}`);
+  },
+  getQuote: (id: string) =>
+    apiRequest<{ quote: QuoteDto }>(`/api/v1/tenant/operations/quotes/${id}`),
+  createQuote: (payload: {
+    contact_id: string;
+    issue_date: string;
+    expiry_date?: string;
+    notes_ar?: string;
+    lines: Array<{
+      item_id?: string | null;
+      description: string;
+      quantity: string;
+      unit_price: string;
+      discount_type?: string;
+      discount_value?: string;
+      tax_rate?: string;
+      tax_inclusive?: boolean;
+    }>;
+  }) =>
+    apiRequest<{ quote: QuoteDto }>('/api/v1/tenant/operations/quotes', {
+      method: 'POST',
+      body: payload,
+    }),
+  updateQuoteStatus: (id: string, status: QuoteDto['status']) =>
+    apiRequest<{ quote: QuoteDto }>(`/api/v1/tenant/operations/quotes/${id}/status`, {
+      method: 'PATCH',
+      body: { status },
+    }),
+  convertQuoteToInvoice: (id: string, invoiceType: 'b2b' | 'b2c' = 'b2b') =>
+    apiRequest<{ quote: QuoteDto; invoice: InvoiceDto }>(
+      `/api/v1/tenant/operations/quotes/${id}/convert`,
+      { method: 'POST', body: { invoice_type: invoiceType } }
+    ),
+
+  listInvoices: (params?: { document_type?: string; status?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.document_type) qs.set('document_type', params.document_type);
+    if (params?.status) qs.set('status', params.status);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ invoices: InvoiceDto[] }>(`/api/v1/tenant/operations/invoices${suffix}`);
+  },
+  getInvoice: (id: string) =>
+    apiRequest<{ invoice: InvoiceDto }>(`/api/v1/tenant/operations/invoices/${id}`),
+  createInvoice: (payload: {
+    contact_id: string;
+    invoice_type: 'b2b' | 'b2c';
+    issue_date: string;
+    due_date?: string;
+    notes_ar?: string;
+    post_immediately?: boolean;
+    lines: Array<{
+      item_id?: string | null;
+      description: string;
+      quantity: string;
+      unit_price: string;
+      discount_type?: string;
+      discount_value?: string;
+      tax_rate?: string;
+      tax_inclusive?: boolean;
+    }>;
+  }) =>
+    apiRequest<{ invoice: InvoiceDto }>('/api/v1/tenant/operations/invoices', {
+      method: 'POST',
+      body: payload,
+    }),
+  postInvoice: (id: string) =>
+    apiRequest<{ invoice: InvoiceDto }>(`/api/v1/tenant/operations/invoices/${id}/post`, {
+      method: 'POST',
+    }),
+  deleteInvoice: (id: string) =>
+    apiRequest<null>(`/api/v1/tenant/operations/invoices/${id}`, { method: 'DELETE' }),
+  issueCreditNote: (id: string, payload: { reason: string; post_immediately?: boolean }) =>
+    apiRequest<{ credit_note: InvoiceDto }>(`/api/v1/tenant/operations/invoices/${id}/credit-note`, {
+      method: 'POST',
+      body: payload,
+    }),
+
+  listExpenses: (params?: { payment_source?: string; status?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.payment_source) qs.set('payment_source', params.payment_source);
+    if (params?.status) qs.set('status', params.status);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ expenses: ExpenseDto[] }>(`/api/v1/tenant/operations/expenses${suffix}`);
+  },
+  getExpense: (id: string) =>
+    apiRequest<{ expense: ExpenseDto }>(`/api/v1/tenant/operations/expenses/${id}`),
+  createExpense: (payload: {
+    contact_id?: string | null;
+    expense_type: 'direct_expense' | 'supplier_bill';
+    vendor_invoice_number?: string;
+    expense_date: string;
+    due_date?: string;
+    payment_source: 'payable' | 'treasury' | 'partner';
+    treasury_account_id?: string | null;
+    company_partner_id?: string | null;
+    receipt_file_id?: string | null;
+    notes?: string;
+    post_immediately?: boolean;
+    lines: Array<{
+      account_id: string;
+      description: string;
+      quantity?: string;
+      unit_price: string;
+      tax_rate?: string;
+      tax_inclusive?: boolean;
+    }>;
+  }) =>
+    apiRequest<{ expense: ExpenseDto }>('/api/v1/tenant/operations/expenses', {
+      method: 'POST',
+      body: payload,
+    }),
+  postExpense: (id: string) =>
+    apiRequest<{ expense: ExpenseDto }>(`/api/v1/tenant/operations/expenses/${id}/post`, {
+      method: 'POST',
+    }),
+
+  listPayments: (params?: { direction?: 'inbound' | 'outbound' }) => {
+    const qs = new URLSearchParams();
+    if (params?.direction) qs.set('direction', params.direction);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{
+      payments: PaymentDto[];
+      summary: { total_inbound: string; total_outbound: string; net_flow: string };
+    }>(`/api/v1/tenant/operations/payments${suffix}`);
+  },
+  recordPayment: (payload: {
+    direction: 'inbound' | 'outbound';
+    contact_id?: string | null;
+    invoice_id?: string | null;
+    expense_id?: string | null;
+    treasury_account_id: string;
+    payment_method: PaymentDto['payment_method'];
+    payment_date: string;
+    amount: string;
+    reference?: string;
+    notes?: string;
+    idempotency_key?: string;
+  }) =>
+    apiRequest<{ payment: PaymentDto }>('/api/v1/tenant/operations/payments', {
+      method: 'POST',
+      body: payload,
+    }),
 };

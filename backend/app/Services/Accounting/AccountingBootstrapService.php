@@ -5,6 +5,7 @@ namespace App\Services\Accounting;
 use App\Models\Account;
 use App\Models\AccountingPeriod;
 use App\Models\Branch;
+use App\Models\Contact;
 use App\Models\FiscalYear;
 use App\Models\TaxRate;
 use App\Models\Tenant;
@@ -85,6 +86,19 @@ class AccountingBootstrapService
                 ]);
             }
         }
+
+        // Seed default Walk-in Customer (used by B2C simplified invoices & Phase 7 POS)
+        Contact::query()->firstOrCreate(
+            ['code' => 'WALK-IN'],
+            [
+                'type' => 'customer',
+                'name_ar' => 'عميل نقدي',
+                'name_en' => 'Walk-in Customer',
+                'payment_terms_days' => 0,
+                'is_walk_in' => true,
+                'is_active' => true,
+            ]
+        );
 
         return [
             'fiscal_year' => $fiscalYear,
