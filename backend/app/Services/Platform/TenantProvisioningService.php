@@ -9,6 +9,7 @@ use App\Models\Plan;
 use App\Models\SuperAdmin;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\TenantHub\TenantRbacService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -18,6 +19,7 @@ class TenantProvisioningService
     public function __construct(
         private readonly TenantContext $tenantContext,
         private readonly AuditLogger $auditLogger,
+        private readonly TenantRbacService $rbacService,
     ) {}
 
     /**
@@ -64,7 +66,7 @@ class TenantProvisioningService
             ]);
 
             /** @var User $adminUser */
-            $adminUser = $this->tenantContext->runForTenant($tenant, static function () use ($data, $tenant): User {
+            $adminUser = $this->tenantContext->runForTenant($tenant, function () use ($data, $tenant): User {
                 $user = User::query()->create([
                     'name' => trim((string) $data['admin_name']),
                     'email' => strtolower(trim((string) $data['admin_email'])),
@@ -74,6 +76,8 @@ class TenantProvisioningService
                 ]);
 
                 $user->forceFill(['email_verified_at' => now()])->save();
+
+                $this->rbacService->provisionDefaultsForCurrentTenant($tenant, $user);
 
                 return $user;
             });

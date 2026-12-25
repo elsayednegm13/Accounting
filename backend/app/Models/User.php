@@ -6,6 +6,8 @@ use App\Core\Tenancy\Traits\BelongsToTenant;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -25,6 +27,10 @@ class User extends Authenticatable implements MustVerifyEmail
         'password',
         'is_active',
         'locale',
+        'default_branch_id',
+        'phone',
+        'job_title',
+        'avatar_file_id',
     ];
 
     protected $hidden = [
@@ -39,5 +45,22 @@ class User extends Authenticatable implements MustVerifyEmail
             'is_active' => 'boolean',
             'password' => 'hashed',
         ];
+    }
+
+    public function defaultBranch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class, 'default_branch_id');
+    }
+
+    public function avatarFile(): BelongsTo
+    {
+        return $this->belongsTo(TenantFile::class, 'avatar_file_id');
+    }
+
+    public function roles(): BelongsToMany
+    {
+        return $this->belongsToMany(TenantRole::class, 'tenant_role_user', 'user_id', 'role_id')
+            ->withPivot(['id', 'tenant_id'])
+            ->withTimestamps();
     }
 }

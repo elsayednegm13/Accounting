@@ -7,6 +7,7 @@ use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -44,12 +45,16 @@ abstract class TestCase extends BaseTestCase
         $this->app->make(TenantContext::class)->clear();
 
         DB::connection('pgsql_migrator')->statement(
-            'TRUNCATE TABLE support_ticket_messages, support_tickets, email_campaigns, platform_settings, personal_access_tokens, password_reset_tokens, sessions, audit_logs, users, tenants, plans, super_admins, jobs, job_batches, failed_jobs RESTART IDENTITY CASCADE'
+            'TRUNCATE TABLE tenant_notifications, chatter_entries, chat_message_reactions, chat_messages, chat_channel_members, chat_channels, tenant_files, tenant_role_user, tenant_roles, branches, support_ticket_messages, support_tickets, email_campaigns, platform_settings, personal_access_tokens, password_reset_tokens, sessions, audit_logs, users, tenants, plans, super_admins, jobs, job_batches, failed_jobs RESTART IDENTITY CASCADE'
         );
 
         DB::connection('pgsql_migrator')->statement(
             'ALTER SEQUENCE support_ticket_number_seq RESTART WITH 1'
         );
+
+        if (Storage::disk('local_private')->exists('tenants')) {
+            Storage::disk('local_private')->deleteDirectory('tenants');
+        }
 
         Cache::flush();
     }

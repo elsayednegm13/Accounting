@@ -8,6 +8,7 @@
     "require": {
         "php": "^8.2",
         "laravel/framework": "^12.0",
+        "laravel/reverb": "^1.15",
         "laravel/sanctum": "^4.5",
         "laravel/tinker": "^2.10.1",
         "resend/resend-laravel": "^1.7"
@@ -65,7 +66,7 @@
         }
     },
     "config": {
-        "optimize-autoloader": true,
+        "optimize-autoloader": false,
         "preferred-install": "dist",
         "sort-packages": true,
         "allow-plugins": {

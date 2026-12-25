@@ -1,0 +1,200 @@
+<?php
+
+namespace App\Core\Rbac;
+
+final class TenantPermissions
+{
+    public const COMPANY_SETTINGS_VIEW = 'company.settings.view';
+
+    public const COMPANY_SETTINGS_MANAGE = 'company.settings.manage';
+
+    public const BRANCHES_VIEW = 'branches.view';
+
+    public const BRANCHES_MANAGE = 'branches.manage';
+
+    public const USERS_VIEW = 'users.view';
+
+    public const USERS_MANAGE = 'users.manage';
+
+    public const ROLES_VIEW = 'roles.view';
+
+    public const ROLES_MANAGE = 'roles.manage';
+
+    public const TICKETS_VIEW = 'tickets.view';
+
+    public const TICKETS_MANAGE = 'tickets.manage';
+
+    public const CHAT_ACCESS = 'chat.access';
+
+    public const FILES_UPLOAD = 'files.upload';
+
+    public const FILES_DELETE = 'files.delete';
+
+    // Reserved forward-compatible permissions for Phases 5-8
+    public const ACCOUNTING_VIEW = 'accounting.view';
+
+    public const ACCOUNTING_MANAGE = 'accounting.manage';
+
+    public const ACCOUNTING_POST = 'accounting.post';
+
+    public const POS_SELL = 'pos.sell';
+
+    public const POS_SUPERVISE = 'pos.supervise';
+
+    public const POS_SESSIONS_MANAGE = 'pos.sessions.manage';
+
+    /**
+     * Structured permission registry grouped by module for UI matrices & validation.
+     *
+     * @return list<array{group: string, label_ar: string, label_en: string, permissions: list<array{code: string, label_ar: string, label_en: string}>}>
+     */
+    public static function registry(): array
+    {
+        return [
+            [
+                'group' => 'company',
+                'label_ar' => 'إعدادات وهوية الشركة',
+                'label_en' => 'Company Settings & Branding',
+                'permissions' => [
+                    ['code' => self::COMPANY_SETTINGS_VIEW, 'label_ar' => 'عرض إعدادات الشركة', 'label_en' => 'View Company Settings'],
+                    ['code' => self::COMPANY_SETTINGS_MANAGE, 'label_ar' => 'تعديل إعدادات وهوية الشركة', 'label_en' => 'Manage Company Settings & Branding'],
+                ],
+            ],
+            [
+                'group' => 'branches',
+                'label_ar' => 'الفروع',
+                'label_en' => 'Branches',
+                'permissions' => [
+                    ['code' => self::BRANCHES_VIEW, 'label_ar' => 'عرض الفروع', 'label_en' => 'View Branches'],
+                    ['code' => self::BRANCHES_MANAGE, 'label_ar' => 'إدارة الفروع (إضافة/تعديل/حذف)', 'label_en' => 'Manage Branches'],
+                ],
+            ],
+            [
+                'group' => 'team',
+                'label_ar' => 'الموظفون والأدوار',
+                'label_en' => 'Team & RBAC Roles',
+                'permissions' => [
+                    ['code' => self::USERS_VIEW, 'label_ar' => 'عرض الموظفين', 'label_en' => 'View Users'],
+                    ['code' => self::USERS_MANAGE, 'label_ar' => 'إدارة ودعوة الموظفين', 'label_en' => 'Manage & Invite Users'],
+                    ['code' => self::ROLES_VIEW, 'label_ar' => 'عرض الأدوار والصلاحيات', 'label_en' => 'View Roles'],
+                    ['code' => self::ROLES_MANAGE, 'label_ar' => 'إدارة الأدوار والصلاحيات', 'label_en' => 'Manage Roles & Permissions'],
+                ],
+            ],
+            [
+                'group' => 'communication',
+                'label_ar' => 'التواصل والدعم والملفات',
+                'label_en' => 'Communication, Support & Files',
+                'permissions' => [
+                    ['code' => self::TICKETS_VIEW, 'label_ar' => 'عرض تذاكر الدعم الفني', 'label_en' => 'View Support Tickets'],
+                    ['code' => self::TICKETS_MANAGE, 'label_ar' => 'إنشاء والرد على تذاكر الدعم', 'label_en' => 'Create & Reply to Support Tickets'],
+                    ['code' => self::CHAT_ACCESS, 'label_ar' => 'الوصول للشات الداخلي', 'label_en' => 'Access Internal Chat'],
+                    ['code' => self::FILES_UPLOAD, 'label_ar' => 'رفع الملفات والمرفقات', 'label_en' => 'Upload Private Files'],
+                    ['code' => self::FILES_DELETE, 'label_ar' => 'حذف الملفات', 'label_en' => 'Delete Private Files'],
+                ],
+            ],
+            [
+                'group' => 'accounting',
+                'label_ar' => 'المحاسبة والفوترة (قريباً)',
+                'label_en' => 'Accounting & Invoicing (Upcoming)',
+                'permissions' => [
+                    ['code' => self::ACCOUNTING_VIEW, 'label_ar' => 'عرض السجلات والتقارير المحاسبية', 'label_en' => 'View Accounting & Reports'],
+                    ['code' => self::ACCOUNTING_MANAGE, 'label_ar' => 'إنشاء مسودات الفواتير والمصاريف', 'label_en' => 'Manage Draft Accounting Documents'],
+                    ['code' => self::ACCOUNTING_POST, 'label_ar' => 'ترحيل القيود والفواتير وإغلاق الفترات', 'label_en' => 'Post Journals, Invoices & Lock Periods'],
+                ],
+            ],
+            [
+                'group' => 'pos',
+                'label_ar' => 'نقاط البيع والكاشير (قريباً)',
+                'label_en' => 'Dual POS (Upcoming)',
+                'permissions' => [
+                    ['code' => self::POS_SELL, 'label_ar' => 'البيع عبر شاشة الكاشير', 'label_en' => 'Sell via POS'],
+                    ['code' => self::POS_SUPERVISE, 'label_ar' => 'اعتماد الخصومات والمرتجعات (PIN)', 'label_en' => 'Supervisor PIN Overrides'],
+                    ['code' => self::POS_SESSIONS_MANAGE, 'label_ar' => 'فتح وإغلاق الورديات (X/Z-Report)', 'label_en' => 'Manage POS Sessions'],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function allCodes(): array
+    {
+        $codes = [];
+        foreach (self::registry() as $group) {
+            foreach ($group['permissions'] as $perm) {
+                $codes[] = $perm['code'];
+            }
+        }
+
+        return $codes;
+    }
+
+    /**
+     * Four standard system roles seeded for every newly provisioned tenant.
+     *
+     * @return list<array{code: string, name_ar: string, name_en: string, is_system: bool, permissions: list<string>}>
+     */
+    public static function defaultSystemRoles(): array
+    {
+        return [
+            [
+                'code' => 'owner',
+                'name_ar' => 'مالك الشركة',
+                'name_en' => 'Company Owner',
+                'is_system' => true,
+                'permissions' => self::allCodes(),
+            ],
+            [
+                'code' => 'accountant',
+                'name_ar' => 'محاسب',
+                'name_en' => 'Accountant',
+                'is_system' => true,
+                'permissions' => [
+                    self::COMPANY_SETTINGS_VIEW,
+                    self::BRANCHES_VIEW,
+                    self::USERS_VIEW,
+                    self::TICKETS_VIEW,
+                    self::TICKETS_MANAGE,
+                    self::CHAT_ACCESS,
+                    self::FILES_UPLOAD,
+                    self::ACCOUNTING_VIEW,
+                    self::ACCOUNTING_MANAGE,
+                    self::ACCOUNTING_POST,
+                ],
+            ],
+            [
+                'code' => 'branch_manager',
+                'name_ar' => 'مدير فرع',
+                'name_en' => 'Branch Manager',
+                'is_system' => true,
+                'permissions' => [
+                    self::COMPANY_SETTINGS_VIEW,
+                    self::BRANCHES_VIEW,
+                    self::BRANCHES_MANAGE,
+                    self::USERS_VIEW,
+                    self::TICKETS_VIEW,
+                    self::TICKETS_MANAGE,
+                    self::CHAT_ACCESS,
+                    self::FILES_UPLOAD,
+                    self::ACCOUNTING_VIEW,
+                    self::POS_SELL,
+                    self::POS_SUPERVISE,
+                    self::POS_SESSIONS_MANAGE,
+                ],
+            ],
+            [
+                'code' => 'cashier',
+                'name_ar' => 'كاشير',
+                'name_en' => 'Cashier',
+                'is_system' => true,
+                'permissions' => [
+                    self::BRANCHES_VIEW,
+                    self::CHAT_ACCESS,
+                    self::FILES_UPLOAD,
+                    self::POS_SELL,
+                ],
+            ],
+        ];
+    }
+}

@@ -3,13 +3,17 @@
 namespace Database\Seeders;
 
 use App\Core\Tenancy\TenantContext;
+use App\Models\ChatChannel;
 use App\Models\Plan;
 use App\Models\PlatformSetting;
 use App\Models\SuperAdmin;
 use App\Models\SupportTicket;
 use App\Models\Tenant;
+use App\Models\TenantRole;
 use App\Models\User;
 use App\Services\Platform\SupportTicketService;
+use App\Services\TenantHub\ChatService;
+use App\Services\TenantHub\TenantRbacService;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
@@ -38,6 +42,8 @@ class DatabaseSeeder extends Seeder
 
         /** @var TenantContext $tenantContext */
         $tenantContext = app(TenantContext::class);
+        /** @var TenantRbacService $rbacService */
+        $rbacService = app(TenantRbacService::class);
 
         $demoTenants = [
             [
@@ -49,14 +55,22 @@ class DatabaseSeeder extends Seeder
                     'locale' => 'ar',
                     'currency' => 'SAR',
                     'timezone' => 'Asia/Riyadh',
-                    'settings' => ['vat_rate' => '15.0000'],
+                    'settings' => [
+                        'name_ar' => 'شركة أفق للتجارة',
+                        'name_en' => 'Ofoq Trading Co.',
+                        'vat_number' => '310123456700003',
+                        'cr_number' => '1010554433',
+                        'vat_rate' => '15.0000',
+                        'hijri_enabled' => true,
+                    ],
                     'features' => $plans['business-pos']->features,
-                    'branding' => ['primary_color' => '#0F766E'],
+                    'branding' => ['primary_color' => '#0F766E', 'accent_color' => '#0284C7'],
                 ],
                 'user' => [
                     'name' => 'أحمد المدير',
                     'email' => 'owner@ofoq.local',
                     'password' => 'Password123!',
+                    'job_title' => 'المدير العام',
                     'locale' => 'ar',
                 ],
             ],
@@ -70,14 +84,20 @@ class DatabaseSeeder extends Seeder
                     'locale' => 'ar',
                     'currency' => 'SAR',
                     'timezone' => 'Asia/Riyadh',
-                    'settings' => ['vat_rate' => '15.0000'],
+                    'settings' => [
+                        'name_ar' => 'مقهى نجد للضيافة',
+                        'name_en' => 'Najd Cafe Hospitality',
+                        'vat_rate' => '15.0000',
+                        'hijri_enabled' => true,
+                    ],
                     'features' => $plans['fnb-enterprise']->features,
-                    'branding' => ['primary_color' => '#B45309'],
+                    'branding' => ['primary_color' => '#B45309', 'accent_color' => '#D97706'],
                 ],
                 'user' => [
                     'name' => 'سارة المؤسسة',
                     'email' => 'owner@najdcafe.local',
                     'password' => 'Password123!',
+                    'job_title' => 'المؤسس والمدير',
                     'locale' => 'ar',
                 ],
             ],
@@ -93,12 +113,13 @@ class DatabaseSeeder extends Seeder
                 array_merge($entry['tenant'], ['plan_id' => $entry['plan']->id])
             );
 
-            $user = $tenantContext->runForTenant($tenant, static function () use ($entry): User {
+            $user = $tenantContext->runForTenant($tenant, static function () use ($entry, $tenant, $rbacService): User {
                 $created = User::query()->updateOrCreate(
                     ['email' => $entry['user']['email']],
                     [
                         'name' => $entry['user']['name'],
                         'password' => $entry['user']['password'],
+                        'job_title' => $entry['user']['job_title'] ?? null,
                         'locale' => $entry['user']['locale'],
                         'is_active' => true,
                     ]
@@ -108,12 +129,59 @@ class DatabaseSeeder extends Seeder
                     $created->forceFill(['email_verified_at' => now()])->save();
                 }
 
+                $rbacService->provisionDefaultsForCurrentTenant($tenant, $created);
+
                 return $created;
             });
 
             $seededTenants[$tenant->slug] = $tenant;
             $seededUsers[$tenant->slug] = $user;
         }
+
+        // Seed a second colleague & welcome team channel on ofoq-trading for immediate local chat & RBAC testing
+        $ofoqTenant = $seededTenants['ofoq-trading'];
+        $ofoqOwner = $seededUsers['ofoq-trading'];
+        $tenantContext->runForTenant($ofoqTenant, static function () use ($ofoqTenant, $ofoqOwner, $rbacService): void {
+            $accountant = User::query()->updateOrCreate(
+                ['email' => 'accountant@ofoq.local'],
+                [
+                    'name' => 'خالد المحاسب',
+                    'password' => 'Password123!',
+                    'job_title' => 'محاسب أول',
+                    'locale' => 'ar',
+                    'default_branch_id' => $ofoqOwner->default_branch_id,
+                    'is_active' => true,
+                ]
+            );
+
+            if (! $accountant->hasVerifiedEmail()) {
+                $accountant->forceFill(['email_verified_at' => now()])->save();
+            }
+
+            $accountantRole = TenantRole::query()->where('code', 'accountant')->first();
+            if ($accountantRole !== null) {
+                $rbacService->syncUserRoles($ofoqTenant, $accountant, [$accountantRole->id]);
+            }
+
+            if (! ChatChannel::query()->exists()) {
+                /** @var ChatService $chatService */
+                $chatService = app(ChatService::class);
+                $channel = $chatService->createChannel(
+                    tenant: $ofoqTenant,
+                    creator: $ofoqOwner,
+                    type: ChatChannel::TYPE_GROUP,
+                    memberIds: [$accountant->id],
+                    name: 'فريق عمل أفق',
+                    description: 'القناة الرئيسية للتواصل المحاسبي والإداري الداخلي',
+                );
+                $chatService->sendMessage(
+                    tenant: $ofoqTenant,
+                    channel: $channel,
+                    sender: $ofoqOwner,
+                    body: 'مرحباً بكم في مساحة التواصل الداخلية المعزولة لشركة أفق! يمكنكم الإشارة للتذاكر مثل #TKT-2026-0002.',
+                );
+            }
+        });
 
         $this->seedDemoTickets($tenantContext, $seededTenants['ofoq-trading'], $seededUsers['ofoq-trading']);
     }

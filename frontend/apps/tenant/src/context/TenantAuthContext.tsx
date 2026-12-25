@@ -1,0 +1,309 @@
+import * as React from 'react';
+import { notify, useAccountingUi } from '@accounting/ui';
+import {
+  fetchSignedFileBlobUrl,
+  tenantApi,
+  type TenantBootstrap,
+  type TenantNotificationDto,
+} from '../lib/api';
+import { createTenantEcho, type TenantEchoInstance } from '../lib/echo';
+import {
+  getActiveTenantSlug,
+  getTenantToken,
+  setActiveTenantSlug,
+  setTenantToken,
+} from '../lib/tenant';
+
+export interface TenantAuthContextValue {
+  bootstrap: TenantBootstrap | null;
+  loading: boolean;
+  tenantSlug: string;
+  logoObjectUrl: string | null;
+  notifications: TenantNotificationDto[];
+  unreadCount: number;
+  echo: TenantEchoInstance | null;
+  hasPermission: (code: string) => boolean;
+  hasFeature: (feature: string) => boolean;
+  isReadOnly: boolean;
+  login: (email: string, password: string, slug: string) => Promise<void>;
+  logout: () => Promise<void>;
+  refreshBootstrap: () => Promise<void>;
+  refreshNotifications: () => Promise<void>;
+  markNotificationRead: (id: string) => Promise<void>;
+  markAllNotificationsRead: () => Promise<void>;
+}
+
+const TenantAuthContext = React.createContext<TenantAuthContextValue | null>(null);
+
+export interface TenantAuthProviderProps {
+  children: React.ReactNode;
+  initialBootstrap?: TenantBootstrap | null;
+}
+
+export function TenantAuthProvider({
+  children,
+  initialBootstrap,
+}: TenantAuthProviderProps): React.JSX.Element {
+  const { direction, setBrandTheme, setDirection } = useAccountingUi();
+  const [bootstrap, setBootstrap] = React.useState<TenantBootstrap | null>(initialBootstrap ?? null);
+  const [loading, setLoading] = React.useState<boolean>(initialBootstrap === undefined);
+  const [tenantSlug, setTenantSlugState] = React.useState<string>(() => getActiveTenantSlug());
+  const [logoObjectUrl, setLogoObjectUrl] = React.useState<string | null>(null);
+  const [notifications, setNotifications] = React.useState<TenantNotificationDto[]>([]);
+  const [unreadCount, setUnreadCount] = React.useState<number>(
+    initialBootstrap?.unread_notifications_count ?? 0
+  );
+  const [echo, setEcho] = React.useState<TenantEchoInstance | null>(null);
+
+  const applyCompanyBranding = React.useCallback(
+    (data: TenantBootstrap): void => {
+      const branding = data.tenant.branding ?? {};
+      setBrandTheme({
+        primary: branding.primary_color || '#0F766E',
+        accent: branding.accent_color || '#0284C7',
+        radius: branding.radius || '0.5rem',
+      });
+
+      if (data.user.locale === 'en' || data.user.locale === 'ar') {
+        setDirection(data.user.locale === 'en' ? 'ltr' : 'rtl');
+      }
+
+      if (typeof document !== 'undefined') {
+        document.title = `${data.tenant.name} — Accounting`;
+      }
+    },
+    [setBrandTheme, setDirection]
+  );
+
+  // Sync branding immediately when initialBootstrap is injected (e.g. unit tests)
+  React.useEffect(() => {
+    if (initialBootstrap) {
+      applyCompanyBranding(initialBootstrap);
+    }
+  }, [initialBootstrap, applyCompanyBranding]);
+
+  // Securely load private company logo via Bearer + X-Tenant-Slug blob fetch
+  React.useEffect(() => {
+    const signedUrl = bootstrap?.tenant.branding?.logo_url;
+    if (!signedUrl) {
+      setLogoObjectUrl(null);
+      return;
+    }
+
+    let cancelled = false;
+    let createdUrl: string | null = null;
+
+    void fetchSignedFileBlobUrl(signedUrl)
+      .then((blobUrl) => {
+        if (cancelled) {
+          URL.revokeObjectURL(blobUrl);
+          return;
+        }
+        createdUrl = blobUrl;
+        setLogoObjectUrl(blobUrl);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLogoObjectUrl(null);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      if (createdUrl) {
+        URL.revokeObjectURL(createdUrl);
+      }
+    };
+  }, [bootstrap?.tenant.branding?.logo_url]);
+
+  const refreshNotifications = React.useCallback(async (): Promise<void> => {
+    if (!getTenantToken()) {
+      return;
+    }
+    try {
+      const res = await tenantApi.listNotifications();
+      setNotifications(res.notifications);
+      setUnreadCount(res.unread_count);
+    } catch {
+      // Non-blocking
+    }
+  }, []);
+
+  const refreshBootstrap = React.useCallback(async (): Promise<void> => {
+    const token = getTenantToken();
+    if (!token) {
+      setBootstrap(null);
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const data = await tenantApi.getBootstrap();
+      setBootstrap(data);
+      setTenantSlugState(data.tenant.slug);
+      setUnreadCount(data.unread_notifications_count);
+      applyCompanyBranding(data);
+      void refreshNotifications();
+    } catch {
+      setTenantToken(null);
+      setBootstrap(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [applyCompanyBranding, refreshNotifications]);
+
+  React.useEffect(() => {
+    if (initialBootstrap !== undefined) {
+      return;
+    }
+    void refreshBootstrap();
+  }, [initialBootstrap, refreshBootstrap]);
+
+  // Subscribe to isolated personal Reverb notification channel with graceful fallback
+  React.useEffect(() => {
+    const token = getTenantToken();
+    if (!bootstrap || !token) {
+      setEcho(null);
+      return;
+    }
+
+    const instance = createTenantEcho({ token, tenantSlug: bootstrap.tenant.slug });
+    setEcho(instance);
+
+    if (!instance) {
+      return;
+    }
+
+    const channelName = `tenant.${bootstrap.tenant.id}.user.${bootstrap.user.id}`;
+    const channel = instance.private(channelName);
+
+    channel.listen('.notification.created', (event: { notification?: TenantNotificationDto }) => {
+      if (!event?.notification) {
+        return;
+      }
+      const incoming = event.notification;
+      setNotifications((prev) => [incoming, ...prev.slice(0, 39)]);
+      setUnreadCount((c) => c + 1);
+      notify.info(direction === 'rtl' ? incoming.title_ar : incoming.title_en, {
+        description: (direction === 'rtl' ? incoming.body_ar : incoming.body_en) ?? undefined,
+      });
+    });
+
+    return () => {
+      try {
+        instance.leave(channelName);
+        instance.disconnect();
+      } catch {
+        // Ignore teardown issues when offline
+      }
+    };
+  }, [bootstrap?.tenant.id, bootstrap?.tenant.slug, bootstrap?.user.id, direction]);
+
+  const login = React.useCallback(
+    async (email: string, password: string, slug: string): Promise<void> => {
+      const normalizedSlug = slug.toLowerCase().trim();
+      setActiveTenantSlug(normalizedSlug);
+      setTenantSlugState(normalizedSlug);
+
+      const res = await tenantApi.login({ email, password, tenantSlug: normalizedSlug });
+      setTenantToken(res.token);
+      setLoading(true);
+      await refreshBootstrap();
+    },
+    [refreshBootstrap]
+  );
+
+  const logout = React.useCallback(async (): Promise<void> => {
+    try {
+      await tenantApi.logout();
+    } catch {
+      // Clear local session regardless of network outcome
+    } finally {
+      setTenantToken(null);
+      setBootstrap(null);
+      setNotifications([]);
+      setUnreadCount(0);
+    }
+  }, []);
+
+  const markNotificationRead = React.useCallback(async (id: string): Promise<void> => {
+    await tenantApi.markNotificationRead(id);
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, read_at: new Date().toISOString() } : n))
+    );
+    setUnreadCount((c) => Math.max(0, c - 1));
+  }, []);
+
+  const markAllNotificationsRead = React.useCallback(async (): Promise<void> => {
+    await tenantApi.markAllNotificationsRead();
+    const now = new Date().toISOString();
+    setNotifications((prev) => prev.map((n) => ({ ...n, read_at: n.read_at ?? now })));
+    setUnreadCount(0);
+  }, []);
+
+  const permissionsSet = React.useMemo(
+    () => new Set(bootstrap?.user.permissions ?? []),
+    [bootstrap?.user.permissions]
+  );
+
+  const hasPermission = React.useCallback(
+    (code: string): boolean => permissionsSet.has(code),
+    [permissionsSet]
+  );
+
+  const hasFeature = React.useCallback(
+    (feature: string): boolean => Boolean(bootstrap?.tenant.features?.[feature]),
+    [bootstrap?.tenant.features]
+  );
+
+  const isReadOnly = bootstrap?.tenant.status === 'readonly';
+
+  const value = React.useMemo<TenantAuthContextValue>(
+    () => ({
+      bootstrap,
+      loading,
+      tenantSlug,
+      logoObjectUrl,
+      notifications,
+      unreadCount,
+      echo,
+      hasPermission,
+      hasFeature,
+      isReadOnly,
+      login,
+      logout,
+      refreshBootstrap,
+      refreshNotifications,
+      markNotificationRead,
+      markAllNotificationsRead,
+    }),
+    [
+      bootstrap,
+      loading,
+      tenantSlug,
+      logoObjectUrl,
+      notifications,
+      unreadCount,
+      echo,
+      hasPermission,
+      hasFeature,
+      isReadOnly,
+      login,
+      logout,
+      refreshBootstrap,
+      refreshNotifications,
+      markNotificationRead,
+      markAllNotificationsRead,
+    ]
+  );
+
+  return <TenantAuthContext.Provider value={value}>{children}</TenantAuthContext.Provider>;
+}
+
+export function useTenantAuth(): TenantAuthContextValue {
+  const ctx = React.useContext(TenantAuthContext);
+  if (!ctx) {
+    throw new Error('useTenantAuth must be used inside <TenantAuthProvider>.');
+  }
+  return ctx;
+}

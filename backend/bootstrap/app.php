@@ -4,7 +4,9 @@ use App\Core\Http\ApiResponse;
 use App\Core\Tenancy\Exceptions\InvalidTenantSlugException;
 use App\Core\Tenancy\Middleware\ClearTenantContextMiddleware;
 use App\Core\Tenancy\Middleware\EnsureSuperAdminGuardMiddleware;
+use App\Core\Tenancy\Middleware\EnsureTenantFeatureMiddleware;
 use App\Core\Tenancy\Middleware\EnsureTenantGuardMiddleware;
+use App\Core\Tenancy\Middleware\EnsureTenantPermissionMiddleware;
 use App\Core\Tenancy\Middleware\ResolveTenantMiddleware;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
@@ -25,12 +27,15 @@ return Application::configure(basePath: dirname(__DIR__))
         web: __DIR__.'/../routes/web.php',
         api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
+        channels: __DIR__.'/../routes/channels.php',
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'tenant.resolve' => ResolveTenantMiddleware::class,
             'tenant.guard' => EnsureTenantGuardMiddleware::class,
+            'tenant.feature' => EnsureTenantFeatureMiddleware::class,
+            'tenant.permission' => EnsureTenantPermissionMiddleware::class,
             'super_admin.guard' => EnsureSuperAdminGuardMiddleware::class,
             'tenant.clear' => ClearTenantContextMiddleware::class,
         ]);
@@ -39,11 +44,13 @@ return Application::configure(basePath: dirname(__DIR__))
             ClearTenantContextMiddleware::class,
         ]);
 
-        // Ensure RLS context & guard verification ALWAYS execute in exact order before Route Model Binding:
-        // ClearTenantContext -> ResolveTenant -> EnsureTenantGuard / EnsureSuperAdminGuard -> SubstituteBindings.
+        // Ensure RLS context, guard, feature & permission checks ALWAYS execute in exact order before Route Model Binding:
+        // ClearTenantContext -> ResolveTenant -> EnsureTenantGuard -> EnsureTenantFeature -> EnsureTenantPermission / EnsureSuperAdminGuard -> SubstituteBindings.
         $middleware->prependToPriorityList(SubstituteBindings::class, ClearTenantContextMiddleware::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, ResolveTenantMiddleware::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, EnsureTenantGuardMiddleware::class);
+        $middleware->prependToPriorityList(SubstituteBindings::class, EnsureTenantFeatureMiddleware::class);
+        $middleware->prependToPriorityList(SubstituteBindings::class, EnsureTenantPermissionMiddleware::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, EnsureSuperAdminGuardMiddleware::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
