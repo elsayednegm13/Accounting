@@ -12,6 +12,7 @@ import { IntegrationsPage } from './pages/IntegrationsPage';
 import { LeadsInboxPage } from './pages/LeadsInboxPage';
 import { LoginPage } from './pages/LoginPage';
 import { PlansPage } from './pages/PlansPage';
+import { ProfilePage } from './pages/ProfilePage';
 import { SubscriptionsPage } from './pages/SubscriptionsPage';
 import { TenantsPage } from './pages/TenantsPage';
 import { TicketsPage } from './pages/TicketsPage';
@@ -60,6 +61,7 @@ export function App(): React.JSX.Element {
                 <Route path="/campaigns" element={<CampaignsPage />} />
                 <Route path="/cms" element={<CmsPage />} />
                 <Route path="/integrations" element={<IntegrationsPage />} />
+                <Route path="/profile" element={<ProfilePage />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

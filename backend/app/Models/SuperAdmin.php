@@ -21,6 +21,11 @@ class SuperAdmin extends Authenticatable
     protected $fillable = [
         'name',
         'email',
+        'phone',
+        'job_title',
+        'locale',
+        'theme_preference',
+        'avatar_path',
         'password',
         'is_active',
         'last_login_at',

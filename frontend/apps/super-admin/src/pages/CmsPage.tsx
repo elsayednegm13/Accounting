@@ -248,8 +248,8 @@ export function CmsPage(): React.JSX.Element {
       setBrandTheme({ primary: safePrimary, accent: branding.accent_color, radius: branding.radius });
       notify.success(
         isAr
-          ? 'تم حفظ هوية المنصة ومحتوى الموقع التعريفي وتحديث كاش Redis فوراً'
-          : 'Platform branding & CMS saved and Redis cache invalidated'
+          ? 'تم حفظ هوية المنصة ومحتوى الموقع التعريفي ونشر التغييرات فوراً'
+          : 'Platform branding & website content published immediately'
       );
     } catch (err) {
       notify.error(err instanceof ApiError ? err.message : 'Failed to save CMS');
@@ -261,11 +261,11 @@ export function CmsPage(): React.JSX.Element {
   return (
     <div>
       <PageHeader
-        title={isAr ? 'هوية المنصة والموقع التعريفي (CMS)' : 'Platform Branding & Public CMS'}
+        title={isAr ? 'محتوى الموقع والهوية البصرية' : 'Website Content & Branding'}
         subtitle={
           isAr
-            ? 'تحكّم باسم المنصة وألوانها مع فحص تباين WCAG ومحتوى الموقع التعريفي ثنائي اللغة.'
-            : 'Manage dynamic white-label branding with WCAG contrast validation and bilingual public site content.'
+            ? 'تحكّم باسم المنصة وألوانها مع فحص التباين المقروء ومحتوى الموقع التعريفي ثنائي اللغة.'
+            : 'Manage dynamic white-label branding with accessibility contrast checks and bilingual site content.'
         }
         actions={
           <Button onClick={() => void handleSaveAll()} loading={saving} disabled={loading}>
@@ -278,14 +278,14 @@ export function CmsPage(): React.JSX.Element {
       <Tabs defaultValue="branding">
         <TabsList>
           <TabsTrigger value="branding">{isAr ? 'الهوية والألوان' : 'Branding & Colors'}</TabsTrigger>
-          <TabsTrigger value="hero">{isAr ? 'قسم البداية (Hero)' : 'Hero Section'}</TabsTrigger>
+          <TabsTrigger value="hero">{isAr ? 'الواجهة الترحيبية' : 'Hero Section'}</TabsTrigger>
           <TabsTrigger value="modules">{isAr ? 'الوحدات' : 'Modules'}</TabsTrigger>
           <TabsTrigger value="faq">{isAr ? 'الأسئلة الشائعة والتذييل' : 'FAQ & Footer'}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="branding">
           <SectionCard
-            title={isAr ? 'الهوية البصرية وفحص WCAG المباشر' : 'Visual Identity & Live WCAG Contrast Check'}
+            title={isAr ? 'الهوية البصرية وفحص وضوح التباين' : 'Visual Identity & Live Contrast Check'}
             headerAction={
               <Badge
                 variant={
@@ -301,7 +301,9 @@ export function CmsPage(): React.JSX.Element {
                 ) : (
                   <AlertTriangle className="h-3.5 w-3.5" />
                 )}
-                WCAG {contrastEval.level} ({contrastEval.foregroundContrast}:1)
+                <span>
+                  {isAr ? `نسبة التباين ${contrastEval.foregroundContrast}:1` : `Contrast ${contrastEval.level} (${contrastEval.foregroundContrast}:1)`}
+                </span>
               </Badge>
             }
           >
@@ -362,7 +364,7 @@ export function CmsPage(): React.JSX.Element {
               </GridItem>
 
               <GridItem colSpan={12} mdColSpan={4}>
-                <Label className="mb-1">{isAr ? 'رابط الشعار (Logo URL)' : 'Logo URL (Optional)'}</Label>
+                <Label className="mb-1">{isAr ? 'رابط الشعار (اختياري)' : 'Logo URL (Optional)'}</Label>
                 <Input
                   dir="ltr"
                   value={branding.logo_url}
@@ -388,38 +390,38 @@ export function CmsPage(): React.JSX.Element {
         </TabsContent>
 
         <TabsContent value="hero">
-          <SectionCard title={isAr ? 'محتوى قسم البداية (ثنائي اللغة)' : 'Hero Section Content (AR / EN)'}>
+          <SectionCard title={isAr ? 'محتوى الواجهة الترحيبية (ثنائي اللغة)' : 'Hero Section Content (AR / EN)'}>
             <Grid cols={12} gap="md">
               <GridItem colSpan={12} mdColSpan={6}>
-                <Label className="mb-1">الشارة العلوية (عربي)</Label>
+                <Label className="mb-1">{isAr ? 'الشارة العلوية (عربي)' : 'Top Badge (Arabic)'}</Label>
                 <Input value={hero.badge_ar} onChange={(e) => setHero((p) => ({ ...p, badge_ar: e.target.value }))} />
               </GridItem>
               <GridItem colSpan={12} mdColSpan={6}>
-                <Label className="mb-1">Top Badge (EN)</Label>
+                <Label className="mb-1">{isAr ? 'الشارة العلوية (إنجليزي)' : 'Top Badge (English)'}</Label>
                 <Input dir="ltr" value={hero.badge_en} onChange={(e) => setHero((p) => ({ ...p, badge_en: e.target.value }))} />
               </GridItem>
               <GridItem colSpan={12} mdColSpan={6}>
-                <Label className="mb-1">العنوان الرئيسي (عربي)</Label>
+                <Label className="mb-1">{isAr ? 'العنوان الرئيسي (عربي)' : 'Main Headline (Arabic)'}</Label>
                 <Input value={hero.title_ar} onChange={(e) => setHero((p) => ({ ...p, title_ar: e.target.value }))} />
               </GridItem>
               <GridItem colSpan={12} mdColSpan={6}>
-                <Label className="mb-1">Main Headline (EN)</Label>
+                <Label className="mb-1">{isAr ? 'العنوان الرئيسي (إنجليزي)' : 'Main Headline (English)'}</Label>
                 <Input dir="ltr" value={hero.title_en} onChange={(e) => setHero((p) => ({ ...p, title_en: e.target.value }))} />
               </GridItem>
               <GridItem colSpan={12} mdColSpan={6}>
-                <Label className="mb-1">الوصف (عربي)</Label>
+                <Label className="mb-1">{isAr ? 'الوصف التعريفي (عربي)' : 'Subtitle (Arabic)'}</Label>
                 <Textarea value={hero.subtitle_ar} onChange={(e) => setHero((p) => ({ ...p, subtitle_ar: e.target.value }))} />
               </GridItem>
               <GridItem colSpan={12} mdColSpan={6}>
-                <Label className="mb-1">Subtitle (EN)</Label>
+                <Label className="mb-1">{isAr ? 'الوصف التعريفي (إنجليزي)' : 'Subtitle (English)'}</Label>
                 <Textarea dir="ltr" value={hero.subtitle_en} onChange={(e) => setHero((p) => ({ ...p, subtitle_en: e.target.value }))} />
               </GridItem>
               <GridItem colSpan={12} mdColSpan={6}>
-                <Label className="mb-1">زر الدعوة الرئيسي (عربي)</Label>
+                <Label className="mb-1">{isAr ? 'زر الإجراء الرئيسي (عربي)' : 'Primary Button (Arabic)'}</Label>
                 <Input value={hero.primary_cta_ar} onChange={(e) => setHero((p) => ({ ...p, primary_cta_ar: e.target.value }))} />
               </GridItem>
               <GridItem colSpan={12} mdColSpan={6}>
-                <Label className="mb-1">Primary CTA (EN)</Label>
+                <Label className="mb-1">{isAr ? 'زر الإجراء الرئيسي (إنجليزي)' : 'Primary Button (English)'}</Label>
                 <Input dir="ltr" value={hero.primary_cta_en} onChange={(e) => setHero((p) => ({ ...p, primary_cta_en: e.target.value }))} />
               </GridItem>
             </Grid>
@@ -433,7 +435,7 @@ export function CmsPage(): React.JSX.Element {
                 <div key={mod.key} className="rounded-brand border border-edge-subtle p-4">
                   <Grid cols={12} gap="sm">
                     <GridItem colSpan={12} mdColSpan={6}>
-                      <Label className="mb-1">العنوان (عربي)</Label>
+                      <Label className="mb-1">{isAr ? 'العنوان (عربي)' : 'Title (Arabic)'}</Label>
                       <Input
                         value={mod.title_ar}
                         onChange={(e) =>
@@ -444,7 +446,7 @@ export function CmsPage(): React.JSX.Element {
                       />
                     </GridItem>
                     <GridItem colSpan={12} mdColSpan={6}>
-                      <Label className="mb-1">Title (EN)</Label>
+                      <Label className="mb-1">{isAr ? 'العنوان (إنجليزي)' : 'Title (English)'}</Label>
                       <Input
                         dir="ltr"
                         value={mod.title_en}
@@ -456,7 +458,7 @@ export function CmsPage(): React.JSX.Element {
                       />
                     </GridItem>
                     <GridItem colSpan={12} mdColSpan={6}>
-                      <Label className="mb-1">الوصف (عربي)</Label>
+                      <Label className="mb-1">{isAr ? 'الوصف (عربي)' : 'Description (Arabic)'}</Label>
                       <Textarea
                         value={mod.description_ar}
                         onChange={(e) =>
@@ -467,7 +469,7 @@ export function CmsPage(): React.JSX.Element {
                       />
                     </GridItem>
                     <GridItem colSpan={12} mdColSpan={6}>
-                      <Label className="mb-1">Description (EN)</Label>
+                      <Label className="mb-1">{isAr ? 'الوصف (إنجليزي)' : 'Description (English)'}</Label>
                       <Textarea
                         dir="ltr"
                         value={mod.description_en}
@@ -488,7 +490,7 @@ export function CmsPage(): React.JSX.Element {
         <TabsContent value="faq">
           <div className="flex flex-col gap-6">
             <SectionCard
-              title={isAr ? 'الأسئلة الشائعة (FAQ)' : 'Frequently Asked Questions'}
+              title={isAr ? 'الأسئلة الشائعة' : 'Frequently Asked Questions'}
               headerAction={
                 <Button
                   variant="outline"
@@ -519,7 +521,7 @@ export function CmsPage(): React.JSX.Element {
                     </div>
                     <Grid cols={12} gap="sm">
                       <GridItem colSpan={12} mdColSpan={6}>
-                        <Label className="mb-1">السؤال (عربي)</Label>
+                        <Label className="mb-1">{isAr ? 'السؤال (عربي)' : 'Question (Arabic)'}</Label>
                         <Input
                           value={faq.question_ar}
                           onChange={(e) =>
@@ -530,7 +532,7 @@ export function CmsPage(): React.JSX.Element {
                         />
                       </GridItem>
                       <GridItem colSpan={12} mdColSpan={6}>
-                        <Label className="mb-1">Question (EN)</Label>
+                        <Label className="mb-1">{isAr ? 'السؤال (إنجليزي)' : 'Question (English)'}</Label>
                         <Input
                           dir="ltr"
                           value={faq.question_en}
@@ -542,7 +544,7 @@ export function CmsPage(): React.JSX.Element {
                         />
                       </GridItem>
                       <GridItem colSpan={12} mdColSpan={6}>
-                        <Label className="mb-1">الإجابة (عربي)</Label>
+                        <Label className="mb-1">{isAr ? 'الإجابة (عربي)' : 'Answer (Arabic)'}</Label>
                         <Textarea
                           value={faq.answer_ar}
                           onChange={(e) =>
@@ -553,7 +555,7 @@ export function CmsPage(): React.JSX.Element {
                         />
                       </GridItem>
                       <GridItem colSpan={12} mdColSpan={6}>
-                        <Label className="mb-1">Answer (EN)</Label>
+                        <Label className="mb-1">{isAr ? 'الإجابة (إنجليزي)' : 'Answer (English)'}</Label>
                         <Textarea
                           dir="ltr"
                           value={faq.answer_en}
@@ -573,11 +575,11 @@ export function CmsPage(): React.JSX.Element {
             <SectionCard title={isAr ? 'بيانات التذييل والتواصل' : 'Footer & Contact Details'}>
               <Grid cols={12} gap="md">
                 <GridItem colSpan={12} mdColSpan={6}>
-                  <Label className="mb-1">حقوق النشر (عربي)</Label>
+                  <Label className="mb-1">{isAr ? 'حقوق النشر (عربي)' : 'Copyright (Arabic)'}</Label>
                   <Input value={footer.copyright_ar} onChange={(e) => setFooter((p) => ({ ...p, copyright_ar: e.target.value }))} />
                 </GridItem>
                 <GridItem colSpan={12} mdColSpan={6}>
-                  <Label className="mb-1">Copyright (EN)</Label>
+                  <Label className="mb-1">{isAr ? 'حقوق النشر (إنجليزي)' : 'Copyright (English)'}</Label>
                   <Input dir="ltr" value={footer.copyright_en} onChange={(e) => setFooter((p) => ({ ...p, copyright_en: e.target.value }))} />
                 </GridItem>
                 <GridItem colSpan={12} mdColSpan={6}>

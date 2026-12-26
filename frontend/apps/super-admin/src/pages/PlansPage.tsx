@@ -157,8 +157,8 @@ export function PlansPage(): React.JSX.Element {
         title={isAr ? 'الباقات والوحدات' : 'Subscription Plans & Modules'}
         subtitle={
           isAr
-            ? 'إدارة خطط التسعير الدقيقة NUMERIC(18,4) وحصص الاستخدام والوحدات المضمّنة.'
-            : 'Manage NUMERIC(18,4) pricing plans, resource quotas, and bundled feature flags.'
+            ? 'إدارة خطط التسعير الدقيقة وحصص الاستخدام والوحدات المضمّنة لكل باقة.'
+            : 'Manage subscription pricing plans, resource quotas, and bundled modules.'
         }
         actions={
           <Button size="sm" onClick={openCreate}>
@@ -214,8 +214,8 @@ export function PlansPage(): React.JSX.Element {
                 <div className="grid grid-cols-2 gap-2 rounded-brand bg-surface-muted/50 p-2.5 text-xs tabular-nums">
                   <span>{isAr ? 'مستخدمون:' : 'Users:'} <strong>{plan.quotas?.max_users ?? 0}</strong></span>
                   <span>{isAr ? 'فروع:' : 'Branches:'} <strong>{plan.quotas?.max_branches ?? 0}</strong></span>
-                  <span>{isAr ? 'كاشيرات:' : 'Registers:'} <strong>{plan.quotas?.max_registers ?? 0}</strong></span>
-                  <span>{isAr ? 'مساحة MB:' : 'Storage MB:'} <strong>{plan.quotas?.max_storage_mb ?? 0}</strong></span>
+                  <span>{isAr ? 'أجهزة كاشير:' : 'Registers:'} <strong>{plan.quotas?.max_registers ?? 0}</strong></span>
+                  <span>{isAr ? 'التخزين:' : 'Storage:'} <strong>{plan.quotas?.max_storage_mb ?? 0} {isAr ? 'ميجابايت' : 'MB'}</strong></span>
                 </div>
 
                 <div className="flex flex-wrap gap-1.5">
@@ -252,7 +252,7 @@ export function PlansPage(): React.JSX.Element {
             <DialogBody>
               <Grid cols={12} gap="md">
                 <GridItem colSpan={12} mdColSpan={4}>
-                  <Label htmlFor="p-code" required className="mb-1">Code</Label>
+                  <Label htmlFor="p-code" required className="mb-1">{isAr ? 'رمز الباقة' : 'Plan Code'}</Label>
                   <Input id="p-code" dir="ltr" required value={form.code} onChange={(e) => setForm((p) => ({ ...p, code: e.target.value }))} />
                 </GridItem>
                 <GridItem colSpan={12} mdColSpan={4}>
@@ -299,7 +299,7 @@ export function PlansPage(): React.JSX.Element {
                   <Input dir="ltr" type="number" value={form.max_registers} onChange={(e) => setForm((p) => ({ ...p, max_registers: e.target.value }))} />
                 </GridItem>
                 <GridItem colSpan={6} smColSpan={3}>
-                  <Label className="mb-1">{isAr ? 'المساحة MB' : 'Storage MB'}</Label>
+                  <Label className="mb-1">{isAr ? 'التخزين (ميجابايت)' : 'Storage (MB)'}</Label>
                   <Input dir="ltr" type="number" value={form.max_storage_mb} onChange={(e) => setForm((p) => ({ ...p, max_storage_mb: e.target.value }))} />
                 </GridItem>
 

@@ -14,6 +14,7 @@ import {
   CheckCheck,
   ClipboardCheck,
   ContactRound,
+  CreditCard,
   FileCheck2,
   FileSpreadsheet,
   FolderTree,
@@ -39,6 +40,7 @@ import {
   Sun,
   Tags,
   Truck,
+  UserCircle2,
   Users,
 } from 'lucide-react';
 import { formatHumanDateTime, normalizeAppLocale, tBusiness } from '@accounting/shared';
@@ -333,12 +335,27 @@ const NAV_ITEMS: NavItemDef[] = [
     icon: LifeBuoy,
   },
   {
+    to: '/billing',
+    group: 'organization',
+    labelAr: 'الاشتراك والفواتير',
+    labelEn: 'Subscription & Invoices',
+    icon: CreditCard,
+    permission: 'company.settings.view',
+  },
+  {
     to: '/settings',
     group: 'organization',
     labelAr: 'الهوية والإعدادات',
     labelEn: 'Company & Branding',
     icon: Settings,
     permission: 'company.settings.view',
+  },
+  {
+    to: '/profile',
+    group: 'organization',
+    labelAr: 'الملف الشخصي والأمان',
+    labelEn: 'Profile & Security',
+    icon: UserCircle2,
   },
 ];
 
@@ -349,6 +366,7 @@ export function TenantLayout(): React.JSX.Element {
   const {
     bootstrap,
     logoObjectUrl,
+    avatarObjectUrl,
     notifications,
     unreadCount,
     workspaceMode,
@@ -480,17 +498,29 @@ export function TenantLayout(): React.JSX.Element {
 
   const sidebarFooter = (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-2.5 rounded-xl border border-edge-subtle/80 bg-surface-card px-2.5 py-2 text-start shadow-2xs">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-primary-soft text-xs font-bold text-brand-primary">
-          {userInitial}
-        </div>
+      <button
+        type="button"
+        onClick={() => navigate('/profile')}
+        className="flex items-center gap-2.5 rounded-xl border border-edge-subtle/80 bg-surface-card px-2.5 py-2 text-start shadow-2xs transition-colors hover:bg-surface-muted cursor-pointer"
+      >
+        {avatarObjectUrl ? (
+          <img
+            src={avatarObjectUrl}
+            alt={bootstrap?.user.name ?? ''}
+            className="h-8 w-8 shrink-0 rounded-lg object-cover border border-edge-subtle"
+          />
+        ) : (
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-primary-soft text-xs font-bold text-brand-primary">
+            {userInitial}
+          </div>
+        )}
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs font-semibold text-ink-primary">{bootstrap?.user.name}</p>
           <p className="truncate text-[11px] text-ink-muted" dir="ltr">
             {bootstrap?.user.email}
           </p>
         </div>
-      </div>
+      </button>
       <Button
         variant="ghost"
         size="sm"
@@ -635,6 +665,21 @@ export function TenantLayout(): React.JSX.Element {
             )}
           </DropdownMenuContent>
         </DropdownMenu>
+
+        {/* Profile Quick Shortcut */}
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => navigate('/profile')}
+          aria-label={isAr ? 'الملف الشخصي' : 'Profile'}
+        >
+          {avatarObjectUrl ? (
+            <img src={avatarObjectUrl} alt={bootstrap?.user.name ?? ''} className="h-5 w-5 rounded-full object-cover" />
+          ) : (
+            <UserCircle2 className="h-4 w-4" />
+          )}
+          <span className="hidden md:inline">{isAr ? 'حسابي' : 'Profile'}</span>
+        </Button>
 
         {/* RTL / LTR Switcher */}
         <Button

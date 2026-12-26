@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { AlertTriangle, Building2, CheckCircle2, Plus, Settings2 } from 'lucide-react';
+import { getTenantStatusLabel } from '@accounting/shared';
 import {
   Badge,
   Button,
@@ -133,7 +134,7 @@ export function TenantsPage(): React.JSX.Element {
         slug: slugCheck.normalized,
         plan_id: form.plan_id || null,
       });
-      notify.success(isAr ? 'تم تأسيس الشركة وإرسال بريد الترحيب عبر الطابور' : 'Tenant provisioned and welcome email queued');
+      notify.success(isAr ? 'تم تأسيس الشركة وإرسال بريد الترحيب بنجاح' : 'Tenant provisioned and welcome email queued');
       setCreateOpen(false);
       setForm((prev) => ({
         ...prev,
@@ -169,7 +170,7 @@ export function TenantsPage(): React.JSX.Element {
         plan_id: editState.plan_id || null,
         features: editState.features,
       });
-      notify.success(isAr ? 'تم تحديث بيانات الشركة وإبطال الكاش فوراً' : 'Tenant updated and Redis cache invalidated');
+      notify.success(isAr ? 'تم تحديث بيانات الشركة وتفعيل التغييرات فوراً' : 'Tenant updated successfully');
       setEditingTenant(null);
       await loadAll();
     } catch (err) {
@@ -202,6 +203,7 @@ export function TenantsPage(): React.JSX.Element {
       sortable: true,
       cell: (row) => (
         <Badge
+          dot
           variant={
             row.status === 'active'
               ? 'success'
@@ -212,7 +214,7 @@ export function TenantsPage(): React.JSX.Element {
                   : 'warning'
           }
         >
-          {row.status}
+          {getTenantStatusLabel(row.status, isAr ? 'ar' : 'en')}
         </Badge>
       ),
     },
@@ -220,14 +222,12 @@ export function TenantsPage(): React.JSX.Element {
       key: 'features',
       header: isAr ? 'الوحدات المفعلة' : 'Enabled Modules',
       cell: (row) => {
-        const enabled = Object.entries(row.features ?? {})
-          .filter(([, v]) => Boolean(v))
-          .map(([k]) => k);
+        const enabled = TENANT_FEATURE_KEYS.filter((f) => Boolean(row.features?.[f.key]));
         return (
           <div className="flex flex-wrap gap-1">
-            {enabled.slice(0, 3).map((k) => (
-              <Badge key={k} variant="outline" className="text-[10px]">
-                {k}
+            {enabled.slice(0, 3).map((f) => (
+              <Badge key={f.key} variant="outline" className="text-[10px]">
+                {isAr ? f.labelAr : f.labelEn}
               </Badge>
             ))}
             {enabled.length > 3 && (
@@ -257,8 +257,8 @@ export function TenantsPage(): React.JSX.Element {
         title={isAr ? 'إدارة الشركات المشتركة' : 'Tenants Management'}
         subtitle={
           isAr
-            ? 'تأسيس الشركات الجديدة، التحكم بدورة الحياة (trial/active/readonly/suspended)، وتخصيص وحدات الكاشير والمخزون.'
-            : 'Provision companies, manage tenant lifecycle states, and override modular feature flags.'
+            ? 'تأسيس الشركات الجديدة، التحكم بحالة الاشتراك ودورة الحياة، وتخصيص وحدات نقاط البيع والمخزون.'
+            : 'Provision companies, manage tenant lifecycle states, and override modular features.'
         }
         actions={
           <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
@@ -268,18 +268,39 @@ export function TenantsPage(): React.JSX.Element {
         }
       />
 
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        {(['', ...STATUS_OPTIONS] as const).map((st) => {
+          const active = statusFilter === st;
+          const label = st === '' ? (isAr ? 'الكل' : 'All') : getTenantStatusLabel(st, isAr ? 'ar' : 'en');
+          return (
+            <button
+              key={st || 'all'}
+              type="button"
+              onClick={() => setStatusFilter(st)}
+              className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                active
+                  ? 'border-brand-primary bg-brand-primary text-brand-primary-foreground'
+                  : 'border-edge-subtle bg-surface-card text-ink-secondary hover:border-edge-strong'
+              }`}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+
       <SectionCard
         headerAction={
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            aria-label="Filter by status"
+            aria-label={isAr ? 'تصفية حسب الحالة' : 'Filter by status'}
             className="h-9 rounded-brand border border-edge-strong bg-surface-card px-3 text-xs text-ink-primary"
           >
             <option value="">{isAr ? 'جميع الحالات' : 'All Statuses'}</option>
             {STATUS_OPTIONS.map((st) => (
               <option key={st} value={st}>
-                {st}
+                {getTenantStatusLabel(st, isAr ? 'ar' : 'en')}
               </option>
             ))}
           </select>
@@ -305,8 +326,8 @@ export function TenantsPage(): React.JSX.Element {
             </DialogTitle>
             <DialogDescription>
               {isAr
-                ? 'ينشئ الشركة ومديرها الأول داخل PostgreSQL RLS مع فحص النطاقات المحجوزة وإرسال بريد الترحيب.'
-                : 'Creates the tenant and initial admin user under PostgreSQL RLS with reserved-slug enforcement.'}
+                ? 'ينشئ الشركة ومديرها الأول ببيئة معزولة بالكامل مع فحص النطاقات المحجوزة وإرسال بريد الترحيب.'
+                : 'Creates the tenant and initial admin user in an isolated workspace with reserved-address checks.'}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={(e) => void handleCreateTenant(e)} className="flex min-h-0 flex-1 flex-col">
@@ -327,7 +348,7 @@ export function TenantsPage(): React.JSX.Element {
 
                 <GridItem colSpan={12} mdColSpan={6}>
                   <Label htmlFor="t-slug" required className="mb-1">
-                    {isAr ? 'المعرّف الفرعي (Subdomain Slug)' : 'Subdomain Slug'}
+                    {isAr ? 'معرّف الرابط الفرعي' : 'Subdomain Slug'}
                   </Label>
                   <Input
                     id="t-slug"
@@ -341,7 +362,7 @@ export function TenantsPage(): React.JSX.Element {
                   <div className="mt-1.5 flex items-center gap-1.5 text-xs">
                     {form.slug.length === 0 ? (
                       <span dir="ltr" className="text-ink-muted">
-                        https://{'{slug}'}.{baseDomain}
+                        https://company.{baseDomain}
                       </span>
                     ) : slugCheck.valid ? (
                       <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
@@ -395,7 +416,7 @@ export function TenantsPage(): React.JSX.Element {
                   >
                     {STATUS_OPTIONS.map((st) => (
                       <option key={st} value={st}>
-                        {st}
+                        {getTenantStatusLabel(st, isAr ? 'ar' : 'en')}
                       </option>
                     ))}
                   </select>
@@ -443,7 +464,7 @@ export function TenantsPage(): React.JSX.Element {
                 </GridItem>
 
                 <GridItem colSpan={12}>
-                  <Label className="mb-2">{isAr ? 'الوحدات المفعّلة للشركة (Feature Flags)' : 'Tenant Feature Flags'}</Label>
+                  <Label className="mb-2">{isAr ? 'الوحدات المفعّلة للشركة' : 'Enabled Modules'}</Label>
                   <Grid cols={12} gap="xs">
                     {TENANT_FEATURE_KEYS.map((feat) => (
                       <GridItem key={feat.key} colSpan={12} smColSpan={6}>
@@ -481,7 +502,7 @@ export function TenantsPage(): React.JSX.Element {
 
       {/* Manage Tenant Drawer (Sheet) */}
       <Sheet open={Boolean(editingTenant)} onOpenChange={(open) => !open && setEditingTenant(null)}>
-        <SheetContent side="end">
+        <SheetContent side="end" size="xl">
           <SheetHeader>
             <SheetTitle>{editingTenant?.name}</SheetTitle>
             <SheetDescription dir="ltr">
@@ -529,7 +550,7 @@ export function TenantsPage(): React.JSX.Element {
             </div>
 
             <div>
-              <Label className="mb-2">{isAr ? 'تخصيص الوحدات (Feature Overrides)' : 'Feature Overrides'}</Label>
+              <Label className="mb-2">{isAr ? 'تخصيص الوحدات المفعّلة' : 'Module Overrides'}</Label>
               <div className="flex flex-col gap-2">
                 {TENANT_FEATURE_KEYS.map((feat) => (
                   <label

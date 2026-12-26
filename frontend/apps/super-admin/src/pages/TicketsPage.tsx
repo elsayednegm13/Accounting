@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { Lock, MessageSquare, Send } from 'lucide-react';
+import { formatHumanDateTime, getTicketPriorityLabel, getTicketStatusLabel } from '@accounting/shared';
 import {
   Badge,
   Button,
@@ -26,6 +27,26 @@ import { ApiError, superAdminApi, type SupportTicketRecord } from '../lib/api';
 const DEPARTMENTS = ['sales', 'technical', 'billing', 'accounting_support', 'general'] as const;
 const PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const;
 const STATUSES = ['open', 'in_progress', 'waiting_customer', 'resolved', 'closed'] as const;
+
+function deptLabel(d: string, isAr: boolean): string {
+  const map: Record<string, [string, string]> = {
+    sales: ['المبيعات', 'Sales'],
+    technical: ['الدعم الفني', 'Technical Support'],
+    billing: ['الفوترة والاشتراكات', 'Billing & Subscriptions'],
+    accounting_support: ['الدعم المحاسبي', 'Accounting Support'],
+    general: ['استفسار عام', 'General'],
+  };
+  return (map[d] ?? [d, d])[isAr ? 0 : 1];
+}
+
+function senderLabel(t: string, isAr: boolean): string {
+  const map: Record<string, [string, string]> = {
+    visitor: ['زائر', 'Visitor'],
+    tenant_user: ['موظف منشأة', 'Company User'],
+    super_admin: ['فريق المنصة', 'Platform Support'],
+  };
+  return (map[t] ?? [t, t])[isAr ? 0 : 1];
+}
 
 export function TicketsPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
@@ -97,8 +118,8 @@ export function TicketsPage(): React.JSX.Element {
       setReplyBody('');
       notify.success(
         isInternalNote
-          ? isAr ? 'تمت إضافة الملاحظة الداخلية (مخفية عن العميل)' : 'Internal note saved'
-          : isAr ? 'تم إرسال الرد وإشعار العميل بالبريد عبر الطابور' : 'Reply sent & email queued'
+          ? isAr ? 'تمت إضافة الملاحظة الداخلية بنجاح' : 'Internal note saved'
+          : isAr ? 'تم إرسال الرد وإشعار العميل بالبريد الإلكتروني' : 'Reply sent & email queued'
       );
       await loadTickets();
     } catch (err) {
@@ -132,7 +153,7 @@ export function TicketsPage(): React.JSX.Element {
     {
       key: 'department',
       header: isAr ? 'القسم' : 'Department',
-      cell: (row) => <Badge variant="outline">{row.department}</Badge>,
+      cell: (row) => <Badge variant="outline">{deptLabel(row.department, isAr)}</Badge>,
     },
     {
       key: 'priority',
@@ -147,7 +168,7 @@ export function TicketsPage(): React.JSX.Element {
                 : 'default'
           }
         >
-          {row.priority}
+          {getTicketPriorityLabel(row.priority, isAr ? 'ar' : 'en')}
         </Badge>
       ),
     },
@@ -155,8 +176,8 @@ export function TicketsPage(): React.JSX.Element {
       key: 'status',
       header: isAr ? 'الحالة' : 'Status',
       cell: (row) => (
-        <Badge variant={row.status === 'resolved' || row.status === 'closed' ? 'success' : 'brand'}>
-          {row.status}
+        <Badge dot variant={row.status === 'resolved' || row.status === 'closed' ? 'success' : 'brand'}>
+          {getTicketStatusLabel(row.status, isAr ? 'ar' : 'en')}
         </Badge>
       ),
     },
@@ -206,7 +227,7 @@ export function TicketsPage(): React.JSX.Element {
             >
               <option value="">{isAr ? 'القسم: الكل' : 'Department: All'}</option>
               {DEPARTMENTS.map((d) => (
-                <option key={d} value={d}>{d}</option>
+                <option key={d} value={d}>{deptLabel(d, isAr)}</option>
               ))}
             </select>
           </GridItem>
@@ -219,7 +240,7 @@ export function TicketsPage(): React.JSX.Element {
             >
               <option value="">{isAr ? 'الأولوية: الكل' : 'Priority: All'}</option>
               {PRIORITIES.map((p) => (
-                <option key={p} value={p}>{p}</option>
+                <option key={p} value={p}>{getTicketPriorityLabel(p, isAr ? 'ar' : 'en')}</option>
               ))}
             </select>
           </GridItem>
@@ -232,7 +253,7 @@ export function TicketsPage(): React.JSX.Element {
             >
               <option value="">{isAr ? 'الحالة: الكل' : 'Status: All'}</option>
               {STATUSES.map((s) => (
-                <option key={s} value={s}>{s}</option>
+                <option key={s} value={s}>{getTicketStatusLabel(s, isAr ? 'ar' : 'en')}</option>
               ))}
             </select>
           </GridItem>
@@ -274,7 +295,7 @@ export function TicketsPage(): React.JSX.Element {
                     className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-xs"
                   >
                     {STATUSES.map((s) => (
-                      <option key={s} value={s}>{s}</option>
+                      <option key={s} value={s}>{getTicketStatusLabel(s, isAr ? 'ar' : 'en')}</option>
                     ))}
                   </select>
                 </GridItem>
@@ -286,7 +307,7 @@ export function TicketsPage(): React.JSX.Element {
                     className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-xs"
                   >
                     {DEPARTMENTS.map((d) => (
-                      <option key={d} value={d}>{d}</option>
+                      <option key={d} value={d}>{deptLabel(d, isAr)}</option>
                     ))}
                   </select>
                 </GridItem>
@@ -298,7 +319,7 @@ export function TicketsPage(): React.JSX.Element {
                     className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-xs"
                   >
                     {PRIORITIES.map((p) => (
-                      <option key={p} value={p}>{p}</option>
+                      <option key={p} value={p}>{getTicketPriorityLabel(p, isAr ? 'ar' : 'en')}</option>
                     ))}
                   </select>
                 </GridItem>
@@ -326,7 +347,8 @@ export function TicketsPage(): React.JSX.Element {
                           {isAr ? 'ملاحظة داخلية' : 'Internal Note'}
                         </Badge>
                       )}
-                      <Badge variant="outline">{msg.sender_type}</Badge>
+                      <Badge variant="outline">{senderLabel(msg.sender_type, isAr)}</Badge>
+                      <span className="text-[11px] text-ink-muted">{formatHumanDateTime(msg.created_at, isAr ? 'ar' : 'en')}</span>
                     </div>
                   </div>
                   <p className="whitespace-pre-line text-ink-primary">{msg.body}</p>
@@ -353,8 +375,8 @@ export function TicketsPage(): React.JSX.Element {
                 />
                 <span>
                   {isAr
-                    ? 'ملاحظة داخلية لفريق المنصة فقط (مخفية عن الشركة عبر RLS ولا تُرسل بالبريد)'
-                    : 'Internal staff note (hidden from tenant via PostgreSQL RLS, no email sent)'}
+                    ? 'ملاحظة داخلية لفريق المنصة فقط (مخفية تماماً عن الشركة ولا تُرسل بالبريد)'
+                    : 'Internal staff note (hidden from the company and not emailed)'}
                 </span>
               </label>
             </form>

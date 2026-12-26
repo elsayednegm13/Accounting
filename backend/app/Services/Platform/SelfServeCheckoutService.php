@@ -17,6 +17,7 @@ use App\Models\Tenant;
 use App\Models\TenantHandoffToken;
 use App\Models\User;
 use App\Services\Platform\Payments\PaymentGatewayManager;
+use App\Services\Profile\SessionManagementService;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -36,6 +37,7 @@ class SelfServeCheckoutService
         private readonly PlatformMailService $mailService,
         private readonly SuperAdminNotificationService $notifications,
         private readonly AuditLogger $auditLogger,
+        private readonly SessionManagementService $sessionService,
     ) {}
 
     /**
@@ -599,10 +601,12 @@ class SelfServeCheckoutService
                 ]);
             }
 
-            $plainTextToken = $user->createToken('tenant-onboarding-handoff', [
-                'guard:tenant',
-                'tenant:'.$tenant->id,
-            ])->plainTextToken;
+            $plainTextToken = $this->sessionService->issueToken(
+                $user,
+                'tenant-onboarding-handoff',
+                ['guard:tenant', 'tenant:'.$tenant->id],
+                $request
+            )->plainTextToken;
 
             $this->auditLogger->record(
                 event: 'tenant.auth.handoff_login',

@@ -46,8 +46,35 @@ export const BUSINESS_TERMS = {
   // Connectivity & POS
   online: { ar: 'متصل', en: 'Online' },
   offline: { ar: 'العمل دون اتصال', en: 'Offline Mode' },
+  syncInvoices: { ar: 'مزامنة الفواتير', en: 'Sync Invoices' },
   pointOfSale: { ar: 'نقاط البيع', en: 'Point of Sale' },
+  posTerminal: { ar: 'نقطة البيع', en: 'Point of Sale Terminal' },
   kitchenDisplay: { ar: 'شاشة المطبخ', en: 'Kitchen Display' },
+  supervisorPin: { ar: 'رمز المشرف', en: 'Supervisor Code' },
+  interimCountReport: { ar: 'الجرد المرحلي للوردية', en: 'Interim Shift Count' },
+  shiftCloseReport: { ar: 'إغلاق الوردية النهائي', en: 'Final Shift Closure' },
+  holdOrder: { ar: 'تعليق الطلب', en: 'Hold Order' },
+  cashDeposit: { ar: 'إيداع نقدي بالدرج', en: 'Cash Deposit' },
+  cashWithdrawal: { ar: 'سحب نقدي من الدرج', en: 'Cash Withdrawal' },
+
+  // Profile & Active Sessions
+  myProfile: { ar: 'الملف الشخصي', en: 'My Profile' },
+  profilePreferences: { ar: 'المعلومات والتفضيلات', en: 'Info & Preferences' },
+  securityPassword: { ar: 'الأمان وكلمة المرور', en: 'Security & Password' },
+  activeSessions: { ar: 'الأجهزة والجلسات النشطة', en: 'Active Devices & Sessions' },
+  currentSession: { ar: 'الجلسة الحالية', en: 'Current Session' },
+  revokeSession: { ar: 'إنهاء الجلسة', en: 'End Session' },
+  revokeOtherSessions: { ar: 'إنهاء جميع الجلسات الأخرى', en: 'Sign Out Other Devices' },
+
+  // Platform & Super Admin Commercial Terms
+  monthlyRecurringRevenue: { ar: 'الإيراد الشهري المتكرر', en: 'Monthly Recurring Revenue' },
+  websiteAndBranding: { ar: 'محتوى الموقع والهوية', en: 'Website & Branding' },
+  portalIdentifier: { ar: 'معرّف الرابط', en: 'Portal Address' },
+  mailService: { ar: 'خدمة البريد الإلكتروني', en: 'Email Service' },
+  testMode: { ar: 'الوضع التجريبي', en: 'Test Mode' },
+  liveMode: { ar: 'الوضع الفعلي', en: 'Live Mode' },
+  integrationLink: { ar: 'رابط التكامل', en: 'Integration Endpoint' },
+  subscriptionAndInvoices: { ar: 'الاشتراك والفواتير', en: 'Subscription & Invoices' },
 
   // Workspace Modes
   founderMode: { ar: 'وضع المؤسس', en: 'Founder Mode' },

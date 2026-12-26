@@ -90,9 +90,9 @@ export function RefundModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="md">
         <DialogHeader>
-          <DialogTitle>{isAr ? 'مرتجع مبيعات الكاشير (يتطلب Manager PIN)' : 'POS Sales Refund (Manager PIN)'}</DialogTitle>
+          <DialogTitle>{isAr ? 'مرتجع مبيعات نقطة البيع' : 'Point of Sale Refund'}</DialogTitle>
           <DialogDescription>
-            {isAr ? 'ابحث برقم الإيصال وأدخل الرقم السري للمشرف لاعتماد المرتجع.' : 'Search by receipt number and authorize with Manager PIN.'}
+            {isAr ? 'ابحث برقم الإيصال وأدخل رمز المشرف السري لاعتماد المرتجع.' : 'Search by receipt number and authorize with supervisor code.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -102,7 +102,7 @@ export function RefundModal({
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder={isAr ? 'ابحث برقم الإيصال POS-...' : 'Search POS-...'}
+                placeholder={isAr ? 'ابحث برقم الإيصال...' : 'Search receipt number...'}
               />
               <Button type="button" variant="outline" onClick={() => void loadOrders()}>
                 <Search className="h-4 w-4" />
@@ -128,7 +128,15 @@ export function RefundModal({
                   >
                     <span className="font-mono font-semibold">{ord.order_number}</span>
                     <div className="flex items-center gap-2">
-                      <Badge variant="default">{ord.service_type}</Badge>
+                      <Badge variant="default">
+                        {ord.service_type === 'dine_in'
+                          ? isAr ? 'محلي' : 'Dine-in'
+                          : ord.service_type === 'takeaway'
+                            ? isAr ? 'سفري' : 'Takeaway'
+                            : ord.service_type === 'delivery'
+                              ? isAr ? 'توصيل' : 'Delivery'
+                              : isAr ? 'مباشر' : 'Counter'}
+                      </Badge>
                       <FinancialAmount amount={ord.total} currency={asGccCurrency(currency)} locale={locale} />
                     </div>
                   </button>
@@ -140,7 +148,7 @@ export function RefundModal({
               <div className="space-y-3 rounded-brand border border-edge-subtle bg-surface-muted/40 p-3">
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <Label required>{isAr ? 'الرقم السري للمشرف (PIN)' : 'Manager PIN'}</Label>
+                    <Label required>{isAr ? 'رمز المشرف السري' : 'Supervisor Code'}</Label>
                     <Input
                       type="password"
                       inputMode="numeric"

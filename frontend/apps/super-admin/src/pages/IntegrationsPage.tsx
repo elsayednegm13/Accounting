@@ -225,7 +225,17 @@ export function IntegrationsPage(): React.JSX.Element {
     {
       key: 'provider',
       header: isAr ? 'مزود الإرسال' : 'Provider',
-      cell: (row) => <Badge variant="outline">{row.provider}</Badge>,
+      cell: (row) => (
+        <Badge variant="outline">
+          {row.provider === 'resend'
+            ? isAr ? 'خدمة البريد السحابية' : 'Resend'
+            : row.provider === 'smtp'
+              ? isAr ? 'خادم بريد مخصص' : 'Custom SMTP'
+              : row.provider === 'log'
+                ? isAr ? 'سجل محلي' : 'Local Log'
+                : row.provider}
+        </Badge>
+      ),
     },
     {
       key: 'status',
@@ -273,7 +283,7 @@ export function IntegrationsPage(): React.JSX.Element {
           </TabsTrigger>
           <TabsTrigger value="mail">
             <Mail className="me-1.5 h-4 w-4" />
-            {isAr ? 'خدمة البريد الإلكتروني (Resend)' : 'Email Service (Resend)'}
+            {isAr ? 'خدمة البريد الإلكتروني' : 'Email Service'}
           </TabsTrigger>
         </TabsList>
 
@@ -336,7 +346,7 @@ export function IntegrationsPage(): React.JSX.Element {
           <Grid cols={12} gap="lg">
             <GridItem colSpan={12} lgColSpan={7}>
               <SectionCard
-                title={isAr ? 'إعدادات خدمة البريد الإلكتروني (Resend)' : 'Email Delivery Configuration (Resend)'}
+                title={isAr ? 'إعدادات خدمة البريد الإلكتروني' : 'Email Delivery Configuration'}
                 description={
                   isAr
                     ? 'تُحفظ مفاتيح الربط مشفّرة بالكامل ولا تُعرض كنص صريح أبداً.'
@@ -355,7 +365,7 @@ export function IntegrationsPage(): React.JSX.Element {
                         }
                         className="mt-1 flex h-10 w-full rounded-brand border border-border-default bg-surface-card px-3 text-sm text-ink-primary"
                       >
-                        <option value="resend">Resend</option>
+                        <option value="resend">{isAr ? 'خدمة البريد السحابية المعتمدة' : 'Resend'}</option>
                         <option value="smtp">{isAr ? 'خادم بريد مخصص' : 'Custom SMTP'}</option>
                         <option value="log">{isAr ? 'سجل محلي للتجربة' : 'Local Log'}</option>
                       </select>
@@ -399,7 +409,7 @@ export function IntegrationsPage(): React.JSX.Element {
 
                     <GridItem colSpan={12}>
                       <Label htmlFor="mail-api-key">
-                        {isAr ? 'مفتاح الربط السري لـ Resend' : 'Resend Secret API Key'}
+                        {isAr ? 'المفتاح السري لخدمة البريد الإلكتروني' : 'Email Service Secret API Key'}
                         {mailConfig?.has_api_key && (
                           <span className="ms-2 font-mono text-xs text-emerald-600">
                             ({mailConfig.api_key_preview})

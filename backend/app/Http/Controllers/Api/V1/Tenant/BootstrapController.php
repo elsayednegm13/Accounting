@@ -44,6 +44,14 @@ class BootstrapController extends Controller
             }
         }
 
+        $avatarUrl = null;
+        if (! empty($user->avatar_file_id)) {
+            $avatarFile = TenantFile::query()->find($user->avatar_file_id);
+            if ($avatarFile !== null) {
+                $avatarUrl = $this->fileService->generateSignedDownloadUrl($tenant, $avatarFile);
+            }
+        }
+
         $unreadNotifications = TenantNotification::query()
             ->where('user_id', $user->id)
             ->whereNull('read_at')
@@ -59,6 +67,7 @@ class BootstrapController extends Controller
                 'currency' => $tenant->currency,
                 'timezone' => $tenant->timezone,
                 'trial_ends_at' => $tenant->trial_ends_at?->toIso8601String(),
+                'subscription_ends_at' => $tenant->subscription_ends_at?->toIso8601String(),
                 'settings' => $tenant->settings ?? [],
                 'features' => $tenant->features ?? [],
                 'branding' => array_merge($branding, ['logo_url' => $logoUrl]),
@@ -77,6 +86,9 @@ class BootstrapController extends Controller
                 'phone' => $user->phone,
                 'job_title' => $user->job_title,
                 'locale' => $user->locale,
+                'theme_preference' => $user->theme_preference ?: 'system',
+                'avatar_url' => $avatarUrl,
+                'has_pos_pin' => ! empty($user->pos_pin_hash),
                 'default_branch_id' => $user->default_branch_id,
                 'default_branch' => $user->defaultBranch,
                 'roles' => $user->roles->map(static fn ($r): array => [

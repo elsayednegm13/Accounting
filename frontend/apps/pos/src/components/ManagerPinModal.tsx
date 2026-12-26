@@ -59,7 +59,7 @@ export function ManagerPinModal({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-brand-primary" />
-            <span>{title ?? (isAr ? 'اعتماد المشرف (Manager PIN)' : 'Manager PIN Override')}</span>
+            <span>{title ?? (isAr ? 'اعتماد رمز المشرف' : 'Supervisor Authorization')}</span>
           </DialogTitle>
           <DialogDescription>
             {description ??

@@ -346,7 +346,8 @@ describe('Dual POS Offline-First PWA & Live KDS (Phase 7)', () => {
     await waitFor(() => {
       expect(updateSpy).toHaveBeenCalledWith('tkt-1', 'preparing');
     });
-    expect(screen.getByTestId('kds-status-tkt-1')).toHaveTextContent('preparing');
+    expect(screen.getByTestId('kds-status-tkt-1')).toHaveAttribute('data-status', 'preparing');
+    expect(screen.getByTestId('kds-status-tkt-1')).toHaveTextContent('جاري التحضير');
   });
 
   it('shows branch stock & nearest expiry badges on item cards, requires Manager PIN on Cash Out, and displays Cash In/Out totals in ShiftReportModal', async () => {
@@ -471,5 +472,46 @@ describe('Dual POS Offline-First PWA & Live KDS (Phase 7)', () => {
     await user.click(screen.getByTestId('open-shift-report-btn'));
     expect(await screen.findByTestId('xreport-cash-in-row')).toHaveTextContent('200.00');
     expect(screen.getByTestId('xreport-cash-out-row')).toHaveTextContent('50.00');
+  });
+
+  it('keeps POS Arabic UI 100% free of forbidden technical jargon (Offline, ZATCA TLV, X-Report, Z-Report, PIN, KDS, SKU)', async () => {
+    const BANNED_POS_ARABIC_JARGON = /(\bOffline\b|ZATCA TLV|X-Report|Z-Report|\bPIN\b|\bKDS\b|\bSKU\b)/i;
+    const user = userEvent.setup();
+    const { bootstrap, register, session } = makePosFixtures();
+    window.localStorage.setItem('pos_tenant_slug', TEST_SLUG);
+    Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false });
+
+    const db = getPosDb(TEST_SLUG);
+    await db.items.put({
+      id: 'item-clean',
+      type: 'product',
+      sku: 'ITM-901',
+      name_ar: 'قهوة عربية فاخرة',
+      name_en: 'Arabic Coffee',
+      sale_price: '25.0000',
+      cost_price: '10.0000',
+      tax_inclusive: false,
+      track_inventory: true,
+      current_stock: '12.0000',
+      branch_stock_qty: '12.0000',
+    });
+
+    const { container } = render(
+      <AccountingUiProvider defaultDirection="rtl" defaultThemeMode="light" disableToaster>
+        <PosAuthProvider initialBootstrap={bootstrap} initialRegister={register} initialSession={session}>
+          <MemoryRouter initialEntries={['/pos']}>
+            <PosTerminalPage />
+          </MemoryRouter>
+        </PosAuthProvider>
+      </AccountingUiProvider>
+    );
+
+    expect(await screen.findByTestId('pos-item-card-ITM-901')).toBeInTheDocument();
+    expect(container.textContent ?? '').not.toMatch(BANNED_POS_ARABIC_JARGON);
+
+    // Also open Shift Report modal and verify zero technical jargon inside dialog
+    await user.click(screen.getByTestId('open-shift-report-btn'));
+    expect(await screen.findByTestId('z-report-offline-gate-alert')).toBeInTheDocument();
+    expect(document.body.textContent ?? '').not.toMatch(BANNED_POS_ARABIC_JARGON);
   });
 });

@@ -13,6 +13,7 @@ import {
   Button,
   DataTable,
   FinancialAmount,
+  FinancialAreaChart,
   FinancialDonutChart,
   Grid,
   GridItem,
@@ -86,6 +87,15 @@ export function DashboardPage(): React.JSX.Element {
       { name: isAr ? 'موقوفة' : 'Suspended', value: Number(map.suspended ?? 0), color: '#ef4444' },
     ].filter((entry) => entry.value > 0);
   }, [data?.tenants_by_status, isAr]);
+
+  const revenueTrendData = React.useMemo(() => {
+    const trend = data?.monthly_revenue_trend ?? [];
+    return trend.map((pt) => ({
+      label: isAr ? pt.label_ar : pt.label_en,
+      revenue: Number(pt.revenue || 0),
+      new_tenants: pt.new_tenants,
+    }));
+  }, [data?.monthly_revenue_trend, isAr]);
 
   const tenantColumns: DataTableColumn<TenantRecord>[] = [
     { key: 'name', header: isAr ? 'الشركة' : 'Company', sortable: true },
@@ -182,7 +192,7 @@ export function DashboardPage(): React.JSX.Element {
         />
 
         <KpiCard
-          title={isAr ? 'الإيراد الشهري المتوقع' : 'Monthly Recurring Revenue'}
+          title={isAr ? 'الإيراد الشهري المتكرر' : 'Monthly Recurring Revenue'}
           value={
             <FinancialAmount
               amount={m?.mrr ?? '0'}
@@ -215,6 +225,36 @@ export function DashboardPage(): React.JSX.Element {
       </StaggerGrid>
 
       <Grid cols={12} gap="lg">
+        <GridItem colSpan={12} lgColSpan={8}>
+          <SectionCard
+            title={isAr ? 'نمو الإيرادات الشهرية المحصّلة' : 'Monthly Collected Revenue Growth'}
+            description={
+              isAr
+                ? 'تطور الإيرادات المدفوعة من اشتراكات الشركات خلال آخر 6 أشهر'
+                : 'Paid subscription revenue trend across the last 6 months'
+            }
+          >
+            <FinancialAreaChart
+              data={
+                revenueTrendData.length > 0
+                  ? revenueTrendData
+                  : [{ label: isAr ? 'الشهر الحالي' : 'Current', revenue: Number(m?.collected_revenue ?? 0) }]
+              }
+              xKey="label"
+              series={[
+                {
+                  dataKey: 'revenue',
+                  label: isAr ? 'الإيرادات المحصّلة' : 'Collected Revenue',
+                  color: 'var(--brand-primary)',
+                },
+              ]}
+              currency={asGccCurrency(m?.mrr_currency)}
+              locale={locale}
+              height={240}
+            />
+          </SectionCard>
+        </GridItem>
+
         <GridItem colSpan={12} lgColSpan={4}>
           <SectionCard
             title={isAr ? 'توزيع حالات الشركات' : 'Company Status Breakdown'}
@@ -226,14 +266,15 @@ export function DashboardPage(): React.JSX.Element {
           >
             <FinancialDonutChart
               data={statusDonutData.length > 0 ? statusDonutData : [{ name: isAr ? 'لا بيانات' : 'No Data', value: 1, color: '#cbd5e1' }]}
-              height={220}
+              height={240}
+              formatAsCurrency={false}
               centerLabel={isAr ? 'إجمالي الشركات' : 'Total Companies'}
               centerValue={String(m?.total_tenants ?? 0)}
             />
           </SectionCard>
         </GridItem>
 
-        <GridItem colSpan={12} lgColSpan={4}>
+        <GridItem colSpan={12} lgColSpan={6}>
           <KpiCard
             title={isAr ? 'التذاكر المفتوحة' : 'Open Support Tickets'}
             value={m?.open_tickets ?? 0}
@@ -243,7 +284,7 @@ export function DashboardPage(): React.JSX.Element {
           />
         </GridItem>
 
-        <GridItem colSpan={12} lgColSpan={4}>
+        <GridItem colSpan={12} lgColSpan={6}>
           <KpiCard
             title={isAr ? 'طلبات تواصل وعروض أسعار جديدة' : 'New Inquiries & Quotes'}
             value={m?.new_leads_count ?? 0}

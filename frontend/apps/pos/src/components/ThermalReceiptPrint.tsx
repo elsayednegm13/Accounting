@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { Printer, QrCode } from 'lucide-react';
 import QRCode from 'qrcode';
-import { decodeZatcaTlvQr } from '@accounting/shared';
+import { decodeZatcaTlvQr, formatHumanDateTime } from '@accounting/shared';
 import {
   Badge,
   Button,
@@ -92,7 +92,7 @@ export function ThermalReceiptPrint({
               </p>
             )}
             <p className="mt-1 text-xs font-semibold">
-              {isAr ? 'فاتورة ضريبية مبسطة | Simplified Tax Invoice' : 'Simplified Tax Invoice'}
+              {isAr ? 'فاتورة ضريبية مبسطة' : 'Simplified Tax Invoice'}
             </p>
           </div>
         );
@@ -107,7 +107,7 @@ export function ThermalReceiptPrint({
             </div>
             <div className="flex justify-between">
               <span>{isAr ? 'التاريخ:' : 'Date:'}</span>
-              <span className="font-mono tabular-nums">{new Date(receipt.createdAt).toLocaleString(locale)}</span>
+              <span className="tabular-nums">{formatHumanDateTime(receipt.createdAt, isAr ? 'ar' : 'en')}</span>
             </div>
             {block.props.show_table !== false && receipt.tableLabel && (
               <div className="flex justify-between">
@@ -193,7 +193,8 @@ export function ThermalReceiptPrint({
                 )}
                 {decoded && (
                   <p className="mt-1 font-mono text-[10px] text-neutral-500" data-testid="receipt-zatca-decoded">
-                    ZATCA TLV · {decoded.vatNumber} · {decoded.totalWithVat} / {decoded.vatTotal}
+                    {isAr ? 'التحقق الضريبي · ' : 'Tax Verification · '}
+                    {decoded.vatNumber} · {decoded.totalWithVat} / {decoded.vatTotal}
                   </p>
                 )}
               </div>
@@ -220,11 +221,11 @@ export function ThermalReceiptPrint({
       <DialogContent size="md">
         <DialogHeader>
           <DialogTitle className="flex items-center justify-between gap-2">
-            <span>{isAr ? 'إيصال ضريبي حراري (ZATCA)' : 'Thermal Tax Receipt'}</span>
+            <span>{isAr ? 'إيصال ضريبي حراري' : 'Thermal Tax Receipt'}</span>
             {receipt && (
               <Badge variant={receipt.isOfflinePending ? 'warning' : 'success'}>
                 {receipt.isOfflinePending
-                  ? isAr ? 'محفوظ Offline — بانتظار المزامنة' : 'Saved Offline'
+                  ? isAr ? 'محفوظ محلياً — بانتظار المزامنة' : 'Saved Offline'
                   : isAr ? 'متزامن' : 'Synced'}
               </Badge>
             )}
@@ -250,7 +251,7 @@ export function ThermalReceiptPrint({
           </Button>
           <Button type="button" onClick={() => window.print()}>
             <Printer className="h-4 w-4" />
-            <span>{isAr ? `طباعة حرارية (${receipt?.thermalWidthMm ?? 80}mm)` : 'Print Thermal Receipt'}</span>
+            <span>{isAr ? `طباعة حرارية (${receipt?.thermalWidthMm ?? 80} مم)` : `Print Thermal Receipt (${receipt?.thermalWidthMm ?? 80}mm)`}</span>
           </Button>
         </DialogFooter>
       </DialogContent>

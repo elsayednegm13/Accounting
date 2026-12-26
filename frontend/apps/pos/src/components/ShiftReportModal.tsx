@@ -104,7 +104,7 @@ export function ShiftReportModal({
       <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>
-            {isAr ? 'تقرير الجرد المرحلي (X-Report) وإغلاق الوردية (Z-Report)' : 'Shift X-Report & Z-Report Closure'}
+            {isAr ? 'الجرد المرحلي وإغلاق الوردية النهائي' : 'Interim Count & Final Shift Closure'}
           </DialogTitle>
           <DialogDescription>{session?.session_number}</DialogDescription>
         </DialogHeader>
@@ -123,8 +123,8 @@ export function ShiftReportModal({
                   <p className="font-semibold">
                     {pendingCount > 0
                       ? isAr
-                        ? `إغلاق الوردية (Z-Report) مقفول: توجد ${pendingCount} فاتورة معلّقة محلياً يجب مزامنتها أولاً.`
-                        : `Z-Report locked: ${pendingCount} pending offline order(s) must be synced first.`
+                        ? `إغلاق الوردية مقفول: توجد ${pendingCount} فاتورة معلّقة محلياً يجب مزامنتها أولاً.`
+                        : `Shift closure locked: ${pendingCount} pending offline order(s) must be synced first.`
                       : isAr
                         ? 'إغلاق الوردية يتطلب اتصالاً بالإنترنت.'
                         : 'Internet connection is required to close the shift.'}
@@ -140,7 +140,7 @@ export function ShiftReportModal({
             )}
 
             {loading ? (
-              <p className="py-4 text-center text-xs text-ink-muted">{isAr ? 'جاري حساب تقرير X-Report...' : 'Calculating X-Report...'}</p>
+              <p className="py-4 text-center text-xs text-ink-muted">{isAr ? 'جاري احتساب الجرد المرحلي للوردية...' : 'Calculating interim shift report...'}</p>
             ) : xReport ? (
               <div className="space-y-2 rounded-brand border border-edge-subtle bg-surface-muted/40 p-3.5 text-xs">
                 <div className="flex justify-between">
@@ -255,7 +255,7 @@ export function ShiftReportModal({
               data-testid="close-shift-submit-btn"
             >
               <Lock className="h-4 w-4" />
-              <span>{isAr ? 'إغلاق الوردية (Z-Report)' : 'Close Shift (Z-Report)'}</span>
+              <span>{isAr ? 'اعتماد وإغلاق الوردية' : 'Close Shift'}</span>
             </Button>
           </DialogFooter>
         </form>

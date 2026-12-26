@@ -24,6 +24,27 @@ import {
 } from '@accounting/ui';
 import { ApiError, superAdminApi, type EmailCampaignRecord, type PlanRecord } from '../lib/api';
 
+function audienceLabel(aud: EmailCampaignRecord['audience'], isAr: boolean): string {
+  const map: Record<EmailCampaignRecord['audience'], [string, string]> = {
+    all_tenants: ['جميع الشركات', 'All Companies'],
+    active_tenants: ['الشركات النشطة', 'Active Companies'],
+    trial_tenants: ['الشركات التجريبية', 'Trial Companies'],
+    plan: ['مشتركو باقة محددة', 'Specific Plan'],
+  };
+  return (map[aud] ?? [aud, aud])[isAr ? 0 : 1];
+}
+
+function campaignStatusLabel(status: EmailCampaignRecord['status'], isAr: boolean): string {
+  const map: Record<EmailCampaignRecord['status'], [string, string]> = {
+    draft: ['مسودة', 'Draft'],
+    queued: ['قيد الإرسال', 'Queued'],
+    sending: ['جاري الإرسال', 'Sending'],
+    sent: ['تم الإرسال', 'Sent'],
+    failed: ['فشل الإرسال', 'Failed'],
+  };
+  return (map[status] ?? [status, status])[isAr ? 0 : 1];
+}
+
 export function CampaignsPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
@@ -98,7 +119,7 @@ export function CampaignsPage(): React.JSX.Element {
     setDispatching(true);
     try {
       await superAdminApi.sendCampaign(dispatchTarget.id);
-      notify.success(isAr ? 'تمت جدولة الحملة للإرسال عبر Resend / Redis Queues' : 'Campaign queued for dispatch');
+      notify.success(isAr ? 'تمت جدولة الحملة للإرسال البريدي بنجاح' : 'Campaign queued for email delivery');
       setDispatchTarget(null);
       await loadAll();
     } catch (err) {
@@ -113,13 +134,14 @@ export function CampaignsPage(): React.JSX.Element {
     {
       key: 'audience',
       header: isAr ? 'الشريحة' : 'Audience',
-      cell: (row) => <Badge variant="outline">{row.audience}</Badge>,
+      cell: (row) => <Badge variant="outline">{audienceLabel(row.audience, isAr)}</Badge>,
     },
     {
       key: 'status',
       header: isAr ? 'الحالة' : 'Status',
       cell: (row) => (
         <Badge
+          dot
           variant={
             row.status === 'sent'
               ? 'success'
@@ -130,7 +152,7 @@ export function CampaignsPage(): React.JSX.Element {
                   : 'info'
           }
         >
-          {row.status}
+          {campaignStatusLabel(row.status, isAr)}
         </Badge>
       ),
     },
@@ -165,11 +187,11 @@ export function CampaignsPage(): React.JSX.Element {
   return (
     <div>
       <PageHeader
-        title={isAr ? 'الحملات والإشعارات البريدية (Resend Queues)' : 'Email Campaigns & Announcements'}
+        title={isAr ? 'الحملات والإشعارات البريدية' : 'Email Campaigns & Announcements'}
         subtitle={
           isAr
-            ? 'إرسال تحديثات المنصة والعروض الترويجية للشركات ثنائية اللغة عبر طوابير Redis.'
-            : 'Send bilingual product announcements and promotions via asynchronous Resend Redis queues.'
+            ? 'إرسال تحديثات المنصة والعروض الترويجية للشركات المشتركة باللغتين العربية والإنجليزية.'
+            : 'Send bilingual product announcements and promotions to subscribed companies.'
         }
         actions={
           <Button size="sm" onClick={() => setCreateOpen(true)}>
@@ -237,19 +259,19 @@ export function CampaignsPage(): React.JSX.Element {
                 )}
 
                 <GridItem colSpan={12} mdColSpan={6}>
-                  <Label required className="mb-1">الموضوع (عربي)</Label>
+                  <Label required className="mb-1">{isAr ? 'الموضوع (عربي)' : 'Subject (Arabic)'}</Label>
                   <Input required value={form.subject_ar} onChange={(e) => setForm((p) => ({ ...p, subject_ar: e.target.value }))} />
                 </GridItem>
                 <GridItem colSpan={12} mdColSpan={6}>
-                  <Label required className="mb-1">Subject (EN)</Label>
+                  <Label required className="mb-1">{isAr ? 'الموضوع (إنجليزي)' : 'Subject (English)'}</Label>
                   <Input dir="ltr" required value={form.subject_en} onChange={(e) => setForm((p) => ({ ...p, subject_en: e.target.value }))} />
                 </GridItem>
                 <GridItem colSpan={12} mdColSpan={6}>
-                  <Label required className="mb-1">نص الرسالة (عربي)</Label>
+                  <Label required className="mb-1">{isAr ? 'نص الرسالة (عربي)' : 'Body (Arabic)'}</Label>
                   <Textarea required value={form.body_ar} onChange={(e) => setForm((p) => ({ ...p, body_ar: e.target.value }))} />
                 </GridItem>
                 <GridItem colSpan={12} mdColSpan={6}>
-                  <Label required className="mb-1">Body (EN)</Label>
+                  <Label required className="mb-1">{isAr ? 'نص الرسالة (إنجليزي)' : 'Body (English)'}</Label>
                   <Textarea dir="ltr" required value={form.body_en} onChange={(e) => setForm((p) => ({ ...p, body_en: e.target.value }))} />
                 </GridItem>
               </Grid>
@@ -272,8 +294,8 @@ export function CampaignsPage(): React.JSX.Element {
         title={isAr ? 'تأكيد إطلاق الحملة البريدية' : 'Confirm Campaign Dispatch'}
         description={
           isAr
-            ? `سيتم جدولة إرسال "${dispatchTarget?.title}" عبر طابور Redis Queues (Resend / Mailpit).`
-            : `Queue "${dispatchTarget?.title}" for asynchronous email delivery via Redis Queues.`
+            ? `سيتم جدولة إرسال الحملة "${dispatchTarget?.title}" إلى جميع المستلمين عبر خدمة البريد الإلكتروني.`
+            : `Queue "${dispatchTarget?.title}" for asynchronous email delivery.`
         }
         confirmLabel={isAr ? 'إرسال الحملة' : 'Dispatch Now'}
         cancelLabel={isAr ? 'إلغاء' : 'Cancel'}

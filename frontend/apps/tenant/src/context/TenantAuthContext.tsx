@@ -37,6 +37,7 @@ export interface TenantAuthContextValue {
   loading: boolean;
   tenantSlug: string;
   logoObjectUrl: string | null;
+  avatarObjectUrl: string | null;
   notifications: TenantNotificationDto[];
   unreadCount: number;
   echo: TenantEchoInstance | null;
@@ -73,6 +74,7 @@ export function TenantAuthProvider({
   const [loading, setLoading] = React.useState<boolean>(initialBootstrap === undefined);
   const [tenantSlug, setTenantSlugState] = React.useState<string>(() => getActiveTenantSlug());
   const [logoObjectUrl, setLogoObjectUrl] = React.useState<string | null>(null);
+  const [avatarObjectUrl, setAvatarObjectUrl] = React.useState<string | null>(null);
   const [notifications, setNotifications] = React.useState<TenantNotificationDto[]>([]);
   const [unreadCount, setUnreadCount] = React.useState<number>(
     initialBootstrap?.unread_notifications_count ?? 0
@@ -157,6 +159,40 @@ export function TenantAuthProvider({
       }
     };
   }, [bootstrap?.tenant.branding?.logo_url]);
+
+  // Securely load private user avatar via Bearer + X-Tenant-Slug blob fetch
+  React.useEffect(() => {
+    const signedUrl = bootstrap?.user.avatar_url;
+    if (!signedUrl) {
+      setAvatarObjectUrl(null);
+      return;
+    }
+
+    let cancelled = false;
+    let createdUrl: string | null = null;
+
+    void fetchSignedFileBlobUrl(signedUrl)
+      .then((blobUrl) => {
+        if (cancelled) {
+          URL.revokeObjectURL(blobUrl);
+          return;
+        }
+        createdUrl = blobUrl;
+        setAvatarObjectUrl(blobUrl);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAvatarObjectUrl(null);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      if (createdUrl) {
+        URL.revokeObjectURL(createdUrl);
+      }
+    };
+  }, [bootstrap?.user.avatar_url]);
 
   const refreshNotifications = React.useCallback(async (): Promise<void> => {
     if (!getTenantToken()) {
@@ -329,6 +365,7 @@ export function TenantAuthProvider({
       loading,
       tenantSlug,
       logoObjectUrl,
+      avatarObjectUrl,
       notifications,
       unreadCount,
       echo,
@@ -351,6 +388,7 @@ export function TenantAuthProvider({
       loading,
       tenantSlug,
       logoObjectUrl,
+      avatarObjectUrl,
       notifications,
       unreadCount,
       echo,

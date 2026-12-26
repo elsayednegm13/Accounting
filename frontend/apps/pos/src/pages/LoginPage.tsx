@@ -20,7 +20,7 @@ export function LoginPage(): React.JSX.Element {
     setSubmitting(true);
     try {
       await login(email.trim(), password, slug.trim());
-      notify.success(isAr ? 'تم تسجيل الدخول وتحميل نسخة الكتالوج Offline بنجاح' : 'Signed in & synced offline catalog');
+      notify.success(isAr ? 'تم تسجيل الدخول وتنزيل نسخة العمل دون اتصال بنجاح' : 'Signed in & synced offline catalog');
       navigate('/shift', { replace: true });
     } catch (err) {
       notify.error(err instanceof Error ? err.message : isAr ? 'فشل تسجيل الدخول' : 'Sign in failed');
@@ -45,24 +45,24 @@ export function LoginPage(): React.JSX.Element {
         </Button>
       </div>
 
-      <div className="w-full max-w-md rounded-brand border border-edge-subtle bg-surface-card p-6 shadow-md">
+      <div className="w-full max-w-md rounded-2xl border border-edge-subtle bg-surface-card p-6 shadow-lg">
         <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-brand bg-brand-primary text-brand-primary-foreground">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-brand-primary to-brand-accent text-brand-primary-foreground shadow-sm">
             <MonitorSmartphone className="h-6 w-6" />
           </div>
           <div className="text-start">
             <h1 className="text-lg font-bold text-ink-primary">
-              {isAr ? 'نقاط البيع السحابية (Offline-First POS)' : 'Accounting Dual POS PWA'}
+              {isAr ? 'نقطة البيع الذكية — العمل دون اتصال' : 'Smart Point of Sale'}
             </h1>
             <p className="text-xs text-ink-secondary">
-              {isAr ? 'دخول الكاشير وشاشة المطبخ KDS' : 'Cashier Terminal & Live KDS Sign In'}
+              {isAr ? 'دخول أمين الصندوق وشاشة المطبخ المباشرة' : 'Cashier Terminal & Live Kitchen Display'}
             </p>
           </div>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <Label required>{isAr ? 'معرّف الشركة (Slug)' : 'Company Slug'}</Label>
+            <Label required>{isAr ? 'معرّف المنشأة' : 'Company Identifier'}</Label>
             <Input value={slug} onChange={(e) => setSlug(e.target.value)} required dir="ltr" placeholder="ofoq-trading" />
           </div>
           <div className="space-y-1.5">

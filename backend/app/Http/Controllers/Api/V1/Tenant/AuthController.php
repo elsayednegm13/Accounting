@@ -10,6 +10,7 @@ use App\Mail\TenantEmailVerificationMail;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Platform\SelfServeCheckoutService;
+use App\Services\Profile\SessionManagementService;
 use App\Services\TenantPasswordResetService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,6 +25,7 @@ class AuthController extends Controller
         private readonly TenantContext $tenantContext,
         private readonly TenantPasswordResetService $passwordResetService,
         private readonly AuditLogger $auditLogger,
+        private readonly SessionManagementService $sessionService,
     ) {}
 
     public function login(Request $request): JsonResponse
@@ -51,10 +53,12 @@ class AuthController extends Controller
         }
 
         $tokenName = $validated['device_name'] ?? 'tenant-api';
-        $plainTextToken = $user->createToken($tokenName, [
-            'guard:tenant',
-            'tenant:'.$tenant->id,
-        ])->plainTextToken;
+        $plainTextToken = $this->sessionService->issueToken(
+            $user,
+            $tokenName,
+            ['guard:tenant', 'tenant:'.$tenant->id],
+            $request
+        )->plainTextToken;
 
         $this->auditLogger->record(
             event: 'tenant.auth.login',

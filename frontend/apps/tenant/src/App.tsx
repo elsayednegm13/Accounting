@@ -13,9 +13,11 @@ import { HandoffLoginPage } from './pages/HandoffLoginPage';
 import { LoginPage } from './pages/LoginPage';
 import { PosSetupPage } from './pages/PosSetupPage';
 import { PrintTemplatesPage } from './pages/PrintTemplatesPage';
+import { ProfilePage } from './pages/ProfilePage';
 import { ReportsPage } from './pages/ReportsPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { SubscriptionBillingPage } from './pages/SubscriptionBillingPage';
 import { SupportPage } from './pages/SupportPage';
 import { TeamPage } from './pages/TeamPage';
 import { AccountingDashboardPage } from './pages/accounting/AccountingDashboardPage';
@@ -102,6 +104,8 @@ export function App(): React.JSX.Element {
                 <Route path="/settings/print-templates" element={<PrintTemplatesPage />} />
                 <Route path="/settings/excel" element={<ExcelHubPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
+                <Route path="/billing" element={<SubscriptionBillingPage />} />
+                <Route path="/profile" element={<ProfilePage />} />
                 <Route path="/branches" element={<BranchesPage />} />
                 <Route path="/team" element={<TeamPage />} />
                 <Route path="/chat" element={<ChatPage />} />

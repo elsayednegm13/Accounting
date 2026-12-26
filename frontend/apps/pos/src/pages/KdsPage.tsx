@@ -6,6 +6,40 @@ import { usePosAuth } from '../context/PosAuthContext';
 import { posApi, type PosKitchenTicketDto } from '../lib/api';
 import { createPosEchoClient } from '../lib/reverb';
 
+function kdsStatusLabel(status: PosKitchenTicketDto['status'], isAr: boolean): string {
+  const map: Record<PosKitchenTicketDto['status'], [string, string]> = {
+    pending: ['قيد الانتظار', 'Pending'],
+    preparing: ['جاري التحضير', 'Preparing'],
+    ready: ['جاهز للتقديم', 'Ready'],
+    served: ['تم التقديم', 'Served'],
+    cancelled: ['ملغى', 'Cancelled'],
+  };
+  return (map[status] ?? [status, status])[isAr ? 0 : 1];
+}
+
+function stationLabel(st: string, isAr: boolean): string {
+  const map: Record<string, [string, string]> = {
+    all: ['كل المحطات', 'All Stations'],
+    main: ['المطبخ الرئيسي', 'Main Kitchen'],
+    hot: ['القسم الساخن', 'Hot Kitchen'],
+    cold: ['القسم البارد', 'Cold Kitchen'],
+    barista: ['الباريستا والمشروبات', 'Barista & Drinks'],
+    grill: ['المشاوي', 'Grill'],
+    bakery: ['المخبوزات والحلويات', 'Bakery & Pastry'],
+  };
+  return (map[st.toLowerCase()] ?? [st, st])[isAr ? 0 : 1];
+}
+
+function serviceTypeLabel(st: string, isAr: boolean): string {
+  const map: Record<string, [string, string]> = {
+    dine_in: ['محلي', 'Dine-in'],
+    takeaway: ['سفري', 'Takeaway'],
+    delivery: ['توصيل', 'Delivery'],
+    counter: ['البيع المباشر', 'Counter'],
+  };
+  return (map[st] ?? [st, st])[isAr ? 0 : 1];
+}
+
 export function KdsPage(): React.JSX.Element {
   const navigate = useNavigate();
   const { direction } = useAccountingUi();
@@ -85,7 +119,9 @@ export function KdsPage(): React.JSX.Element {
           : prev.map((t) => (t.id === ticket.id ? res.ticket : t))
       );
       notify.success(
-        isAr ? `تم تحديث التذكرة ${ticket.ticket_number} إلى ${nextStatus}` : `Ticket ${ticket.ticket_number} -> ${nextStatus}`
+        isAr
+          ? `تم تحديث تذكرة المطبخ ${ticket.ticket_number} إلى «${kdsStatusLabel(nextStatus, true)}»`
+          : `Ticket ${ticket.ticket_number} moved to ${kdsStatusLabel(nextStatus, false)}`
       );
     } catch (err) {
       notify.error(err instanceof Error ? err.message : 'Status update failed');
@@ -102,7 +138,7 @@ export function KdsPage(): React.JSX.Element {
             <ChefHat className="h-5 w-5" />
           </div>
           <div className="text-start">
-            <h1 className="text-base font-bold">{isAr ? 'شاشة المطبخ اللحظية (Live KDS)' : 'Live Kitchen Display (KDS)'}</h1>
+            <h1 className="text-base font-bold">{isAr ? 'شاشة المطبخ المباشرة' : 'Live Kitchen Display'}</h1>
             <p className="text-xs text-ink-muted">{bootstrap?.tenant.name}</p>
           </div>
         </div>
@@ -115,7 +151,7 @@ export function KdsPage(): React.JSX.Element {
               variant={station === st ? 'primary' : 'outline'}
               onClick={() => setStation(st)}
             >
-              {st === 'all' ? (isAr ? 'كل المحطات' : 'All Stations') : st}
+              {stationLabel(st, isAr)}
             </Button>
           ))}
           <Button size="sm" variant="outline" onClick={() => void loadTickets()}>
@@ -123,7 +159,7 @@ export function KdsPage(): React.JSX.Element {
           </Button>
           <Button size="sm" variant="secondary" onClick={() => navigate('/pos')}>
             <ArrowRight className="h-4 w-4 ltr:rotate-180" />
-            <span>{isAr ? 'عودة للكاشير' : 'Back to POS'}</span>
+            <span>{isAr ? 'عودة لنقطة البيع' : 'Back to Register'}</span>
           </Button>
         </div>
       </header>
@@ -175,15 +211,19 @@ export function KdsPage(): React.JSX.Element {
                       <div className="text-start">
                         <p className="font-mono text-sm font-bold">{ticket.ticket_number}</p>
                         <p className="text-xs text-ink-muted">
-                          {ticket.station} · {ticket.table_label || ticket.service_type}
+                          {stationLabel(ticket.station, isAr)} · {ticket.table_label || serviceTypeLabel(ticket.service_type, isAr)}
                         </p>
                       </div>
                       <div className="flex flex-col items-end gap-1">
-                        <Badge variant={statusBadgeVariant} data-testid={`kds-status-${ticket.id}`}>
-                          {ticket.status}
+                        <Badge
+                          variant={statusBadgeVariant}
+                          data-testid={`kds-status-${ticket.id}`}
+                          data-status={ticket.status}
+                        >
+                          {kdsStatusLabel(ticket.status, isAr)}
                         </Badge>
                         <span className="inline-flex items-center gap-1 text-[11px] text-ink-muted tabular-nums">
-                          <Clock className="h-3 w-3" /> {elapsedMins}m
+                          <Clock className="h-3 w-3" /> {elapsedMins} {isAr ? 'د' : 'm'}
                         </span>
                       </div>
                     </div>

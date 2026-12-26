@@ -106,6 +106,7 @@ export interface TenantBootstrap {
     currency: string;
     timezone: string;
     trial_ends_at?: string | null;
+    subscription_ends_at?: string | null;
     settings: TenantSettingsData;
     features: Record<string, boolean>;
     branding: TenantBranding;
@@ -124,6 +125,9 @@ export interface TenantBootstrap {
     phone?: string | null;
     job_title?: string | null;
     locale: 'ar' | 'en';
+    theme_preference?: 'light' | 'dark' | 'system';
+    avatar_url?: string | null;
+    has_pos_pin?: boolean;
     default_branch_id?: string | null;
     default_branch?: { id: string; code: string; name_ar: string; name_en: string } | null;
     roles: TenantRoleRef[];
@@ -2743,4 +2747,122 @@ export const tenantApi = {
     apiRequest<{ return: PurchaseReturnDto }>(`/api/v1/tenant/purchasing/returns/${id}/post`, { method: 'POST' }),
   cancelPurchaseReturn: (id: string) =>
     apiRequest<{ return: PurchaseReturnDto }>(`/api/v1/tenant/purchasing/returns/${id}/cancel`, { method: 'POST' }),
+
+  // Phase 13 — Tenant User Profile, Signed Avatar & Active Sessions
+  getProfile: () => apiRequest<{ profile: TenantUserProfileDto }>('/api/v1/tenant/profile'),
+  updateProfile: (payload: {
+    name?: string;
+    phone?: string | null;
+    job_title?: string | null;
+    locale?: 'ar' | 'en';
+    theme_preference?: 'light' | 'dark' | 'system';
+  }) =>
+    apiRequest<{ profile: TenantUserProfileDto }>('/api/v1/tenant/profile', {
+      method: 'PUT',
+      body: payload,
+    }),
+  uploadProfileAvatar: (file: File) => {
+    const formData = new FormData();
+    formData.append('avatar', file);
+    return apiRequest<{ avatar_file_id: string; avatar_url: string; profile: TenantUserProfileDto }>(
+      '/api/v1/tenant/profile/avatar',
+      { method: 'POST', body: formData }
+    );
+  },
+  updateProfilePassword: (payload: {
+    current_password: string;
+    password: string;
+    password_confirmation: string;
+    revoke_other_sessions?: boolean;
+  }) =>
+    apiRequest<{ revoked_sessions_count: number }>('/api/v1/tenant/profile/password', {
+      method: 'PUT',
+      body: payload,
+    }),
+  listProfileSessions: () =>
+    apiRequest<{ sessions: TenantActiveSessionDto[] }>('/api/v1/tenant/profile/sessions'),
+  revokeProfileSession: (tokenId: string) =>
+    apiRequest<null>(`/api/v1/tenant/profile/sessions/${tokenId}`, { method: 'DELETE' }),
+  revokeOtherProfileSessions: () =>
+    apiRequest<{ revoked_count: number }>('/api/v1/tenant/profile/sessions/revoke-others', {
+      method: 'POST',
+    }),
+
+  // Phase 13 — Tenant Subscription & Platform Billing Invoices
+  listBillingInvoices: () =>
+    apiRequest<{
+      invoices: TenantBillingInvoiceDto[];
+      subscription?: TenantSubscriptionDto | null;
+    }>('/api/v1/tenant/billing/invoices'),
+  downloadBillingInvoicePdf: (invoiceId: string, invoiceNumber: string) =>
+    downloadAuthenticatedBinary(`/api/v1/tenant/billing/invoices/${invoiceId}/pdf`, `${invoiceNumber}.pdf`),
 };
+
+export interface TenantUserProfileDto {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string | null;
+  job_title?: string | null;
+  locale: 'ar' | 'en';
+  theme_preference: 'light' | 'dark' | 'system';
+  avatar_file_id?: string | null;
+  avatar_url?: string | null;
+  default_branch_id?: string | null;
+  default_branch?: { id: string; code: string; name_ar: string; name_en: string } | null;
+  roles: TenantRoleRef[];
+  can_override_pos: boolean;
+  has_pos_pin: boolean;
+  active_sessions_count: number;
+}
+
+export interface TenantActiveSessionDto {
+  id: string;
+  name: string;
+  device_label: string;
+  device_type: 'desktop' | 'mobile' | 'tablet' | string;
+  ip_address?: string | null;
+  last_used_at?: string | null;
+  created_at?: string | null;
+  is_current: boolean;
+}
+
+export interface TenantSubscriptionDto {
+  id: string;
+  billing_cycle: 'monthly' | 'yearly';
+  status: 'trial' | 'active' | 'past_due' | 'cancelled' | 'expired';
+  price_amount: string;
+  currency: string;
+  starts_at: string;
+  ends_at: string;
+  auto_renew: boolean;
+  plan?: { id: string; code: string; name_ar: string; name_en: string; price_monthly?: string; price_yearly?: string; currency?: string } | null;
+}
+
+export interface TenantBillingInvoiceDto {
+  id: string;
+  invoice_number: string;
+  status: 'draft' | 'issued' | 'paid' | 'overdue' | 'void';
+  issue_date: string;
+  due_date: string;
+  paid_at?: string | null;
+  currency: string;
+  subtotal: string;
+  tax_rate: string;
+  tax_amount: string;
+  total: string;
+  recipient_email: string;
+  payment_gateway_code?: string | null;
+  payment_reference?: string | null;
+  line_items: Array<{
+    description_ar: string;
+    description_en: string;
+    quantity: string;
+    unit_price: string;
+    subtotal?: string;
+    total?: string;
+  }>;
+  notes_ar?: string | null;
+  notes_en?: string | null;
+  plan?: { id: string; code: string; name_ar: string; name_en: string } | null;
+}

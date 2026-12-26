@@ -6,6 +6,7 @@ use App\Core\Http\ApiResponse;
 use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
 use App\Models\PlatformInvoice;
+use App\Models\PlatformSubscription;
 use App\Models\Tenant;
 use App\Services\Platform\PlatformInvoicePdfService;
 use Illuminate\Http\JsonResponse;
@@ -30,8 +31,15 @@ class BillingInvoiceController extends Controller
             ->orderByDesc('created_at')
             ->get();
 
+        $subscription = PlatformSubscription::query()
+            ->with('plan:id,code,name_ar,name_en,price_monthly,price_yearly,currency')
+            ->where('tenant_id', $tenant->id)
+            ->orderByDesc('starts_at')
+            ->first();
+
         return ApiResponse::success([
             'invoices' => $invoices,
+            'subscription' => $subscription,
         ], 'Tenant subscription invoices fetched.');
     }
 

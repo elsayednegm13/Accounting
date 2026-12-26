@@ -304,8 +304,8 @@ export function PosTerminalPage(): React.JSX.Element {
       notify.success(
         outcome.offline
           ? isAr
-            ? `تم حفظ الفاتورة محلياً Offline (${outcome.receipt.receiptNumber}) وتوليد رمز ZATCA QR`
-            : `Order saved offline (${outcome.receipt.receiptNumber}) with local ZATCA QR`
+            ? `تم حفظ الفاتورة محلياً دون اتصال (${outcome.receipt.receiptNumber}) وتوليد رمز التحقق الضريبي`
+            : `Order saved offline (${outcome.receipt.receiptNumber}) with local tax code`
           : isAr
             ? `تمت الفاتورة بنجاح (${outcome.receipt.receiptNumber})`
             : `Sale completed (${outcome.receipt.receiptNumber})`
@@ -322,7 +322,7 @@ export function PosTerminalPage(): React.JSX.Element {
     const db = getPosDb(tenantSlug);
     const held: LocalHeldOrderRecord = {
       id: generateUuid(),
-      label: selectedTable ? `${selectedTable.code} — ${selectedTable.name_ar}` : `Hold #${heldOrders.length + 1}`,
+      label: selectedTable ? `${selectedTable.code} — ${selectedTable.name_ar}` : isAr ? `طلب معلّق #${heldOrders.length + 1}` : `Held Order #${heldOrders.length + 1}`,
       contactId: contactId || null,
       serviceType,
       tableId: selectedTable?.id ?? null,
@@ -426,8 +426,8 @@ export function PosTerminalPage(): React.JSX.Element {
       {/* POS Top Focus Bar */}
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-edge-subtle bg-surface-card px-3 py-2 shadow-xs">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-brand bg-brand-primary text-xs font-bold text-brand-primary-foreground">
-            POS
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-primary to-brand-accent text-xs font-bold text-brand-primary-foreground shadow-xs">
+            {isAr ? 'بيع' : 'POS'}
           </div>
           <div className="min-w-0 text-start">
             <p className="truncate text-xs font-bold text-ink-primary">
@@ -445,7 +445,7 @@ export function PosTerminalPage(): React.JSX.Element {
             className="gap-1"
           >
             {isOnline ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
-            <span>{isOnline ? (isAr ? 'متصل' : 'Online') : isAr ? 'غير متصل (Offline)' : 'Offline'}</span>
+            <span>{isOnline ? (isAr ? 'متصل' : 'Online') : isAr ? 'غير متصل — العمل دون اتصال' : 'Offline Mode'}</span>
           </Badge>
 
           {pendingCount > 0 && (
@@ -500,7 +500,7 @@ export function PosTerminalPage(): React.JSX.Element {
           {fnbEnabled && (
             <Button size="sm" variant="outline" onClick={() => navigate('/kds')}>
               <ChefHat className="h-3.5 w-3.5" />
-              <span>KDS</span>
+              <span>{isAr ? 'شاشة المطبخ' : 'Kitchen Display'}</span>
             </Button>
           )}
 
@@ -541,7 +541,7 @@ export function PosTerminalPage(): React.JSX.Element {
                     }
                   }
                 }}
-                placeholder={isAr ? 'ابحث بالاسم أو امسح الباركود (SKU / Barcode)...' : 'Search name or scan barcode...'}
+                placeholder={isAr ? 'ابحث باسم الصنف أو امسح الباركود...' : 'Search item name or scan barcode...'}
                 className="ps-9 h-10"
               />
             </div>
@@ -915,7 +915,7 @@ export function PosTerminalPage(): React.JSX.Element {
       <Dialog open={heldModalOpen} onOpenChange={setHeldModalOpen}>
         <DialogContent size="md">
           <DialogHeader>
-            <DialogTitle>{isAr ? 'الفواتير المعلّقة (Hold Orders)' : 'Held Orders'}</DialogTitle>
+            <DialogTitle>{isAr ? 'الفواتير المعلّقة' : 'Held Orders'}</DialogTitle>
           </DialogHeader>
           <DialogBody className="space-y-2">
             {heldOrders.length === 0 ? (
@@ -974,7 +974,15 @@ export function PosTerminalPage(): React.JSX.Element {
                       >
                         <div className="flex w-full items-center justify-between">
                           <span className="font-mono text-xs font-bold">{tbl.code}</span>
-                          <Badge variant={tbl.status === 'available' ? 'success' : 'warning'}>{tbl.status}</Badge>
+                          <Badge variant={tbl.status === 'available' ? 'success' : 'warning'}>
+                            {tbl.status === 'available'
+                              ? isAr ? 'متاحة' : 'Available'
+                              : tbl.status === 'occupied'
+                                ? isAr ? 'مشغولة' : 'Occupied'
+                                : tbl.status === 'reserved'
+                                  ? isAr ? 'محجوزة' : 'Reserved'
+                                  : isAr ? 'تنظيف' : 'Cleaning'}
+                          </Badge>
                         </div>
                         <span className="text-xs font-medium">{isAr ? tbl.name_ar : tbl.name_en}</span>
                       </button>

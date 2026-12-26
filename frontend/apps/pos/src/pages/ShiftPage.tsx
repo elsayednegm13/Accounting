@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChefHat, LogOut, MonitorSmartphone, Play, RefreshCw, Wifi, WifiOff } from 'lucide-react';
+import { getPosRegisterModeLabel } from '@accounting/shared';
 import {
   Badge,
   Button,
@@ -79,7 +80,7 @@ export function ShiftPage(): React.JSX.Element {
             {hasFeature('pos_fnb') && (
               <Button size="sm" variant="outline" onClick={() => navigate('/kds')}>
                 <ChefHat className="h-4 w-4" />
-                <span>{isAr ? 'شاشة المطبخ KDS' : 'Open KDS'}</span>
+                <span>{isAr ? 'شاشة المطبخ' : 'Kitchen Display'}</span>
               </Button>
             )}
             <Button size="sm" variant="outline" onClick={() => void refreshSnapshot()}>
@@ -99,15 +100,15 @@ export function ShiftPage(): React.JSX.Element {
           </div>
         </header>
 
-        <section className="rounded-brand border border-edge-subtle bg-surface-card p-5 space-y-4">
+        <section className="rounded-2xl border border-edge-subtle bg-surface-card p-5 space-y-4 shadow-[var(--shadow-card)]">
           <h2 className="text-sm font-bold text-ink-primary text-start">
-            {isAr ? '1. اختر جهاز الكاشير (Register)' : '1. Select POS Register'}
+            {isAr ? '1. اختر جهاز نقطة البيع' : '1. Select Point of Sale Register'}
           </h2>
           {registers.length === 0 ? (
             <p className="py-6 text-center text-sm text-ink-muted">
               {isAr
-                ? 'لا توجد أجهزة كاشير مهيّأة بعد. قم بإضافة جهاز من بوابة الشركة (/pos/setup).'
-                : 'No POS registers configured yet. Add one in the Tenant Portal (/pos/setup).'}
+                ? 'لا توجد أجهزة نقطة بيع مهيّأة بعد. قم بإضافة جهاز من إعدادات نقاط البيع في بوابة المنشأة.'
+                : 'No registers configured yet. Add one from Point of Sale Setup in the Company Portal.'}
             </p>
           ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -118,7 +119,7 @@ export function ShiftPage(): React.JSX.Element {
                     key={reg.id}
                     type="button"
                     onClick={() => void selectRegister(reg)}
-                    className={`flex flex-col gap-1.5 rounded-brand border p-4 text-start transition-colors cursor-pointer ${
+                    className={`flex flex-col gap-1.5 rounded-xl border p-4 text-start transition-colors cursor-pointer ${
                       selected
                         ? 'border-brand-primary bg-brand-primary-soft/50'
                         : 'border-edge-subtle bg-surface-card hover:bg-surface-muted'
@@ -126,11 +127,11 @@ export function ShiftPage(): React.JSX.Element {
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-mono text-xs font-bold text-brand-primary">{reg.code}</span>
-                      <Badge variant="info" className="uppercase">{reg.mode}</Badge>
+                      <Badge variant="info">{getPosRegisterModeLabel(reg.mode, isAr ? 'ar' : 'en')}</Badge>
                     </div>
                     <p className="text-sm font-semibold text-ink-primary">{isAr ? reg.name_ar : reg.name_en}</p>
                     <p className="text-xs text-ink-muted">
-                      {reg.branch ? (isAr ? reg.branch.name_ar : reg.branch.name_en) : ''} · {reg.thermal_width_mm}mm
+                      {reg.branch ? (isAr ? reg.branch.name_ar : reg.branch.name_en) : ''} · {reg.thermal_width_mm} {isAr ? 'مم' : 'mm'}
                     </p>
                   </button>
                 );
@@ -140,9 +141,9 @@ export function ShiftPage(): React.JSX.Element {
         </section>
 
         {activeRegister && (
-          <section className="rounded-brand border border-edge-subtle bg-surface-card p-5 space-y-4">
+          <section className="rounded-2xl border border-edge-subtle bg-surface-card p-5 space-y-4 shadow-[var(--shadow-card)]">
             <h2 className="text-sm font-bold text-ink-primary text-start">
-              {isAr ? '2. حالة الوردية (Shift)' : '2. Shift Session'}
+              {isAr ? '2. حالة الوردية الحالية' : '2. Shift Session'}
             </h2>
 
             {openSession ? (

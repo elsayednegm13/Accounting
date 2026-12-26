@@ -188,9 +188,9 @@ export function CheckoutModal({
                   }
                   className="col-span-5 h-10 rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
                 >
-                  <option value="cash">{isAr ? 'نقدي (Cash)' : 'Cash'}</option>
-                  <option value="mada">{isAr ? 'مدى (Mada)' : 'Mada'}</option>
-                  <option value="card">{isAr ? 'بطاقة ائتمان (Card)' : 'Card'}</option>
+                  <option value="cash">{isAr ? 'نقدي' : 'Cash'}</option>
+                  <option value="mada">{isAr ? 'بطاقة مدى' : 'Mada'}</option>
+                  <option value="card">{isAr ? 'بطاقة ائتمانية' : 'Credit Card'}</option>
                 </select>
                 <Input
                   type="number"

@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\V1\SuperAdmin\NotificationController as SuperAdminN
 use App\Http\Controllers\Api\V1\SuperAdmin\PaymentGatewayController as SuperAdminPaymentGatewayController;
 use App\Http\Controllers\Api\V1\SuperAdmin\PlanController as SuperAdminPlanController;
 use App\Http\Controllers\Api\V1\SuperAdmin\PlatformInvoiceController as SuperAdminPlatformInvoiceController;
+use App\Http\Controllers\Api\V1\SuperAdmin\ProfileController as SuperAdminProfileController;
 use App\Http\Controllers\Api\V1\SuperAdmin\SubscriptionController as SuperAdminSubscriptionController;
 use App\Http\Controllers\Api\V1\SuperAdmin\SupportTicketController as SuperAdminSupportTicketController;
 use App\Http\Controllers\Api\V1\SuperAdmin\TenantController as SuperAdminTenantController;
@@ -57,6 +58,7 @@ use App\Http\Controllers\Api\V1\Tenant\Pos\PosSessionController as TenantPosSess
 use App\Http\Controllers\Api\V1\Tenant\Pos\PosSyncController as TenantPosSyncController;
 use App\Http\Controllers\Api\V1\Tenant\Print\DocumentPrintController as TenantDocumentPrintController;
 use App\Http\Controllers\Api\V1\Tenant\Print\PrintTemplateController as TenantPrintTemplateController;
+use App\Http\Controllers\Api\V1\Tenant\ProfileController as TenantProfileController;
 use App\Http\Controllers\Api\V1\Tenant\Purchasing\PurchaseBillController as TenantPurchaseBillController;
 use App\Http\Controllers\Api\V1\Tenant\Purchasing\PurchaseOrderController as TenantPurchaseOrderController;
 use App\Http\Controllers\Api\V1\Tenant\Purchasing\PurchaseReturnController as TenantPurchaseReturnController;
@@ -188,8 +190,24 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/notifications', [SuperAdminNotificationController::class, 'index'])->name('notifications.index');
             Route::post('/notifications/read-all', [SuperAdminNotificationController::class, 'markAllRead'])->name('notifications.read-all');
             Route::post('/notifications/{notification}/read', [SuperAdminNotificationController::class, 'markRead'])->name('notifications.read');
+
+            // Phase 13 — Super Admin Profile, Avatar & Active Sessions
+            Route::get('/profile', [SuperAdminProfileController::class, 'show'])->name('profile.show');
+            Route::put('/profile', [SuperAdminProfileController::class, 'update'])->name('profile.update');
+            Route::post('/profile/avatar', [SuperAdminProfileController::class, 'uploadAvatar'])
+                ->middleware('throttle:heavy-io')
+                ->name('profile.avatar.upload');
+            Route::put('/profile/password', [SuperAdminProfileController::class, 'updatePassword'])->name('profile.password');
+            Route::get('/profile/sessions', [SuperAdminProfileController::class, 'sessions'])->name('profile.sessions.index');
+            Route::delete('/profile/sessions/{tokenId}', [SuperAdminProfileController::class, 'revokeSession'])->name('profile.sessions.revoke');
+            Route::post('/profile/sessions/revoke-others', [SuperAdminProfileController::class, 'revokeOtherSessions'])->name('profile.sessions.revoke-others');
         });
     });
+
+    // Signed Temporary Download Route for Super Admin Avatars (HMAC-signed + nosniff)
+    Route::get('/super-admin/profile/avatar/{admin}', [SuperAdminProfileController::class, 'showAvatar'])
+        ->middleware('signed')
+        ->name('api.v1.super_admin.profile.avatar.show');
 
     // Tenant Portal Endpoints (Strict Tenant Resolution + PostgreSQL RLS + `tenant` Guard)
     Route::prefix('tenant')
@@ -236,6 +254,17 @@ Route::prefix('v1')->group(function (): void {
 
                 // Tenant Hub Bootstrap
                 Route::get('/bootstrap', TenantBootstrapController::class)->name('bootstrap');
+
+                // Phase 13 — Tenant User Profile, Avatar & Active Sessions
+                Route::get('/profile', [TenantProfileController::class, 'show'])->name('profile.show');
+                Route::put('/profile', [TenantProfileController::class, 'update'])->name('profile.update');
+                Route::post('/profile/avatar', [TenantProfileController::class, 'uploadAvatar'])
+                    ->middleware('throttle:heavy-io')
+                    ->name('profile.avatar.upload');
+                Route::put('/profile/password', [TenantProfileController::class, 'updatePassword'])->name('profile.password');
+                Route::get('/profile/sessions', [TenantProfileController::class, 'sessions'])->name('profile.sessions.index');
+                Route::delete('/profile/sessions/{tokenId}', [TenantProfileController::class, 'revokeSession'])->name('profile.sessions.revoke');
+                Route::post('/profile/sessions/revoke-others', [TenantProfileController::class, 'revokeOtherSessions'])->name('profile.sessions.revoke-others');
 
                 // Company Settings & Branding
                 Route::get('/settings', [TenantSettingsController::class, 'show'])

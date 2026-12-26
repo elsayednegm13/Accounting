@@ -6,6 +6,7 @@ use App\Core\Audit\AuditLogger;
 use App\Core\Http\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Models\SuperAdmin;
+use App\Services\Profile\SessionManagementService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -13,7 +14,8 @@ use Illuminate\Support\Facades\Hash;
 class AuthController extends Controller
 {
     public function __construct(
-        private readonly AuditLogger $auditLogger
+        private readonly AuditLogger $auditLogger,
+        private readonly SessionManagementService $sessionService,
     ) {}
 
     public function login(Request $request): JsonResponse
@@ -40,7 +42,12 @@ class AuthController extends Controller
         $admin->forceFill(['last_login_at' => now()])->save();
 
         $tokenName = $validated['device_name'] ?? 'super-admin-api';
-        $plainTextToken = $admin->createToken($tokenName, ['guard:super_admin'])->plainTextToken;
+        $plainTextToken = $this->sessionService->issueToken(
+            $admin,
+            $tokenName,
+            ['guard:super_admin'],
+            $request
+        )->plainTextToken;
 
         $this->auditLogger->record(
             event: 'super_admin.auth.login',
@@ -57,6 +64,11 @@ class AuthController extends Controller
                 'id' => $admin->id,
                 'name' => $admin->name,
                 'email' => $admin->email,
+                'phone' => $admin->phone,
+                'job_title' => $admin->job_title,
+                'locale' => $admin->locale ?: 'ar',
+                'theme_preference' => $admin->theme_preference ?: 'system',
+                'avatar_url' => $this->sessionService->buildSuperAdminAvatarUrl($admin),
                 'is_active' => $admin->is_active,
                 'last_login_at' => $admin->last_login_at?->toIso8601String(),
             ],
@@ -73,6 +85,11 @@ class AuthController extends Controller
                 'id' => $admin->id,
                 'name' => $admin->name,
                 'email' => $admin->email,
+                'phone' => $admin->phone,
+                'job_title' => $admin->job_title,
+                'locale' => $admin->locale ?: 'ar',
+                'theme_preference' => $admin->theme_preference ?: 'system',
+                'avatar_url' => $this->sessionService->buildSuperAdminAvatarUrl($admin),
                 'is_active' => $admin->is_active,
                 'last_login_at' => $admin->last_login_at?->toIso8601String(),
             ],

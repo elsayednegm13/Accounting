@@ -18,6 +18,7 @@ import {
   Repeat,
   ShieldCheck,
   Sun,
+  UserCircle2,
 } from 'lucide-react';
 import { formatHumanDateTime } from '@accounting/shared';
 import { AppShell, Badge, Button, notify, PageTransition, useAccountingUi } from '@accounting/ui';
@@ -106,6 +107,7 @@ export function SuperAdminLayout(): React.JSX.Element {
       items: [
         { to: '/cms', labelAr: 'الموقع التعريفي والهوية', labelEn: 'Website & Branding', icon: Globe },
         { to: '/integrations', labelAr: 'بوابات الدفع والبريد', labelEn: 'Payments & Mail', icon: CreditCard },
+        { to: '/profile', labelAr: 'الملف الشخصي والأمان', labelEn: 'Profile & Security', icon: UserCircle2 },
       ],
     },
   ];
@@ -201,10 +203,27 @@ export function SuperAdminLayout(): React.JSX.Element {
       }
       sidebarFooter={
         <div className="flex items-center justify-between gap-2 px-1">
-          <div className="min-w-0 flex-1 text-start">
-            <div className="truncate text-xs font-semibold text-ink-primary">{admin?.name}</div>
-            <div className="truncate text-[11px] text-ink-muted">{admin?.email}</div>
-          </div>
+          <button
+            type="button"
+            onClick={() => navigate('/profile')}
+            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1.5 text-start transition-colors hover:bg-surface-muted cursor-pointer"
+          >
+            {admin?.avatar_url ? (
+              <img
+                src={admin.avatar_url}
+                alt={admin.name}
+                className="h-8 w-8 shrink-0 rounded-lg object-cover border border-edge-subtle"
+              />
+            ) : (
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-primary-soft text-xs font-bold text-brand-primary">
+                {(admin?.name ?? 'A').trim().charAt(0).toUpperCase()}
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-xs font-semibold text-ink-primary">{admin?.name}</div>
+              <div className="truncate text-[11px] text-ink-muted">{admin?.email}</div>
+            </div>
+          </button>
           <Button
             variant="ghost"
             size="icon"
@@ -314,6 +333,19 @@ export function SuperAdminLayout(): React.JSX.Element {
               )}
             </div>
 
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => navigate('/profile')}
+              aria-label={isAr ? 'الملف الشخصي' : 'Profile'}
+            >
+              {admin?.avatar_url ? (
+                <img src={admin.avatar_url} alt={admin.name} className="h-5 w-5 rounded-full object-cover" />
+              ) : (
+                <UserCircle2 className="h-4 w-4" />
+              )}
+              <span className="hidden md:inline">{isAr ? 'الملف الشخصي' : 'Profile'}</span>
+            </Button>
             <Button variant="outline" size="sm" onClick={toggleDirection}>
               <Languages className="h-3.5 w-3.5" />
               {isAr ? 'EN' : 'عربي'}

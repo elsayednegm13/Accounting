@@ -31,7 +31,7 @@ export function LoginPage(): React.JSX.Element {
     setSubmitting(true);
     try {
       await login(email, password);
-      notify.success(isAr ? 'تم تسجيل الدخول إلى بوابة السوبر أدمن' : 'Signed in to Super Admin portal');
+      notify.success(isAr ? 'تم تسجيل الدخول إلى بوابة إدارة المنصة بنجاح' : 'Signed in to Platform Admin portal');
       navigate('/', { replace: true });
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : isAr ? 'تعذر تسجيل الدخول' : 'Sign-in failed';
@@ -57,16 +57,16 @@ export function LoginPage(): React.JSX.Element {
         </Button>
       </div>
 
-      <Card className="w-full max-w-md">
+      <Card className="w-full max-w-md shadow-lg border-edge-subtle">
         <CardHeader>
-          <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-brand bg-brand-primary text-brand-primary-foreground">
+          <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-brand-primary to-brand-accent text-brand-primary-foreground shadow-sm">
             <ShieldCheck className="h-6 w-6" />
           </div>
-          <CardTitle>{isAr ? 'تسجيل دخول السوبر أدمن' : 'Super Admin Sign In'}</CardTitle>
+          <CardTitle>{isAr ? 'تسجيل دخول المشرف العام' : 'Platform Admin Sign In'}</CardTitle>
           <CardDescription>
             {isAr
-              ? 'بوابة إدارة المنصة المركزية والباقات والشركات (جلسة منفصلة ومعزولة).'
-              : 'Central platform management portal (isolated super_admin guard).'}
+              ? 'بوابة إدارة المنصة المركزية والباقات والشركات والاشتراكات بجلسة آمنة ومعزولة.'
+              : 'Central platform management portal for companies, plans, and billing.'}
           </CardDescription>
         </CardHeader>
         <CardContent>

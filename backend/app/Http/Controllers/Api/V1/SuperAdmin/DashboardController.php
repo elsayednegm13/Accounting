@@ -85,6 +85,9 @@ class DashboardController extends Controller
             ->limit(5)
             ->get();
 
+        // Monthly revenue & new subscriptions trend across the last 6 months (exact bcmath)
+        $monthlyTrend = $this->buildMonthlyRevenueTrend();
+
         return ApiResponse::success([
             'metrics' => [
                 'total_tenants' => $totalTenants,
@@ -103,8 +106,71 @@ class DashboardController extends Controller
             'tenants_by_status' => $tenantsByStatus,
             'open_tickets_by_department' => $ticketsByDepartment,
             'tickets_by_source' => $ticketsBySource,
+            'monthly_revenue_trend' => $monthlyTrend,
             'recent_tenants' => $recentTenants,
             'recent_tickets' => $recentTickets,
         ], 'Platform dashboard loaded.');
+    }
+
+    /**
+     * Build chronological 6-month revenue & tenant-growth series for dashboard area chart.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function buildMonthlyRevenueTrend(): array
+    {
+        $arabicMonths = [
+            1 => 'يناير', 2 => 'فبراير', 3 => 'مارس', 4 => 'أبريل',
+            5 => 'مايو', 6 => 'يونيو', 7 => 'يوليو', 8 => 'أغسطس',
+            9 => 'سبتمبر', 10 => 'أكتوبر', 11 => 'نوفمبر', 12 => 'ديسمبر',
+        ];
+
+        $startMonth = now()->startOfMonth()->subMonths(5);
+        $paidInvoices = PlatformInvoice::query()
+            ->where('status', PlatformInvoice::STATUS_PAID)
+            ->where(static function ($q) use ($startMonth): void {
+                $q->where('paid_at', '>=', $startMonth)
+                    ->orWhere(static function ($q2) use ($startMonth): void {
+                        $q2->whereNull('paid_at')->where('issue_date', '>=', $startMonth->toDateString());
+                    });
+            })
+            ->get(['total', 'paid_at', 'issue_date']);
+
+        $tenants = Tenant::query()
+            ->where('created_at', '>=', $startMonth)
+            ->get(['created_at']);
+
+        $revenueByYm = [];
+        $invoicesByYm = [];
+        foreach ($paidInvoices as $inv) {
+            $ym = $inv->paid_at ? $inv->paid_at->format('Y-m') : $inv->issue_date->format('Y-m');
+            $revenueByYm[$ym] = bcadd($revenueByYm[$ym] ?? '0.0000', (string) $inv->total, 4);
+            $invoicesByYm[$ym] = ($invoicesByYm[$ym] ?? 0) + 1;
+        }
+
+        $tenantsByYm = [];
+        foreach ($tenants as $t) {
+            if ($t->created_at !== null) {
+                $ym = $t->created_at->format('Y-m');
+                $tenantsByYm[$ym] = ($tenantsByYm[$ym] ?? 0) + 1;
+            }
+        }
+
+        $series = [];
+        for ($i = 5; $i >= 0; $i--) {
+            $cursor = now()->startOfMonth()->subMonths($i);
+            $ym = $cursor->format('Y-m');
+            $m = (int) $cursor->format('n');
+            $series[] = [
+                'month' => $ym,
+                'label_ar' => ($arabicMonths[$m] ?? $ym).' '.$cursor->format('Y'),
+                'label_en' => $cursor->format('M Y'),
+                'revenue' => $revenueByYm[$ym] ?? '0.0000',
+                'invoices_count' => $invoicesByYm[$ym] ?? 0,
+                'new_tenants' => $tenantsByYm[$ym] ?? 0,
+            ];
+        }
+
+        return $series;
     }
 }
