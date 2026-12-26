@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { AlertTriangle, CheckCircle2, Palette, Save, ShieldCheck, Upload } from 'lucide-react';
+import { AlertTriangle, Boxes, CheckCircle2, Palette, Save, ShieldCheck, Upload } from 'lucide-react';
 import { evaluateBrandColor, isValidHexColor } from '@accounting/shared';
 import {
   Badge,
@@ -47,6 +47,12 @@ export function SettingsPage(): React.JSX.Element {
   const [hijriEnabled, setHijriEnabled] = React.useState(
     Boolean(bootstrap?.tenant.settings?.hijri_enabled ?? true)
   );
+  const [allowNegativeStock, setAllowNegativeStock] = React.useState(
+    Boolean(bootstrap?.tenant.settings?.allow_negative_stock ?? false)
+  );
+  const [defaultExpiryAlertDays, setDefaultExpiryAlertDays] = React.useState(
+    String(bootstrap?.tenant.settings?.default_expiry_alert_days ?? 60)
+  );
   const [primaryColor, setPrimaryColor] = React.useState(
     bootstrap?.tenant.branding?.primary_color ?? '#0F766E'
   );
@@ -76,6 +82,8 @@ export function SettingsPage(): React.JSX.Element {
     setCurrency(bootstrap.tenant.currency);
     setTimezone(bootstrap.tenant.timezone);
     setHijriEnabled(Boolean(bootstrap.tenant.settings?.hijri_enabled ?? true));
+    setAllowNegativeStock(Boolean(bootstrap.tenant.settings?.allow_negative_stock ?? false));
+    setDefaultExpiryAlertDays(String(bootstrap.tenant.settings?.default_expiry_alert_days ?? 60));
     setPrimaryColor(bootstrap.tenant.branding?.primary_color ?? '#0F766E');
     setAccentColor(bootstrap.tenant.branding?.accent_color ?? '#0284C7');
     setLogoFileId(bootstrap.tenant.branding?.logo_file_id ?? null);
@@ -148,6 +156,8 @@ export function SettingsPage(): React.JSX.Element {
           vat_number: vatNumber.trim() || null,
           cr_number: crNumber.trim() || null,
           hijri_enabled: hijriEnabled,
+          allow_negative_stock: allowNegativeStock,
+          default_expiry_alert_days: Math.max(1, Math.min(365, Number(defaultExpiryAlertDays) || 60)),
           national_address: {
             city: city.trim(),
             street: street.trim(),
@@ -483,6 +493,66 @@ export function SettingsPage(): React.JSX.Element {
                       : 'Enable Hijri calendar alongside Gregorian dates on invoices'}
                   </span>
                 </label>
+              </GridItem>
+            </Grid>
+          </SectionCard>
+
+          <SectionCard
+            className="mt-5"
+            title={isAr ? 'سياسة المخزون وتنبيهات الصلاحية' : 'Inventory & Expiry Policies'}
+            description={
+              isAr
+                ? 'تحكم في السماح بالبيع عند نفاد المخزون وعدد الأيام الاستباقية لتنبيهات انتهاء الصلاحية.'
+                : 'Configure negative-stock selling policy and proactive expiry alert threshold.'
+            }
+          >
+            <Grid cols={12} gap="md">
+              <GridItem colSpan={12} mdColSpan={7}>
+                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-edge-subtle bg-surface-muted/40 p-4 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={allowNegativeStock}
+                    disabled={!canManage}
+                    onChange={(e) => setAllowNegativeStock(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 accent-brand-primary"
+                  />
+                  <div className="space-y-1 text-start">
+                    <div className="flex items-center gap-2 font-semibold text-ink-primary">
+                      <Boxes className="h-4 w-4 text-brand-primary" />
+                      <span>
+                        {isAr
+                          ? 'السماح بالبيع عند نفاد المخزون (الرصيد السالب)'
+                          : 'Allow selling when out of stock (Negative Stock)'}
+                      </span>
+                    </div>
+                    <p className="text-xs leading-relaxed text-ink-secondary">
+                      {isAr
+                        ? 'مغلق افتراضياً لحماية دقة التكلفة والمخزون. عند التفعيل يُسمح بإصدار الفواتير حتى مع نفاد الكمية وتُصحّح التكلفة تلقائياً عند التوريد اللاحق.'
+                        : 'Disabled by default for strict stock control. When enabled, sales may proceed below zero and average cost recovers cleanly on the next stock receipt.'}
+                    </p>
+                  </div>
+                </label>
+              </GridItem>
+
+              <GridItem colSpan={12} mdColSpan={5}>
+                <Label htmlFor="default-expiry-alert-days">
+                  {isAr ? 'التنبيه قبل انتهاء الصلاحية بـ (يوم)' : 'Alert Before Expiry (Days)'}
+                </Label>
+                <Input
+                  id="default-expiry-alert-days"
+                  type="number"
+                  min={1}
+                  max={365}
+                  disabled={!canManage}
+                  value={defaultExpiryAlertDays}
+                  onChange={(e) => setDefaultExpiryAlertDays(e.target.value)}
+                  className="mt-1.5 tabular-nums"
+                />
+                <p className="mt-1.5 text-xs text-ink-muted">
+                  {isAr
+                    ? 'تُبرز التشغيلات القريبة من الانتهاء داخل رادار الصلاحية تلقائياً.'
+                    : 'Batches expiring within this window are highlighted in the Expiry Radar.'}
+                </p>
               </GridItem>
             </Grid>
           </SectionCard>

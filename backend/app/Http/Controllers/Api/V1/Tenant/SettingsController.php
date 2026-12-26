@@ -65,6 +65,8 @@ class SettingsController extends Controller
             'settings.national_address' => ['nullable', 'array'],
             'settings.hijri_enabled' => ['nullable', 'boolean'],
             'settings.vat_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'settings.allow_negative_stock' => ['nullable', 'boolean'],
+            'settings.default_expiry_alert_days' => ['nullable', 'integer', 'min:1', 'max:365'],
             'branding' => ['sometimes', 'array'],
             'branding.primary_color' => ['nullable', 'string', 'regex:/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/'],
             'branding.accent_color' => ['nullable', 'string', 'regex:/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/'],

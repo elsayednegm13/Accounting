@@ -213,4 +213,111 @@ class AccountingBootstrapService
 
         return $fiscalYear->load('periods');
     }
+
+    /**
+     * Idempotently guarantee core inventory ledger accounts exist for any existing or newly provisioned tenant.
+     *
+     * @return array{inventory: Account, in_transit: Account, loss: Account, gain: Account}
+     */
+    public function ensureInventorySystemAccounts(Tenant $tenant): array
+    {
+        $currency = $tenant->currency ?: 'SAR';
+
+        $inventoryParent = Account::query()->where('code', '1130')->first();
+        $revenueParent = Account::query()->where('code', '4000')->first();
+        $cogsParent = Account::query()->where('code', '5100')->first()
+            ?: Account::query()->where('code', '5000')->first();
+
+        /** @var Account $inventory */
+        $inventory = Account::query()
+            ->where('sub_type', 'inventory')
+            ->where('is_group', false)
+            ->orderBy('code')
+            ->first()
+            ?? Account::query()->create([
+                'parent_id' => $inventoryParent?->id,
+                'code' => '1131',
+                'name_ar' => 'مخزون البضاعة',
+                'name_en' => 'Merchandise Inventory',
+                'type' => 'asset',
+                'sub_type' => 'inventory',
+                'normal_balance' => 'debit',
+                'is_group' => false,
+                'is_system' => true,
+                'currency' => $currency,
+            ]);
+
+        /** @var Account|null $inTransit */
+        $inTransit = Account::query()
+            ->where('sub_type', 'inventory_in_transit')
+            ->where('is_group', false)
+            ->first();
+
+        if ($inTransit === null) {
+            $code = Account::query()->where('code', '1132')->exists() ? '1135' : '1132';
+            $inTransit = Account::query()->create([
+                'parent_id' => $inventoryParent?->id,
+                'code' => $code,
+                'name_ar' => 'بضاعة في الطريق بين الفروع',
+                'name_en' => 'Inventory In Transit',
+                'type' => 'asset',
+                'sub_type' => 'inventory_in_transit',
+                'normal_balance' => 'debit',
+                'is_group' => false,
+                'is_system' => true,
+                'currency' => $currency,
+            ]);
+        }
+
+        /** @var Account|null $loss */
+        $loss = Account::query()
+            ->where('sub_type', 'inventory_loss')
+            ->where('is_group', false)
+            ->first();
+
+        if ($loss === null) {
+            $code = Account::query()->where('code', '5120')->exists() ? '5121' : '5120';
+            $loss = Account::query()->create([
+                'parent_id' => $cogsParent?->id,
+                'code' => $code,
+                'name_ar' => 'خسائر وعجز الجرد المخزني',
+                'name_en' => 'Inventory Shrinkage & Loss',
+                'type' => 'expense',
+                'sub_type' => 'inventory_loss',
+                'normal_balance' => 'debit',
+                'is_group' => false,
+                'is_system' => true,
+                'currency' => $currency,
+            ]);
+        }
+
+        /** @var Account|null $gain */
+        $gain = Account::query()
+            ->where('sub_type', 'inventory_gain')
+            ->where('is_group', false)
+            ->first();
+
+        if ($gain === null) {
+            $code = Account::query()->where('code', '4210')->exists() ? '4211' : '4210';
+            $gain = Account::query()->create([
+                'parent_id' => $revenueParent?->id,
+                'code' => $code,
+                'name_ar' => 'فروق وزيادة الجرد المخزني',
+                'name_en' => 'Inventory Overage Gain',
+                'type' => 'revenue',
+                'sub_type' => 'inventory_gain',
+                'normal_balance' => 'credit',
+                'is_group' => false,
+                'is_system' => true,
+                'currency' => $currency,
+            ]);
+        }
+
+        return [
+            'inventory' => $inventory,
+            'in_transit' => $inTransit,
+            'loss' => $loss,
+            'gain' => $gain,
+        ];
+    }
 }

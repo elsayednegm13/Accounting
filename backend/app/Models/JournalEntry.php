@@ -30,6 +30,8 @@ class JournalEntry extends Model
         'payment',
         'pos_session',
         'reversal',
+        'stock_transfer',
+        'stocktake',
     ];
 
     protected $table = 'journal_entries';

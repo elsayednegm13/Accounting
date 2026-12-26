@@ -108,6 +108,17 @@ final class TenantPermissions
 
     public const EXCEL_EXPORT = 'excel.export';
 
+    // Advanced Multi-Branch Inventory Engine permissions (Phase 12A)
+    public const INVENTORY_VIEW = 'inventory.view';
+
+    public const INVENTORY_MANAGE = 'inventory.manage';
+
+    public const INVENTORY_TRANSFERS_MANAGE = 'inventory.transfers.manage';
+
+    public const INVENTORY_STOCKTAKE_MANAGE = 'inventory.stocktake.manage';
+
+    public const INVENTORY_STOCKTAKE_POST = 'inventory.stocktake.post';
+
     /**
      * Structured permission registry grouped by module for UI matrices & validation.
      *
@@ -210,6 +221,18 @@ final class TenantPermissions
                 ],
             ],
             [
+                'group' => 'inventory',
+                'label_ar' => 'المخزون والمستودعات المتقدمة',
+                'label_en' => 'Advanced Inventory & Warehousing',
+                'permissions' => [
+                    ['code' => self::INVENTORY_VIEW, 'label_ar' => 'عرض أرصدة الفروع ورادار الصلاحية والتشغيلات', 'label_en' => 'View Branch Stocks, Batches & Expiry Radar'],
+                    ['code' => self::INVENTORY_MANAGE, 'label_ar' => 'إدارة التشغيلات والمتغيرات والباقات وطباعة الباركود', 'label_en' => 'Manage Batches, Variants, Bundles & Barcode Labels'],
+                    ['code' => self::INVENTORY_TRANSFERS_MANAGE, 'label_ar' => 'إنشاء وشحن واستلام التحويلات المخزنية بين الفروع', 'label_en' => 'Create, Ship & Receive Stock Transfers'],
+                    ['code' => self::INVENTORY_STOCKTAKE_MANAGE, 'label_ar' => 'فتح وإدخال كميات الجرد المخزني', 'label_en' => 'Start & Count Inventory Stocktakes'],
+                    ['code' => self::INVENTORY_STOCKTAKE_POST, 'label_ar' => 'اعتماد الجرد المخزني وترحيل قيد التسوية', 'label_en' => 'Post Stocktakes & Ledger Adjustments'],
+                ],
+            ],
+            [
                 'group' => 'reports_io',
                 'label_ar' => 'التقارير المالية وقوالب الطباعة و Excel',
                 'label_en' => 'Financial Reports, Print Studio & Excel I/O',
@@ -297,6 +320,11 @@ final class TenantPermissions
                     self::PRINT_TEMPLATES_MANAGE,
                     self::EXCEL_IMPORT,
                     self::EXCEL_EXPORT,
+                    self::INVENTORY_VIEW,
+                    self::INVENTORY_MANAGE,
+                    self::INVENTORY_TRANSFERS_MANAGE,
+                    self::INVENTORY_STOCKTAKE_MANAGE,
+                    self::INVENTORY_STOCKTAKE_POST,
                 ],
             ],
             [
@@ -335,6 +363,10 @@ final class TenantPermissions
                     self::POS_TABLES_MANAGE,
                     self::POS_SELL,
                     self::POS_SUPERVISE,
+                    self::INVENTORY_VIEW,
+                    self::INVENTORY_MANAGE,
+                    self::INVENTORY_TRANSFERS_MANAGE,
+                    self::INVENTORY_STOCKTAKE_MANAGE,
                 ],
             ],
             [

@@ -35,11 +35,18 @@ class ItemController extends Controller
                 'category:id,code,name_ar,name_en',
                 'taxRate:id,code,name_ar,name_en,rate,category',
                 'modifierGroups.modifiers',
+                'variants:id,parent_item_id,sku,barcode,name_ar,name_en,variant_attributes,sale_price,cost_price,current_stock',
+                'bundleComponents.componentItem:id,sku,barcode,name_ar,name_en,current_stock,cost_price',
+                'branchStocks.branch:id,code,name_ar,name_en',
             ])
             ->orderBy('sku');
 
         if ($request->filled('type')) {
             $query->where('type', (string) $request->query('type'));
+        }
+
+        if ($request->filled('item_structure')) {
+            $query->where('item_structure', (string) $request->query('item_structure'));
         }
 
         if ($request->filled('category_id')) {
@@ -73,6 +80,7 @@ class ItemController extends Controller
         $validated = $request->validate([
             'category_id' => ['nullable', 'uuid'],
             'type' => ['required', 'string', Rule::in([Item::TYPE_SERVICE, Item::TYPE_PRODUCT])],
+            'item_structure' => ['nullable', 'string', Rule::in(Item::VALID_STRUCTURES)],
             'sku' => [
                 'required',
                 'string',
@@ -98,8 +106,14 @@ class ItemController extends Controller
             'cogs_account_id' => ['nullable', 'uuid'],
             'inventory_account_id' => ['nullable', 'uuid'],
             'track_inventory' => ['nullable', 'boolean'],
+            'track_batch_expiry' => ['nullable', 'boolean'],
+            'expiry_alert_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'allow_negative_stock_override' => ['nullable', 'boolean'],
             'reorder_level' => ['nullable', 'numeric', 'min:0'],
             'opening_stock' => ['nullable', 'numeric', 'min:0'],
+            'opening_branch_id' => ['nullable', 'uuid'],
+            'opening_batch_number' => ['nullable', 'string', 'max:80'],
+            'opening_expiry_date' => ['nullable', 'date'],
             'show_in_pos' => ['nullable', 'boolean'],
             'kitchen_station' => ['nullable', 'string', 'max:32'],
             'is_active' => ['nullable', 'boolean'],
@@ -115,9 +129,14 @@ class ItemController extends Controller
 
         $item = DB::connection('pgsql')->transaction(function () use ($validated, $tenant, $actor, $trackInventory, $request): Item {
             /** @var Item $created */
+            $structure = (string) ($validated['item_structure'] ?? Item::STRUCTURE_SIMPLE);
+            $trackBatch = $trackInventory && (bool) ($validated['track_batch_expiry'] ?? false);
+
             $created = Item::query()->create([
                 'category_id' => $validated['category_id'] ?? null,
                 'type' => $validated['type'],
+                'item_structure' => $validated['type'] === Item::TYPE_PRODUCT ? $structure : Item::STRUCTURE_SIMPLE,
+                'is_sellable' => $structure !== Item::STRUCTURE_VARIABLE_PARENT,
                 'sku' => strtoupper(trim($validated['sku'])),
                 'barcode' => isset($validated['barcode']) && trim($validated['barcode']) !== '' ? trim($validated['barcode']) : null,
                 'name_ar' => trim($validated['name_ar']),
@@ -133,6 +152,9 @@ class ItemController extends Controller
                 'cogs_account_id' => $validated['cogs_account_id'] ?? null,
                 'inventory_account_id' => $validated['inventory_account_id'] ?? null,
                 'track_inventory' => $trackInventory,
+                'track_batch_expiry' => $trackBatch,
+                'expiry_alert_days' => (int) ($validated['expiry_alert_days'] ?? 60),
+                'allow_negative_stock_override' => $validated['allow_negative_stock_override'] ?? null,
                 'current_stock' => '0.0000',
                 'reorder_level' => (string) ($validated['reorder_level'] ?? '0'),
                 'show_in_pos' => (bool) ($validated['show_in_pos'] ?? true),
@@ -150,9 +172,14 @@ class ItemController extends Controller
                     movementType: 'manual_in',
                     quantityDelta: (string) $validated['opening_stock'],
                     unitCost: (string) ($validated['cost_price'] ?? '0'),
+                    branchId: $validated['opening_branch_id'] ?? null,
                     notes: 'رصيد افتتاحي للمخزون | Opening stock',
                     actor: $actor,
                     request: $request,
+                    batchData: $trackBatch ? [
+                        'batch_number' => $validated['opening_batch_number'] ?? ('INIT-'.now()->format('Ymd')),
+                        'expiry_date' => $validated['opening_expiry_date'] ?? now()->addYear()->toDateString(),
+                    ] : null,
                 );
             }
 
@@ -181,10 +208,18 @@ class ItemController extends Controller
             'category:id,code,name_ar,name_en',
             'taxRate:id,code,name_ar,name_en,rate,category',
             'modifierGroups.modifiers',
-            'inventoryMovements' => static fn ($q) => $q->limit(30),
+            'parentItem:id,sku,name_ar,name_en',
+            'variants:id,parent_item_id,sku,barcode,name_ar,name_en,variant_attributes,sale_price,cost_price,current_stock',
+            'bundleComponents.componentItem:id,sku,barcode,name_ar,name_en,current_stock,cost_price,sale_price',
+            'branchStocks.branch:id,code,name_ar,name_en',
+            'batches' => static fn ($q) => $q->with('branch:id,code,name_ar,name_en')->orderBy('expiry_date'),
+            'inventoryMovements' => static fn ($q) => $q->with(['branch:id,code,name_ar,name_en', 'batch:id,batch_number,expiry_date'])->limit(40),
         ]);
 
-        return ApiResponse::success(['item' => $item], 'Item loaded.');
+        return ApiResponse::success([
+            'item' => $item,
+            'available_quantity' => $this->inventoryService->getAvailableQuantity($item),
+        ], 'Item loaded.');
     }
 
     public function update(Request $request, Item $item): JsonResponse
@@ -220,6 +255,9 @@ class ItemController extends Controller
             'cogs_account_id' => ['nullable', 'uuid'],
             'inventory_account_id' => ['nullable', 'uuid'],
             'track_inventory' => ['nullable', 'boolean'],
+            'track_batch_expiry' => ['nullable', 'boolean'],
+            'expiry_alert_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'allow_negative_stock_override' => ['nullable', 'boolean'],
             'reorder_level' => ['nullable', 'numeric', 'min:0'],
             'show_in_pos' => ['nullable', 'boolean'],
             'kitchen_station' => ['nullable', 'string', 'max:32'],
@@ -282,12 +320,23 @@ class ItemController extends Controller
             'quantity' => ['required', 'numeric', 'gt:0'],
             'unit_cost' => ['nullable', 'numeric', 'min:0'],
             'branch_id' => ['nullable', 'uuid'],
+            'batch_id' => ['nullable', 'uuid'],
+            'batch_number' => ['nullable', 'string', 'max:80'],
+            'expiry_date' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
 
         $delta = $validated['movement_type'] === 'manual_out'
             ? '-'.(string) $validated['quantity']
             : (string) $validated['quantity'];
+
+        $batchData = (! empty($validated['batch_id']) || ! empty($validated['batch_number']))
+            ? [
+                'batch_id' => $validated['batch_id'] ?? null,
+                'batch_number' => $validated['batch_number'] ?? null,
+                'expiry_date' => $validated['expiry_date'] ?? null,
+            ]
+            : null;
 
         $movement = $this->inventoryService->recordMovement(
             item: $item,
@@ -298,6 +347,7 @@ class ItemController extends Controller
             notes: $validated['notes'] ?? null,
             actor: $actor,
             request: $request,
+            batchData: $batchData,
         );
 
         return ApiResponse::success([

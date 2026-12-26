@@ -37,6 +37,7 @@ use App\Services\Accounting\AccountingBootstrapService;
 use App\Services\Accounting\JournalEngineService;
 use App\Services\Accounting\PartnerCurrentAccountService;
 use App\Services\Accounting\TreasuryService;
+use App\Services\Inventory\ProductVariantAndBundleService;
 use App\Services\Operations\ExpenseService;
 use App\Services\Operations\InventoryService;
 use App\Services\Operations\InvoiceService;
@@ -491,6 +492,121 @@ class DatabaseSeeder extends Seeder
                         ], $ofoqOwner);
                         $expenseService->post($exp, $ofoqOwner);
                     }
+                }
+            }
+
+            // Phase 12A: Seed second branch, variants, composite bundle, and FEFO expiry batches on ofoq-trading
+            $jeddahBranch = Branch::query()->firstOrCreate(
+                ['code' => 'JED-02'],
+                [
+                    'name_ar' => 'فرع جدة التجاري',
+                    'name_en' => 'Jeddah Commercial Branch',
+                    'city' => 'جدة',
+                    'phone' => '+966126600022',
+                    'is_main' => false,
+                    'is_active' => true,
+                ]
+            );
+
+            $mainBranch = Branch::query()->orderByDesc('is_main')->first();
+            $vat15 = TaxRate::query()->where('code', 'VAT15')->first();
+            /** @var InventoryService $invService */
+            $invService = app(InventoryService::class);
+            /** @var ProductVariantAndBundleService $vbService */
+            $vbService = app(ProductVariantAndBundleService::class);
+
+            if (! Item::query()->where('sku', 'TSHIRT-PRO')->exists()) {
+                $vbService->createVariableProductWithMatrix([
+                    'sku' => 'TSHIRT-PRO',
+                    'name_ar' => 'زي عمل موحّد احترافي',
+                    'name_en' => 'Professional Work Uniform',
+                    'sale_price' => '120.0000',
+                    'cost_price' => '65.0000',
+                    'tax_rate_id' => $vat15?->id,
+                    'track_inventory' => true,
+                    'reorder_level' => '5.0000',
+                    'branch_id' => $mainBranch?->id,
+                    'variants' => [
+                        ['attributes' => ['اللون' => 'كحلي', 'المقاس' => 'M'], 'opening_stock' => '18', 'cost_price' => '65.0000'],
+                        ['attributes' => ['اللون' => 'كحلي', 'المقاس' => 'L'], 'opening_stock' => '14', 'cost_price' => '65.0000'],
+                        ['attributes' => ['اللون' => 'أبيض', 'المقاس' => 'M'], 'opening_stock' => '4', 'cost_price' => '62.0000'],
+                        ['attributes' => ['اللون' => 'أبيض', 'المقاس' => 'L'], 'opening_stock' => '10', 'cost_price' => '62.0000'],
+                    ],
+                ], $ofoqOwner);
+            }
+
+            if (! Item::query()->where('sku', 'MED-VITC')->exists()) {
+                $batchItem = Item::query()->create([
+                    'type' => Item::TYPE_PRODUCT,
+                    'item_structure' => Item::STRUCTURE_SIMPLE,
+                    'sku' => 'MED-VITC',
+                    'barcode' => '6281000099112',
+                    'name_ar' => 'مكمل فيتامين سي فوار 1000 ملغ',
+                    'name_en' => 'Vitamin C Effervescent 1000mg',
+                    'unit' => 'box',
+                    'sale_price' => '45.0000',
+                    'cost_price' => '22.0000',
+                    'tax_rate_id' => $vat15?->id,
+                    'track_inventory' => true,
+                    'track_batch_expiry' => true,
+                    'expiry_alert_days' => 60,
+                    'reorder_level' => '10.0000',
+                ]);
+
+                // Batch 1: Expiring in 20 days (triggers Expiry Radar 30d alert!)
+                $invService->receiveStock(
+                    item: $batchItem,
+                    quantity: '12.0000',
+                    unitCost: '20.0000',
+                    branchId: $mainBranch?->id,
+                    movementType: 'manual_in',
+                    batchData: [
+                        'batch_number' => 'LOT-2026-A1',
+                        'manufacture_date' => now()->subMonths(11)->toDateString(),
+                        'expiry_date' => now()->addDays(20)->toDateString(),
+                    ],
+                    notes: 'تشغيلة قريبة الانتهاء للعرض في رادار الصلاحية',
+                    actor: $ofoqOwner,
+                );
+
+                // Batch 2: Fresh stock in Jeddah branch expiring in 180 days
+                $invService->receiveStock(
+                    item: $batchItem,
+                    quantity: '30.0000',
+                    unitCost: '24.0000',
+                    branchId: $jeddahBranch->id,
+                    movementType: 'manual_in',
+                    batchData: [
+                        'batch_number' => 'LOT-2026-B2',
+                        'manufacture_date' => now()->subMonth()->toDateString(),
+                        'expiry_date' => now()->addDays(180)->toDateString(),
+                    ],
+                    notes: 'تشغيلة جديدة بفرع جدة',
+                    actor: $ofoqOwner,
+                );
+            }
+
+            if (! Item::query()->where('sku', 'KIT-POS-START')->exists()) {
+                $sunmi = Item::query()->where('sku', 'PRD-001')->first();
+                $uniform = Item::query()->where('sku', 'TSHIRT-PRO-01')->first();
+                if ($sunmi !== null && $uniform !== null) {
+                    $bundle = Item::query()->create([
+                        'type' => Item::TYPE_PRODUCT,
+                        'item_structure' => Item::STRUCTURE_COMPOSITE,
+                        'sku' => 'KIT-POS-START',
+                        'barcode' => '6281000088001',
+                        'name_ar' => 'باقة افتتاح فرع (جهاز كاشير + زي موحّد)',
+                        'name_en' => 'Branch Launch Kit (POS Terminal + Uniform)',
+                        'unit' => 'kit',
+                        'sale_price' => '1290.0000',
+                        'cost_price' => '815.0000',
+                        'tax_rate_id' => $vat15?->id,
+                        'track_inventory' => true,
+                    ]);
+                    $vbService->syncBundleComponents($bundle, [
+                        ['component_item_id' => $sunmi->id, 'quantity' => '1'],
+                        ['component_item_id' => $uniform->id, 'quantity' => '2'],
+                    ], $ofoqOwner);
                 }
             }
         });

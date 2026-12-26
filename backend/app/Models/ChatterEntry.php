@@ -24,6 +24,8 @@ class ChatterEntry extends Model
         'quote',
         'contact',
         'item',
+        'stock_transfer',
+        'stocktake',
     ];
 
     protected $table = 'chatter_entries';

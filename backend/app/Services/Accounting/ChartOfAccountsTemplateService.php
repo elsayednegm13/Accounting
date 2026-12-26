@@ -45,6 +45,7 @@ class ChartOfAccountsTemplateService
             ['code' => '1121', 'parent_code' => '1120', 'name_ar' => 'ذمم العملاء', 'name_en' => 'Trade Customers Receivable', 'type' => 'asset', 'sub_type' => 'receivable', 'normal_balance' => 'debit', 'is_group' => false, 'is_system' => true],
             ['code' => '1130', 'parent_code' => '1100', 'name_ar' => 'المخزون', 'name_en' => 'Inventory', 'type' => 'asset', 'sub_type' => 'general', 'normal_balance' => 'debit', 'is_group' => true, 'is_system' => true],
             ['code' => '1131', 'parent_code' => '1130', 'name_ar' => 'مخزون البضاعة', 'name_en' => 'Merchandise Inventory', 'type' => 'asset', 'sub_type' => 'inventory', 'normal_balance' => 'debit', 'is_group' => false, 'is_system' => true],
+            ['code' => '1132', 'parent_code' => '1130', 'name_ar' => 'بضاعة في الطريق بين الفروع', 'name_en' => 'Inventory In Transit', 'type' => 'asset', 'sub_type' => 'inventory_in_transit', 'normal_balance' => 'debit', 'is_group' => false, 'is_system' => true],
             ['code' => '1140', 'parent_code' => '1100', 'name_ar' => 'ضريبة القيمة المضافة - مدخلات', 'name_en' => 'Input VAT Receivable', 'type' => 'asset', 'sub_type' => 'vat_input', 'normal_balance' => 'debit', 'is_group' => false, 'is_system' => true],
 
             // 2xxx Liabilities
@@ -65,11 +66,13 @@ class ChartOfAccountsTemplateService
             ['code' => '4101', 'parent_code' => '4000', 'name_ar' => 'إيرادات المبيعات والخدمات', 'name_en' => 'Sales & Services Revenue', 'type' => 'revenue', 'sub_type' => 'sales_revenue', 'normal_balance' => 'credit', 'is_group' => false, 'is_system' => true],
             ['code' => '4102', 'parent_code' => '4000', 'name_ar' => 'إيرادات نقاط البيع (POS)', 'name_en' => 'POS Sales Revenue', 'type' => 'revenue', 'sub_type' => 'pos_revenue', 'normal_balance' => 'credit', 'is_group' => false, 'is_system' => true],
             ['code' => '4109', 'parent_code' => '4000', 'name_ar' => 'مردودات ومسموحات المبيعات', 'name_en' => 'Sales Returns & Allowances', 'type' => 'revenue', 'sub_type' => 'sales_returns', 'normal_balance' => 'debit', 'is_group' => false, 'is_system' => true],
+            ['code' => '4210', 'parent_code' => '4000', 'name_ar' => 'فروق وزيادة الجرد المخزني', 'name_en' => 'Inventory Overage Gain', 'type' => 'revenue', 'sub_type' => 'inventory_gain', 'normal_balance' => 'credit', 'is_group' => false, 'is_system' => true],
 
             // 5xxx Expenses & COGS
             ['code' => '5000', 'parent_code' => null, 'name_ar' => 'المصروفات وتكلفة الإيراد', 'name_en' => 'Expenses & Cost of Revenue', 'type' => 'expense', 'sub_type' => 'general', 'normal_balance' => 'debit', 'is_group' => true, 'is_system' => true],
             ['code' => '5100', 'parent_code' => '5000', 'name_ar' => 'تكلفة الإيراد والمبيعات', 'name_en' => 'Cost of Goods Sold', 'type' => 'expense', 'sub_type' => 'general', 'normal_balance' => 'debit', 'is_group' => true, 'is_system' => true],
             ['code' => '5101', 'parent_code' => '5100', 'name_ar' => 'تكلفة البضاعة المباعة', 'name_en' => 'Cost of Goods Sold (COGS)', 'type' => 'expense', 'sub_type' => 'cogs', 'normal_balance' => 'debit', 'is_group' => false, 'is_system' => true],
+            ['code' => '5120', 'parent_code' => '5100', 'name_ar' => 'خسائر وعجز الجرد المخزني', 'name_en' => 'Inventory Shrinkage & Loss', 'type' => 'expense', 'sub_type' => 'inventory_loss', 'normal_balance' => 'debit', 'is_group' => false, 'is_system' => true],
             ['code' => '5200', 'parent_code' => '5000', 'name_ar' => 'المصروفات التشغيلية والإدارية', 'name_en' => 'Operating Expenses', 'type' => 'expense', 'sub_type' => 'general', 'normal_balance' => 'debit', 'is_group' => true, 'is_system' => true],
             ['code' => '5201', 'parent_code' => '5200', 'name_ar' => 'الرواتب والأجور', 'name_en' => 'Salaries & Wages', 'type' => 'expense', 'sub_type' => 'general', 'normal_balance' => 'debit', 'is_group' => false, 'is_system' => false],
             ['code' => '5202', 'parent_code' => '5200', 'name_ar' => 'الإيجارات والمرافق', 'name_en' => 'Rent & Utilities', 'type' => 'expense', 'sub_type' => 'general', 'normal_balance' => 'debit', 'is_group' => false, 'is_system' => false],
@@ -84,7 +87,7 @@ class ChartOfAccountsTemplateService
         ];
 
         $retailExtras = [
-            ['code' => '1132', 'parent_code' => '1130', 'name_ar' => 'مخزون المعارض ونقاط البيع', 'name_en' => 'Retail Store Inventory', 'type' => 'asset', 'sub_type' => 'inventory', 'normal_balance' => 'debit', 'is_group' => false, 'is_system' => false],
+            ['code' => '1134', 'parent_code' => '1130', 'name_ar' => 'مخزون المعارض ونقاط البيع', 'name_en' => 'Retail Store Inventory', 'type' => 'asset', 'sub_type' => 'inventory', 'normal_balance' => 'debit', 'is_group' => false, 'is_system' => false],
             ['code' => '5102', 'parent_code' => '5100', 'name_ar' => 'تالف وفروقات جرد المخزون', 'name_en' => 'Inventory Shrinkage & Write-Offs', 'type' => 'expense', 'sub_type' => 'cogs', 'normal_balance' => 'debit', 'is_group' => false, 'is_system' => false],
             ['code' => '5210', 'parent_code' => '5200', 'name_ar' => 'مصاريف التغليف والشحن', 'name_en' => 'Packaging & Shipping Expenses', 'type' => 'expense', 'sub_type' => 'general', 'normal_balance' => 'debit', 'is_group' => false, 'is_system' => false],
             ['code' => '5211', 'parent_code' => '5200', 'name_ar' => 'عمولات بوابات الدفع ومدى', 'name_en' => 'Mada & Payment Gateway Fees', 'type' => 'expense', 'sub_type' => 'general', 'normal_balance' => 'debit', 'is_group' => false, 'is_system' => false],

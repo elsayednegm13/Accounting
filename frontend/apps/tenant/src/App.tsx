@@ -24,6 +24,10 @@ import { ChartOfAccountsPage } from './pages/accounting/ChartOfAccountsPage';
 import { JournalsPage } from './pages/accounting/JournalsPage';
 import { PartnersPage } from './pages/accounting/PartnersPage';
 import { TreasuryPage } from './pages/accounting/TreasuryPage';
+import { BarcodeLabelsPage } from './pages/inventory/BarcodeLabelsPage';
+import { InventoryHubPage } from './pages/inventory/InventoryHubPage';
+import { StockTransfersPage } from './pages/inventory/StockTransfersPage';
+import { StocktakesPage } from './pages/inventory/StocktakesPage';
 import { ContactsPage } from './pages/operations/ContactsPage';
 import { ExpensesPage } from './pages/operations/ExpensesPage';
 import { InvoicesPage } from './pages/operations/InvoicesPage';
@@ -75,6 +79,10 @@ export function App(): React.JSX.Element {
                 <Route path="/operations/invoices" element={<InvoicesPage />} />
                 <Route path="/operations/expenses" element={<ExpensesPage />} />
                 <Route path="/operations/payments" element={<PaymentsPage />} />
+                <Route path="/inventory" element={<InventoryHubPage />} />
+                <Route path="/inventory/transfers" element={<StockTransfersPage />} />
+                <Route path="/inventory/stocktakes" element={<StocktakesPage />} />
+                <Route path="/inventory/barcodes" element={<BarcodeLabelsPage />} />
                 <Route path="/pos/setup" element={<PosSetupPage />} />
                 <Route path="/accounting" element={<AccountingDashboardPage />} />
                 <Route path="/accounting/coa" element={<ChartOfAccountsPage />} />

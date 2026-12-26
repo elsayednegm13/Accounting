@@ -54,6 +54,8 @@ export interface TenantSettingsData {
   } | null;
   hijri_enabled?: boolean;
   vat_rate?: string | number | null;
+  allow_negative_stock?: boolean;
+  default_expiry_alert_days?: number;
 }
 
 export interface TenantQuotaSummary {
@@ -546,10 +548,61 @@ export interface InventoryMovementDto {
   created_at?: string;
 }
 
+export interface BranchItemStockDto {
+  id: string;
+  branch_id: string;
+  item_id: string;
+  quantity: string;
+  reserved_quantity: string;
+  avg_cost: string;
+  reorder_level: string;
+  last_movement_at?: string | null;
+  branch?: { id: string; code: string; name_ar: string; name_en: string } | null;
+  item?: Partial<ItemDto> | null;
+}
+
+export interface ItemBatchDto {
+  id: string;
+  branch_id: string;
+  item_id: string;
+  batch_number: string;
+  manufacture_date?: string | null;
+  expiry_date?: string | null;
+  quantity_received: string;
+  quantity_remaining: string;
+  unit_cost: string;
+  status: 'active' | 'depleted' | 'expired' | 'quarantined';
+  notes?: string | null;
+  days_remaining?: number;
+  branch?: { id: string; code: string; name_ar: string; name_en: string } | null;
+  item?: { id: string; sku: string; barcode?: string | null; name_ar: string; name_en: string; unit?: string } | null;
+}
+
+export interface ItemBundleComponentDto {
+  id: string;
+  bundle_item_id: string;
+  component_item_id: string;
+  quantity: string;
+  component_item?: {
+    id: string;
+    sku: string;
+    barcode?: string | null;
+    name_ar: string;
+    name_en: string;
+    current_stock: string;
+    cost_price: string;
+    sale_price?: string;
+  } | null;
+}
+
 export interface ItemDto {
   id: string;
   category_id?: string | null;
   type: 'service' | 'product';
+  item_structure?: 'simple' | 'variable_parent' | 'variant' | 'composite';
+  parent_item_id?: string | null;
+  variant_attributes?: Record<string, string>;
+  is_sellable?: boolean;
   sku: string;
   barcode?: string | null;
   name_ar: string;
@@ -565,6 +618,9 @@ export interface ItemDto {
   cogs_account_id?: string | null;
   inventory_account_id?: string | null;
   track_inventory: boolean;
+  track_batch_expiry?: boolean;
+  expiry_alert_days?: number;
+  allow_negative_stock_override?: boolean | null;
   current_stock: string;
   reorder_level: string;
   show_in_pos: boolean;
@@ -573,7 +629,111 @@ export interface ItemDto {
   category?: { id: string; code: string; name_ar: string; name_en: string } | null;
   tax_rate?: { id: string; code: string; name_ar: string; name_en: string; rate: string } | null;
   modifier_groups?: ItemModifierGroupDto[];
-  inventory_movements?: InventoryMovementDto[];
+  inventory_movements?: Array<InventoryMovementDto & { branch?: { id: string; name_ar: string; name_en: string } | null; batch?: { id: string; batch_number: string; expiry_date?: string | null } | null; avg_cost_after?: string }>;
+  variants?: Array<Partial<ItemDto> & { id: string; sku: string; name_ar: string; name_en: string }>;
+  bundle_components?: ItemBundleComponentDto[];
+  branch_stocks?: BranchItemStockDto[];
+  batches?: ItemBatchDto[];
+}
+
+export interface InventoryOverviewDto {
+  summary: {
+    total_inventory_value: string;
+    low_stock_count: number;
+    out_of_stock_count: number;
+    expired_batches_count: number;
+    expiring_30_count: number;
+    expiring_60_count: number;
+    expiring_90_count: number;
+    expiring_window_count: number;
+    window_days: number;
+    in_transit_transfers_count: number;
+    currency: string;
+  };
+  low_stock: BranchItemStockDto[];
+  out_of_stock: BranchItemStockDto[];
+  expired_batches: ItemBatchDto[];
+  expiring_30: ItemBatchDto[];
+  expiring_60: ItemBatchDto[];
+  expiring_90: ItemBatchDto[];
+}
+
+export interface StockTransferLineDto {
+  id: string;
+  line_number: number;
+  item_id: string;
+  source_batch_id?: string | null;
+  batch_number?: string | null;
+  expiry_date?: string | null;
+  quantity_shipped: string;
+  quantity_received: string;
+  unit_cost: string;
+  total_cost: string;
+  notes?: string | null;
+  item?: { id: string; sku: string; barcode?: string | null; name_ar: string; name_en: string; unit?: string } | null;
+  source_batch?: { id: string; batch_number: string; expiry_date?: string | null } | null;
+}
+
+export interface StockTransferDto {
+  id: string;
+  transfer_number: string;
+  from_branch_id: string;
+  to_branch_id: string;
+  transfer_mode: 'two_step' | 'instant';
+  status: 'draft' | 'in_transit' | 'received' | 'cancelled';
+  transfer_date: string;
+  shipped_at?: string | null;
+  received_at?: string | null;
+  total_cost: string;
+  shipping_journal_entry_id?: string | null;
+  receiving_journal_entry_id?: string | null;
+  notes?: string | null;
+  created_at?: string;
+  from_branch?: { id: string; code: string; name_ar: string; name_en: string } | null;
+  to_branch?: { id: string; code: string; name_ar: string; name_en: string } | null;
+  lines?: StockTransferLineDto[];
+  shipping_journal?: { id: string; entry_number: string; status: string } | null;
+  receiving_journal?: { id: string; entry_number: string; status: string } | null;
+}
+
+export interface StocktakeLineDto {
+  id: string;
+  stocktake_id: string;
+  item_id: string;
+  batch_id?: string | null;
+  system_qty_snapshot: string;
+  movement_delta_during_count: string;
+  expected_qty_at_post: string;
+  counted_qty?: string | null;
+  variance_qty: string;
+  unit_cost: string;
+  variance_value: string;
+  notes?: string | null;
+  item?: { id: string; sku: string; barcode?: string | null; name_ar: string; name_en: string; unit?: string } | null;
+  batch?: { id: string; batch_number: string; expiry_date?: string | null } | null;
+}
+
+export interface StocktakeDto {
+  id: string;
+  branch_id: string;
+  stocktake_number: string;
+  scope: 'full' | 'category' | 'partial';
+  category_id?: string | null;
+  status: 'draft' | 'in_progress' | 'posted' | 'cancelled';
+  snapshot_taken_at: string;
+  posted_at?: string | null;
+  total_items_counted: number;
+  total_gain_value: string;
+  total_loss_value: string;
+  net_variance_value: string;
+  adjustment_journal_entry_id?: string | null;
+  notes?: string | null;
+  lines_count?: number;
+  created_at?: string;
+  branch?: { id: string; code: string; name_ar: string; name_en: string } | null;
+  category?: { id: string; code: string; name_ar: string; name_en: string } | null;
+  lines?: StocktakeLineDto[];
+  adjustment_journal?: { id: string; entry_number: string; status: string } | null;
 }
 
 export interface ContactDto {
@@ -1683,10 +1843,11 @@ export const tenantApi = {
     return apiRequest<{ items: ItemDto[] }>(`/api/v1/tenant/operations/items${suffix}`);
   },
   getItem: (id: string) =>
-    apiRequest<{ item: ItemDto }>(`/api/v1/tenant/operations/items/${id}`),
+    apiRequest<{ item: ItemDto; available_quantity?: string }>(`/api/v1/tenant/operations/items/${id}`),
   createItem: (payload: {
     category_id?: string | null;
     type: 'service' | 'product';
+    item_structure?: 'simple' | 'variable_parent' | 'variant' | 'composite';
     sku: string;
     barcode?: string | null;
     name_ar: string;
@@ -1697,7 +1858,12 @@ export const tenantApi = {
     tax_rate_id?: string | null;
     tax_inclusive?: boolean;
     track_inventory?: boolean;
+    track_batch_expiry?: boolean;
+    expiry_alert_days?: number;
     opening_stock?: string;
+    opening_branch_id?: string | null;
+    opening_batch_number?: string | null;
+    opening_expiry_date?: string | null;
     reorder_level?: string;
     show_in_pos?: boolean;
     kitchen_station?: string | null;
@@ -1716,7 +1882,15 @@ export const tenantApi = {
     apiRequest<null>(`/api/v1/tenant/operations/items/${id}`, { method: 'DELETE' }),
   adjustItemStock: (
     id: string,
-    payload: { movement_type: 'manual_in' | 'manual_out'; quantity: string; unit_cost?: string; notes?: string }
+    payload: {
+      movement_type: 'manual_in' | 'manual_out';
+      quantity: string;
+      unit_cost?: string;
+      branch_id?: string | null;
+      batch_number?: string | null;
+      expiry_date?: string | null;
+      notes?: string;
+    }
   ) =>
     apiRequest<{ item: ItemDto; movement: InventoryMovementDto }>(
       `/api/v1/tenant/operations/items/${id}/adjust-stock`,
@@ -2112,5 +2286,162 @@ export const tenantApi = {
       `/api/v1/tenant/excel/export/${dataset}${suffix}`,
       `${dataset}_export.xlsx`
     );
+  },
+
+  // Phase 12A — Advanced Multi-Branch Inventory Engine
+  getInventoryOverview: (params?: { branch_id?: string; days?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.branch_id) qs.set('branch_id', params.branch_id);
+    if (params?.days) qs.set('days', String(params.days));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<InventoryOverviewDto>(`/api/v1/tenant/inventory/overview${suffix}`);
+  },
+  listBranchStocks: (params?: { branch_id?: string; health?: string; search?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.branch_id) qs.set('branch_id', params.branch_id);
+    if (params?.health) qs.set('health', params.health);
+    if (params?.search) qs.set('search', params.search);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ stocks: BranchItemStockDto[] }>(`/api/v1/tenant/inventory/branch-stocks${suffix}`);
+  },
+  listItemBatches: (params?: { branch_id?: string; item_id?: string; status?: string; expiring_within_days?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.branch_id) qs.set('branch_id', params.branch_id);
+    if (params?.item_id) qs.set('item_id', params.item_id);
+    if (params?.status) qs.set('status', params.status);
+    if (params?.expiring_within_days !== undefined) qs.set('expiring_within_days', String(params.expiring_within_days));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ batches: ItemBatchDto[] }>(`/api/v1/tenant/inventory/batches${suffix}`);
+  },
+  createItemBatch: (payload: {
+    item_id: string;
+    branch_id?: string | null;
+    batch_number: string;
+    manufacture_date?: string | null;
+    expiry_date: string;
+    quantity: string;
+    unit_cost: string;
+    notes?: string;
+  }) =>
+    apiRequest<{ batch: ItemBatchDto; movement: InventoryMovementDto }>('/api/v1/tenant/inventory/batches', {
+      method: 'POST',
+      body: payload,
+    }),
+  createVariantsMatrix: (payload: Record<string, unknown>) =>
+    apiRequest<{ parent: ItemDto; variants: ItemDto[] }>('/api/v1/tenant/inventory/items/variants-matrix', {
+      method: 'POST',
+      body: payload,
+    }),
+  syncItemBundle: (itemId: string, components: Array<{ component_item_id: string; quantity: string }>) =>
+    apiRequest<{ item: ItemDto; available_quantity: string }>(`/api/v1/tenant/inventory/items/${itemId}/bundle`, {
+      method: 'PUT',
+      body: { components },
+    }),
+
+  listStockTransfers: (params?: { status?: string; branch_id?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.branch_id) qs.set('branch_id', params.branch_id);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ transfers: StockTransferDto[] }>(`/api/v1/tenant/inventory/transfers${suffix}`);
+  },
+  getStockTransfer: (id: string) =>
+    apiRequest<{ transfer: StockTransferDto }>(`/api/v1/tenant/inventory/transfers/${id}`),
+  createStockTransfer: (payload: {
+    from_branch_id: string;
+    to_branch_id: string;
+    transfer_mode: 'two_step' | 'instant';
+    auto_execute?: boolean;
+    transfer_date?: string;
+    notes?: string;
+    lines: Array<{ item_id: string; source_batch_id?: string | null; quantity: string; notes?: string }>;
+  }) =>
+    apiRequest<{ transfer: StockTransferDto }>('/api/v1/tenant/inventory/transfers', {
+      method: 'POST',
+      body: payload,
+    }),
+  shipStockTransfer: (id: string) =>
+    apiRequest<{ transfer: StockTransferDto }>(`/api/v1/tenant/inventory/transfers/${id}/ship`, { method: 'POST' }),
+  receiveStockTransfer: (id: string) =>
+    apiRequest<{ transfer: StockTransferDto }>(`/api/v1/tenant/inventory/transfers/${id}/receive`, { method: 'POST' }),
+  cancelStockTransfer: (id: string) =>
+    apiRequest<{ transfer: StockTransferDto }>(`/api/v1/tenant/inventory/transfers/${id}/cancel`, { method: 'POST' }),
+
+  listStocktakes: (params?: { status?: string; branch_id?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.branch_id) qs.set('branch_id', params.branch_id);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ stocktakes: StocktakeDto[] }>(`/api/v1/tenant/inventory/stocktakes${suffix}`);
+  },
+  getStocktake: (id: string) =>
+    apiRequest<{ stocktake: StocktakeDto }>(`/api/v1/tenant/inventory/stocktakes/${id}`),
+  startStocktake: (payload: {
+    branch_id: string;
+    scope: 'full' | 'category' | 'partial';
+    category_id?: string | null;
+    item_ids?: string[];
+    notes?: string;
+  }) =>
+    apiRequest<{ stocktake: StocktakeDto }>('/api/v1/tenant/inventory/stocktakes', {
+      method: 'POST',
+      body: payload,
+    }),
+  updateStocktakeCounts: (
+    id: string,
+    lines: Array<{ line_id?: string; item_id?: string; batch_id?: string | null; counted_qty: string; notes?: string }>
+  ) =>
+    apiRequest<{ stocktake: StocktakeDto }>(`/api/v1/tenant/inventory/stocktakes/${id}/counts`, {
+      method: 'PUT',
+      body: { lines },
+    }),
+  postStocktake: (id: string) =>
+    apiRequest<{ stocktake: StocktakeDto }>(`/api/v1/tenant/inventory/stocktakes/${id}/post`, { method: 'POST' }),
+
+  previewBarcodeLabels: (payload: {
+    label_size: '50x25mm' | '40x30mm' | 'a4';
+    show_company_name: boolean;
+    show_item_name: boolean;
+    show_price: boolean;
+    show_expiry: boolean;
+    items: Array<{ item_id: string; quantity: number; expiry_date?: string | null }>;
+  }) =>
+    apiRequest<{ html: string }>('/api/v1/tenant/inventory/barcode-labels/preview', {
+      method: 'POST',
+      body: payload,
+    }),
+
+  downloadBarcodeLabelsPdf: async (payload: {
+    label_size: '50x25mm' | '40x30mm' | 'a4';
+    show_company_name: boolean;
+    show_item_name: boolean;
+    show_price: boolean;
+    show_expiry: boolean;
+    items: Array<{ item_id: string; quantity: number; expiry_date?: string | null }>;
+  }): Promise<void> => {
+    const token = getTenantToken();
+    const slug = getActiveTenantSlug();
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'application/pdf',
+    };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (slug) headers['X-Tenant-Slug'] = slug;
+
+    const res = await fetch(`${API_BASE_URL}/api/v1/tenant/inventory/barcode-labels/pdf`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      throw new TenantApiError('تعذر توليد ملف طباعة الملصقات', res.status);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'barcode-labels.pdf';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
   },
 };

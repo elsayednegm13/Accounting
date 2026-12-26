@@ -14,6 +14,8 @@ use App\Models\Invoice;
 use App\Models\Item;
 use App\Models\JournalEntry;
 use App\Models\Quote;
+use App\Models\StockTransfer;
+use App\Models\Stocktake;
 use App\Models\SupportTicket;
 use App\Models\Tenant;
 use App\Models\TenantFile;
@@ -113,6 +115,8 @@ class ChatterController extends Controller
             'quote' => Quote::query()->whereKey($entityId)->exists(),
             'contact' => Contact::query()->whereKey($entityId)->exists(),
             'item' => Item::query()->whereKey($entityId)->exists(),
+            'stock_transfer' => StockTransfer::query()->whereKey($entityId)->exists(),
+            'stocktake' => Stocktake::query()->whereKey($entityId)->exists(),
             default => false,
         };
     }

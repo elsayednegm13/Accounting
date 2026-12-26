@@ -18,6 +18,21 @@ class Item extends Model
 
     public const TYPE_PRODUCT = 'product';
 
+    public const STRUCTURE_SIMPLE = 'simple';
+
+    public const STRUCTURE_VARIABLE_PARENT = 'variable_parent';
+
+    public const STRUCTURE_VARIANT = 'variant';
+
+    public const STRUCTURE_COMPOSITE = 'composite';
+
+    public const VALID_STRUCTURES = [
+        self::STRUCTURE_SIMPLE,
+        self::STRUCTURE_VARIABLE_PARENT,
+        self::STRUCTURE_VARIANT,
+        self::STRUCTURE_COMPOSITE,
+    ];
+
     protected $table = 'items';
 
     protected $keyType = 'string';
@@ -27,6 +42,10 @@ class Item extends Model
     protected $fillable = [
         'category_id',
         'type',
+        'item_structure',
+        'parent_item_id',
+        'variant_attributes',
+        'is_sellable',
         'sku',
         'barcode',
         'name_ar',
@@ -42,6 +61,9 @@ class Item extends Model
         'cogs_account_id',
         'inventory_account_id',
         'track_inventory',
+        'track_batch_expiry',
+        'expiry_alert_days',
+        'allow_negative_stock_override',
         'current_stock',
         'reorder_level',
         'show_in_pos',
@@ -52,11 +74,16 @@ class Item extends Model
 
     protected $attributes = [
         'type' => self::TYPE_SERVICE,
+        'item_structure' => self::STRUCTURE_SIMPLE,
+        'variant_attributes' => '{}',
+        'is_sellable' => true,
         'unit' => 'unit',
         'sale_price' => '0.0000',
         'cost_price' => '0.0000',
         'tax_inclusive' => false,
         'track_inventory' => false,
+        'track_batch_expiry' => false,
+        'expiry_alert_days' => 60,
         'current_stock' => '0.0000',
         'reorder_level' => '0.0000',
         'show_in_pos' => true,
@@ -70,8 +97,13 @@ class Item extends Model
             'cost_price' => 'decimal:4',
             'current_stock' => 'decimal:4',
             'reorder_level' => 'decimal:4',
+            'variant_attributes' => 'array',
+            'is_sellable' => 'boolean',
             'tax_inclusive' => 'boolean',
             'track_inventory' => 'boolean',
+            'track_batch_expiry' => 'boolean',
+            'expiry_alert_days' => 'integer',
+            'allow_negative_stock_override' => 'boolean',
             'show_in_pos' => 'boolean',
             'is_active' => 'boolean',
         ];
@@ -115,5 +147,30 @@ class Item extends Model
     public function inventoryMovements(): HasMany
     {
         return $this->hasMany(InventoryMovement::class, 'item_id')->orderByDesc('created_at');
+    }
+
+    public function parentItem(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_item_id');
+    }
+
+    public function variants(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_item_id')->orderBy('sku');
+    }
+
+    public function bundleComponents(): HasMany
+    {
+        return $this->hasMany(ItemBundleComponent::class, 'bundle_item_id');
+    }
+
+    public function branchStocks(): HasMany
+    {
+        return $this->hasMany(BranchItemStock::class, 'item_id');
+    }
+
+    public function batches(): HasMany
+    {
+        return $this->hasMany(ItemBatch::class, 'item_id')->orderBy('expiry_date');
     }
 }

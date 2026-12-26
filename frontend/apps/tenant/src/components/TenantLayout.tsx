@@ -4,12 +4,15 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   BarChart3,
+  Barcode,
   Bell,
   BookOpen,
+  Boxes,
   Briefcase,
   Building2,
   Calculator,
   CheckCheck,
+  ClipboardCheck,
   ContactRound,
   FileCheck2,
   FileSpreadsheet,
@@ -31,6 +34,7 @@ import {
   Settings,
   SlidersHorizontal,
   Sun,
+  Truck,
   Users,
 } from 'lucide-react';
 import { formatHumanDateTime, normalizeAppLocale, tBusiness } from '@accounting/shared';
@@ -50,7 +54,7 @@ import {
 } from '@accounting/ui';
 import { useTenantAuth } from '../context/TenantAuthContext';
 
-type NavGroupId = 'overview' | 'operations' | 'accounting' | 'tools' | 'organization';
+type NavGroupId = 'overview' | 'operations' | 'inventory' | 'accounting' | 'tools' | 'organization';
 
 interface NavItemDef {
   to: string;
@@ -69,6 +73,7 @@ interface NavItemDef {
 const NAV_GROUPS: ReadonlyArray<{ id: NavGroupId; labelAr: string; labelEn: string }> = [
   { id: 'overview', labelAr: 'الرئيسية', labelEn: 'Overview' },
   { id: 'operations', labelAr: 'المبيعات والعمليات', labelEn: 'Sales & Operations' },
+  { id: 'inventory', labelAr: 'المخزون والمستودعات', labelEn: 'Inventory & Warehouses' },
   { id: 'accounting', labelAr: 'المالية والمحاسبة', labelEn: 'Finance & Accounting' },
   { id: 'tools', labelAr: 'التقارير والأدوات', labelEn: 'Reports & Tools' },
   { id: 'organization', labelAr: 'إدارة المنشأة', labelEn: 'Organization' },
@@ -132,6 +137,43 @@ const NAV_ITEMS: NavItemDef[] = [
     icon: MonitorSmartphone,
     anyFeature: ['pos_retail', 'pos_fnb'],
     permission: 'pos.access',
+  },
+  {
+    to: '/inventory',
+    group: 'inventory',
+    labelAr: 'مركز المخزون والتنبيهات',
+    labelEn: 'Inventory & Alerts Hub',
+    icon: Boxes,
+    feature: 'inventory',
+    permission: 'inventory.view',
+    end: true,
+  },
+  {
+    to: '/inventory/transfers',
+    group: 'inventory',
+    labelAr: 'التحويلات بين الفروع',
+    labelEn: 'Branch Transfers',
+    icon: Truck,
+    feature: 'inventory',
+    permission: 'inventory.view',
+  },
+  {
+    to: '/inventory/stocktakes',
+    group: 'inventory',
+    labelAr: 'الجرد المخزني',
+    labelEn: 'Inventory Counts',
+    icon: ClipboardCheck,
+    feature: 'inventory',
+    permission: 'inventory.view',
+  },
+  {
+    to: '/inventory/barcodes',
+    group: 'inventory',
+    labelAr: 'ملصقات الباركود',
+    labelEn: 'Barcode Labels',
+    icon: Barcode,
+    feature: 'inventory',
+    permission: 'inventory.view',
   },
   {
     to: '/accounting',

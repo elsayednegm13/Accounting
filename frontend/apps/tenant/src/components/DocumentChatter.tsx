@@ -20,7 +20,9 @@ export interface DocumentChatterProps {
     | 'company_partner'
     | 'quote'
     | 'contact'
-    | 'item';
+    | 'item'
+    | 'stock_transfer'
+    | 'stocktake';
   entityId: string;
   isReadOnly?: boolean;
   canUploadFiles?: boolean;
