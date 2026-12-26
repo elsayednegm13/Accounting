@@ -202,7 +202,7 @@ export function BranchesPage(): React.JSX.Element {
         >
           <Button variant="ghost" size="sm" onClick={() => setSelectedBranch(row)}>
             <Building2 className="h-3.5 w-3.5" />
-            <span>{isAr ? 'التفاصيل و Chatter' : 'Details'}</span>
+            <span>{isAr ? 'التفاصيل وسجل المتابعة' : 'Details & Activity'}</span>
           </Button>
           {canManage && (
             <>
@@ -233,8 +233,8 @@ export function BranchesPage(): React.JSX.Element {
         title={isAr ? 'إدارة الفروع' : 'Branches'}
         subtitle={
           isAr
-            ? 'فروع الشركة معزولة بالكامل مع سجل ملاحظات ومرفقات (Odoo Chatter) لكل فرع'
-            : 'Company branches with integrated Odoo-style Document Chatter per branch'
+            ? 'إدارة فروع المنشأة مع سجل متابعة وملاحظات ومرفقات لكل فرع'
+            : 'Company branches with integrated follow-up notes and attachments per branch'
         }
         actions={
           canManage && (
@@ -386,7 +386,7 @@ export function BranchesPage(): React.JSX.Element {
 
       {/* Branch Details Sheet + Integrated Odoo DocumentChatter */}
       <Sheet open={selectedBranch !== null} onOpenChange={(open) => !open && setSelectedBranch(null)}>
-        <SheetContent side="end" className="w-full sm:max-w-xl">
+        <SheetContent side="end" size="xl">
           {selectedBranch && (
             <>
               <SheetHeader>

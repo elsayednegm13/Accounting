@@ -55,10 +55,10 @@ import {
 } from '../lib/api';
 
 const DOC_TYPE_OPTIONS: Array<{ value: PrintDocumentType; labelAr: string; labelEn: string }> = [
-  { value: 'invoice_a4', labelAr: 'فاتورة ضريبية A4', labelEn: 'Tax Invoice (A4)' },
-  { value: 'quote_a4', labelAr: 'عرض سعر A4', labelEn: 'Quotation (A4)' },
-  { value: 'thermal_receipt_80mm', labelAr: 'إيصال كاشير حراري 80mm', labelEn: 'Thermal Receipt (80mm)' },
-  { value: 'financial_report_a4', labelAr: 'تقرير مالي A4', labelEn: 'Financial Report (A4)' },
+  { value: 'invoice_a4', labelAr: 'فاتورة ضريبية قياسية', labelEn: 'Tax Invoice (A4)' },
+  { value: 'quote_a4', labelAr: 'عرض سعر رسمي', labelEn: 'Quotation (A4)' },
+  { value: 'thermal_receipt_80mm', labelAr: 'إيصال نقاط البيع الحراري', labelEn: 'Thermal Receipt (80mm)' },
+  { value: 'financial_report_a4', labelAr: 'تقرير مالي رسمي', labelEn: 'Financial Report (A4)' },
 ];
 
 const BLOCK_CATALOG: Array<{
@@ -93,13 +93,13 @@ const BLOCK_CATALOG: Array<{
   },
   {
     type: 'totals_and_qr',
-    labelAr: 'ملخص الضريبة ورمز ZATCA QR',
-    labelEn: 'Totals & ZATCA QR',
+    labelAr: 'ملخص الضريبة ورمز الاستجابة الضريبي',
+    labelEn: 'Totals & Tax Verification Code',
     defaultProps: { show_qr: true, qr_size: 136, show_paid_balance: true },
   },
   {
     type: 'bank_details',
-    labelAr: 'بيانات التحويل البنكي (IBAN)',
+    labelAr: 'بيانات التحويل البنكي',
     labelEn: 'Bank Transfer Details',
     defaultProps: { title_ar: 'بيانات التحويل البنكي', title_en: 'Bank Transfer Details', bank_name: '', iban: '' },
   },
@@ -279,7 +279,7 @@ function SortableBlockCard({
             <strong className="font-mono tabular-nums">2026-03-15</strong>
           </div>
           <div className="rounded bg-neutral-50 p-1.5">
-            <span className="block text-neutral-400">ICV</span>
+            <span className="block text-neutral-400">{isAr ? 'التسلسل الضريبي' : 'Tax Sequence'}</span>
             <strong className="font-mono tabular-nums">#1</strong>
           </div>
         </div>
@@ -337,7 +337,9 @@ function SortableBlockCard({
           {block.props.show_qr !== false && (
             <div className="flex flex-col items-center rounded border border-neutral-200 p-2">
               <QrCode className="h-12 w-12 text-neutral-800" />
-              <span className="mt-0.5 text-[9px] text-neutral-500">ZATCA QR</span>
+              <span className="mt-0.5 text-[9px] text-neutral-500">
+                {isAr ? 'رمز الاستجابة الضريبي' : 'Tax Code'}
+              </span>
             </div>
           )}
           <div className="ms-auto min-w-[170px] space-y-1">
@@ -558,7 +560,7 @@ export function PrintTemplatesPage(): React.JSX.Element {
       await tenantApi.downloadReportPdf('vat_return', {
         template_id: draft?.document_type === 'financial_report_a4' ? draft.id : undefined,
       });
-      notify.success(isAr ? 'تم توليد معاينة PDF عبر Gotenberg 8' : 'Live Gotenberg PDF generated');
+      notify.success(isAr ? 'تم توليد معاينة ملف الطباعة بنجاح' : 'Live printable preview generated');
     } catch (err) {
       notify.error(err instanceof Error ? err.message : 'PDF preview failed');
     }
@@ -591,17 +593,17 @@ export function PrintTemplatesPage(): React.JSX.Element {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={isAr ? 'استوديو قوالب الطباعة (Drag & Drop)' : 'Drag & Drop Print Template Studio'}
+        title={isAr ? 'استوديو قوالب الطباعة' : 'Print Template Studio'}
         subtitle={
           isAr
-            ? 'خصّص قوالب الفواتير الضريبية ZATCA، عروض الأسعار، إيصالات الكاشير الحرارية 80mm، والتقارير المالية بالسحب والإفلات.'
-            : 'Customize ZATCA tax invoices, quotations, 80mm POS thermal receipts, and financial report PDFs.'
+            ? 'خصّص قوالب الفواتير الضريبية وعروض الأسعار وإيصالات نقاط البيع والتقارير المالية بالسحب والإفلات.'
+            : 'Customize tax invoices, quotations, thermal receipts, and financial report templates via drag & drop.'
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="outline" size="sm" onClick={() => void handlePreviewPdf()}>
               <FileDown className="h-4 w-4" />
-              <span>{isAr ? 'معاينة PDF (Gotenberg)' : 'Live PDF Preview'}</span>
+              <span>{isAr ? 'معاينة ملف الطباعة' : 'Live Print Preview'}</span>
             </Button>
             {canManage && draft && (
               <>

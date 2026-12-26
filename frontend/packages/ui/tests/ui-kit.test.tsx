@@ -11,8 +11,19 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DocumentPreviewCard,
   ErrorBoundary,
   FinancialAmount,
+  FinancialAreaChart,
+  FinancialBarChart,
+  FinancialDonutChart,
+  KpiCard,
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
   SmartLineItemsGrid,
   SmartSelect,
   SmartStatButtons,
@@ -348,5 +359,71 @@ describe('Button asChild (Radix Slot) and ErrorBoundary', () => {
     expect(screen.getByText('Recovered Content')).toBeInTheDocument();
 
     consoleErrorSpy.mockRestore();
+  });
+});
+
+describe('FinTech Flagship Components (Phase 10)', () => {
+  it('renders Sheet size="2xl", KpiCard sparkline, DocumentPreviewCard, and Recharts financial charts without errors', () => {
+    render(
+      <div>
+        <KpiCard
+          title="إجمالي السيولة"
+          value="132,500 ر.س"
+          accentTone="emerald"
+          sparklineData={[90000, 105000, 118000, 132500]}
+        />
+
+        <FinancialAreaChart
+          data={[
+            { label: 'يناير', revenue: 10000, expenses: 6000 },
+            { label: 'فبراير', revenue: 14500, expenses: 7200 },
+          ]}
+          xKey="label"
+          series={[
+            { dataKey: 'revenue', label: 'الإيرادات' },
+            { dataKey: 'expenses', label: 'المصروفات', color: '#F59E0B' },
+          ]}
+        />
+
+        <FinancialBarChart
+          data={[{ label: 'السيولة', value: 132500 }]}
+          xKey="label"
+          series={[{ dataKey: 'value', label: 'الرصيد' }]}
+        />
+
+        <FinancialDonutChart
+          data={[
+            { name: 'الصندوق الرئيسي', value: 15000 },
+            { name: 'البنك الأهلي', value: 117500 },
+          ]}
+          centerLabel="الإجمالي"
+          centerValue="132,500"
+        />
+
+        <Sheet open>
+          <SheetContent side="end" size="2xl">
+            <SheetHeader>
+              <SheetTitle>INV-2026-0001</SheetTitle>
+              <SheetDescription>فاتورة منشآت</SheetDescription>
+            </SheetHeader>
+            <SheetBody>
+              <DocumentPreviewCard
+                header={<div>ترويسة المستند</div>}
+                itemsSection={<div>جدول البنود</div>}
+                totalsSection={<div>الإجمالي النهائي</div>}
+              />
+            </SheetBody>
+          </SheetContent>
+        </Sheet>
+      </div>
+    );
+
+    expect(screen.getByTestId('financial-area-chart')).toBeInTheDocument();
+    expect(screen.getByTestId('financial-bar-chart')).toBeInTheDocument();
+    expect(screen.getByTestId('financial-donut-chart')).toBeInTheDocument();
+    expect(screen.getByTestId('document-preview-card')).toBeInTheDocument();
+    const dialogEl = screen.getByRole('dialog');
+    expect(dialogEl).toHaveAttribute('data-sheet-size', '2xl');
+    expect(dialogEl.className).toContain('sm:max-w-5xl');
   });
 });

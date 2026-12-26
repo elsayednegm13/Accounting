@@ -204,7 +204,7 @@ export function TeamPage(): React.JSX.Element {
           permissions: rolePerms,
         });
         notify.success(
-          isAr ? 'تم تحديث الدور وإبطال كاش الصلاحيات فوراً' : 'Role updated & Redis permission cache invalidated'
+          isAr ? 'تم تحديث الدور وتفعيل الصلاحيات الجديدة فوراً' : 'Role updated & permissions refreshed'
         );
       } else {
         await tenantApi.createRole({
@@ -288,11 +288,11 @@ export function TeamPage(): React.JSX.Element {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title={isAr ? 'الموظفون والأدوار (RBAC)' : 'Team & RBAC Roles'}
+        title={isAr ? 'الموظفون والأدوار والصلاحيات' : 'Team & Permissions'}
         subtitle={
           isAr
-            ? 'إدارة موظفي الشركة ومصفوفة الصلاحيات المعزولة بـ Redis Cache'
-            : 'Manage company employees, quotas, and Redis-cached RBAC permission matrices'
+            ? 'إدارة موظفي المنشأة وتوزيع الأدوار الوظيفية ومصفوفة الصلاحيات بدقة'
+            : 'Manage company employees, quotas, and granular role permission matrices'
         }
         actions={
           quotas && (

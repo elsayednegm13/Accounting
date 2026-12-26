@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { LifeBuoy, Plus, Send } from 'lucide-react';
+import { getTicketPriorityLabel, getTicketStatusLabel, normalizeAppLocale } from '@accounting/shared';
 import {
   Badge,
   Button,
@@ -30,7 +31,7 @@ import { tenantApi, type TenantTicketDto } from '../lib/api';
 
 const DEPARTMENTS: Array<{ value: TenantTicketDto['department']; ar: string; en: string }> = [
   { value: 'technical', ar: 'دعم فني', en: 'Technical' },
-  { value: 'accounting_support', ar: 'دعم محاسبي و ZATCA', en: 'Accounting & ZATCA' },
+  { value: 'accounting_support', ar: 'دعم محاسبي وضريبي', en: 'Accounting & Tax Support' },
   { value: 'billing', ar: 'الفوترة والباقات', en: 'Billing' },
   { value: 'sales', ar: 'المبيعات', en: 'Sales' },
   { value: 'general', ar: 'عام', en: 'General' },
@@ -47,6 +48,7 @@ export function SupportPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const { hasPermission, isReadOnly } = useTenantAuth();
   const isAr = direction === 'rtl';
+  const appLocale = normalizeAppLocale(direction);
 
   const [tickets, setTickets] = React.useState<TenantTicketDto[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -157,7 +159,7 @@ export function SupportPage(): React.JSX.Element {
       header: isAr ? 'الأولوية' : 'Priority',
       cell: (row) => (
         <Badge variant={row.priority === 'urgent' || row.priority === 'high' ? 'danger' : 'info'}>
-          {row.priority}
+          {getTicketPriorityLabel(row.priority, appLocale)}
         </Badge>
       ),
     },
@@ -165,8 +167,8 @@ export function SupportPage(): React.JSX.Element {
       key: 'status',
       header: isAr ? 'الحالة' : 'Status',
       cell: (row) => (
-        <Badge variant={row.status === 'resolved' || row.status === 'closed' ? 'success' : 'warning'}>
-          {row.status}
+        <Badge dot variant={row.status === 'resolved' || row.status === 'closed' ? 'success' : 'warning'}>
+          {getTicketStatusLabel(row.status, appLocale)}
         </Badge>
       ),
     },
@@ -178,8 +180,8 @@ export function SupportPage(): React.JSX.Element {
         title={isAr ? 'الدعم الفني للشركة' : 'Company Support Tickets'}
         subtitle={
           isAr
-            ? 'تذاكر شركتك معزولة تماماً بـ PostgreSQL RLS مع سجل ملاحظات داخلية لفريقك (Chatter)'
-            : 'Tenant-isolated support tickets with embedded internal team DocumentChatter'
+            ? 'إدارة تذاكر الدعم الفني لمنشأتك مع سجل ملاحظات داخلية خاص بفريق العمل'
+            : 'Manage company support tickets with an internal team follow-up log'
         }
         actions={
           !isReadOnly && (
@@ -278,13 +280,15 @@ export function SupportPage(): React.JSX.Element {
 
       {/* Ticket Detail Sheet (Support Replies + Embedded Internal DocumentChatter) */}
       <Sheet open={selectedTicket !== null} onOpenChange={(open) => !open && setSelectedTicket(null)}>
-        <SheetContent side="end" className="w-full sm:max-w-xl">
+        <SheetContent side="end" size="xl">
           {selectedTicket && (
             <>
               <SheetHeader>
                 <SheetTitle>{selectedTicket.subject}</SheetTitle>
                 <SheetDescription>
-                  {selectedTicket.ticket_number} • {selectedTicket.department} • {selectedTicket.status}
+                  {selectedTicket.ticket_number} •{' '}
+                  {DEPARTMENTS.find((d) => d.value === selectedTicket.department)?.[appLocale] ?? selectedTicket.department} •{' '}
+                  {getTicketStatusLabel(selectedTicket.status, appLocale)}
                 </SheetDescription>
               </SheetHeader>
 

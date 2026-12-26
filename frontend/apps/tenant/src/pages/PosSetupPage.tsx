@@ -8,6 +8,7 @@ import {
   Trash2,
   UtensilsCrossed,
 } from 'lucide-react';
+import { getPosRegisterModeLabel, normalizeAppLocale } from '@accounting/shared';
 import {
   Badge,
   Button,
@@ -49,6 +50,7 @@ const POS_APP_URL = (
 export function PosSetupPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const appLocale = normalizeAppLocale(direction);
   const locale = isAr ? 'ar-SA' : 'en-US';
   const { bootstrap, hasFeature, hasPermission, isReadOnly } = useTenantAuth();
   const currency = asGccCurrency(bootstrap?.tenant.currency);
@@ -163,7 +165,7 @@ export function PosSetupPage(): React.JSX.Element {
     setSavingPin(true);
     try {
       await tenantApi.setPosPin(pinValue.trim());
-      notify.success(isAr ? 'تم حفظ وتشفير الرقم السري للمشرف (Manager PIN) بنجاح' : 'Manager PIN saved securely');
+      notify.success(isAr ? 'تم حفظ وتشفير الرقم السري للمشرف بنجاح' : 'Manager PIN saved securely');
       setPinValue('');
     } catch (err) {
       notify.error(err instanceof Error ? err.message : 'Failed to save PIN');
@@ -187,7 +189,11 @@ export function PosSetupPage(): React.JSX.Element {
     {
       key: 'status',
       header: isAr ? 'الحالة' : 'Status',
-      cell: (r) => <Badge variant={r.status === 'open' ? 'info' : 'success'}>{r.status}</Badge>,
+      cell: (r) => (
+        <Badge variant={r.status === 'open' ? 'info' : 'success'}>
+          {r.status === 'open' ? (isAr ? 'مفتوحة' : 'Open') : isAr ? 'مغلقة' : 'Closed'}
+        </Badge>
+      ),
     },
     {
       key: 'net_sales',
@@ -219,11 +225,11 @@ export function PosSetupPage(): React.JSX.Element {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        title={isAr ? 'إعداد ومتابعة نقاط البيع (Dual POS & KDS)' : 'POS & KDS Setup'}
+        title={isAr ? 'إعداد ومتابعة نقاط البيع وشاشة المطبخ' : 'Point of Sale & Kitchen Setup'}
         subtitle={
           isAr
-            ? 'تهيئة أجهزة الكاشير، ربط الخزائن، الصالات والطاولات، تقارير الورديات Z-Report، والرقم السري للمشرف.'
-            : 'Configure POS registers, treasury mapping, dining tables, Z-Report shift history, and Manager PIN.'
+            ? 'تهيئة أجهزة نقاط البيع، ربط الخزائن، الصالات والطاولات، تقارير إغلاق الورديات، والرقم السري للمشرف.'
+            : 'Configure registers, treasury mapping, dining tables, shift close reports, and supervisor PIN.'
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -235,7 +241,7 @@ export function PosSetupPage(): React.JSX.Element {
               className="inline-flex h-9 items-center gap-1.5 rounded-brand bg-brand-primary px-3.5 text-xs font-semibold text-brand-primary-foreground shadow-xs hover:bg-brand-primary-hover"
             >
               <MonitorSmartphone className="h-4 w-4" />
-              <span>{isAr ? 'فتح شاشة الكاشير (Launch POS)' : 'Launch POS'}</span>
+              <span>{isAr ? 'فتح شاشة نقاط البيع' : 'Launch Point of Sale'}</span>
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
 
@@ -248,7 +254,7 @@ export function PosSetupPage(): React.JSX.Element {
                 className="inline-flex h-9 items-center gap-1.5 rounded-brand border border-edge-strong bg-surface-card px-3.5 text-xs font-semibold text-ink-primary hover:bg-surface-muted"
               >
                 <ChefHat className="h-4 w-4" />
-                <span>{isAr ? 'فتح شاشة المطبخ (Launch KDS)' : 'Launch KDS'}</span>
+                <span>{isAr ? 'فتح شاشة المطبخ' : 'Launch Kitchen Display'}</span>
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
             )}
@@ -259,7 +265,7 @@ export function PosSetupPage(): React.JSX.Element {
       <Tabs defaultValue="registers">
         <TabsList>
           <TabsTrigger value="registers">
-            {isAr ? 'أجهزة الكاشير' : 'Registers'} ({registers.length})
+            {isAr ? 'أجهزة نقاط البيع' : 'Registers'} ({registers.length})
           </TabsTrigger>
           {fnbEnabled && (
             <TabsTrigger value="tables">
@@ -268,11 +274,11 @@ export function PosSetupPage(): React.JSX.Element {
             </TabsTrigger>
           )}
           <TabsTrigger value="sessions">
-            {isAr ? 'الورديات وتقارير Z-Report' : 'Shifts & Z-Reports'} ({sessions.length})
+            {isAr ? 'الورديات وتقارير الإغلاق' : 'Shifts & Close Reports'} ({sessions.length})
           </TabsTrigger>
           <TabsTrigger value="pin">
             <KeyRound className="me-1.5 h-3.5 w-3.5" />
-            {isAr ? 'الرقم السري للمشرف (PIN)' : 'Manager PIN'}
+            {isAr ? 'إعداد الرقم السري للمشرف' : 'Supervisor PIN Settings'}
           </TabsTrigger>
         </TabsList>
 
@@ -295,8 +301,8 @@ export function PosSetupPage(): React.JSX.Element {
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-xs font-bold text-brand-primary">{reg.code}</span>
                     <div className="flex items-center gap-1.5">
-                      <Badge variant="info" className="uppercase">{reg.mode}</Badge>
-                      <Badge variant="default">{reg.thermal_width_mm}mm</Badge>
+                      <Badge variant="info">{getPosRegisterModeLabel(reg.mode, appLocale)}</Badge>
+                      <Badge variant="default">{reg.thermal_width_mm} {isAr ? 'مم' : 'mm'}</Badge>
                     </div>
                   </div>
                   <p className="text-sm font-bold text-ink-primary">{isAr ? reg.name_ar : reg.name_en}</p>
@@ -412,7 +418,23 @@ export function PosSetupPage(): React.JSX.Element {
                         <div key={t.id} className="rounded-brand border border-edge-subtle bg-surface-muted/40 p-2.5 text-start">
                           <div className="flex items-center justify-between">
                             <span className="font-mono text-xs font-bold">{t.code}</span>
-                            <Badge variant={t.status === 'available' ? 'success' : 'warning'}>{t.status}</Badge>
+                            <Badge variant={t.status === 'available' ? 'success' : 'warning'}>
+                              {t.status === 'available'
+                                ? isAr
+                                  ? 'متاحة'
+                                  : 'Available'
+                                : t.status === 'occupied'
+                                  ? isAr
+                                    ? 'مشغولة'
+                                    : 'Occupied'
+                                  : t.status === 'reserved'
+                                    ? isAr
+                                      ? 'محجوزة'
+                                      : 'Reserved'
+                                    : isAr
+                                      ? 'تنظيف'
+                                      : 'Cleaning'}
+                            </Badge>
                           </div>
                           <p className="mt-1 text-xs">{isAr ? t.name_ar : t.name_en}</p>
                         </div>
@@ -427,7 +449,7 @@ export function PosSetupPage(): React.JSX.Element {
 
         {/* Sessions & Z-Reports Tab */}
         <TabsContent value="sessions" className="mt-4">
-          <SectionCard title={isAr ? 'سجل الورديات وتقارير Z-Report والقيود المجمّعة' : 'POS Sessions & Z-Reports'}>
+          <SectionCard title={isAr ? 'سجل الورديات وتقارير الإغلاق والقيود المجمّعة' : 'POS Sessions & Close Reports'}>
             <DataTable
               data={sessions}
               columns={sessionColumns}
@@ -440,11 +462,11 @@ export function PosSetupPage(): React.JSX.Element {
         {/* Manager PIN Tab */}
         <TabsContent value="pin" className="mt-4">
           <SectionCard
-            title={isAr ? 'تعيين الرقم السري للمشرف (Manager PIN)' : 'Set Supervisor Manager PIN'}
+            title={isAr ? 'تعيين الرقم السري للمشرف' : 'Set Supervisor PIN'}
             description={
               isAr
-                ? 'يُخزّن الرقم السري مشفراً بـ Hash ويُطلب لاعتماد المرتجعات وتجاوز سقف الخصم في شاشة الكاشير.'
-                : 'Stored hashed; required for POS refunds and cashier discount overrides.'
+                ? 'يُحفظ الرقم السري مشفّراً بشكل آمن ويُطلب لاعتماد المرتجعات وتجاوز سقف الخصم في شاشة نقاط البيع.'
+                : 'Stored securely hashed; required for refunds and cashier discount overrides.'
             }
           >
             <form onSubmit={handleSetPin} className="flex max-w-md flex-col gap-3 sm:flex-row sm:items-end">
@@ -493,7 +515,7 @@ export function PosSetupPage(): React.JSX.Element {
                   </select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label required>{isAr ? 'الرمز (Code)' : 'Register Code'}</Label>
+                  <Label required>{isAr ? 'رمز الجهاز' : 'Register Code'}</Label>
                   <Input value={regCode} onChange={(e) => setRegCode(e.target.value)} required dir="ltr" placeholder="POS-02" />
                 </div>
               </div>

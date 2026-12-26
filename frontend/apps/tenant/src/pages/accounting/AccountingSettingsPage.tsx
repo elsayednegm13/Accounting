@@ -164,7 +164,7 @@ export function AccountingSettingsPage(): React.JSX.Element {
     },
     {
       key: 'zatca_code',
-      header: 'ZATCA',
+      header: isAr ? 'التصنيف الضريبي' : 'Tax Category Code',
       cell: (r) => <Badge variant="info">{r.zatca_code}</Badge>,
     },
     {
@@ -184,8 +184,8 @@ export function AccountingSettingsPage(): React.JSX.Element {
         title={isAr ? 'الضرائب الخليجية وإقفال الفترات' : 'GCC Tax Rates & Period Locks'}
         subtitle={
           isAr
-            ? 'إعداد نسب ضريبة القيمة المضافة المتوافقة مع ZATCA والتحكم بإقفال الشهور والسنوات المالية'
-            : 'Configure ZATCA VAT rates and lock/unlock fiscal accounting periods'
+            ? 'إعداد نسب ضريبة القيمة المضافة المعتمدة والتحكم بإقفال الشهور والسنوات المالية'
+            : 'Configure certified tax rates and lock/unlock fiscal accounting periods'
         }
       />
 
@@ -193,7 +193,7 @@ export function AccountingSettingsPage(): React.JSX.Element {
         <TabsList>
           <TabsTrigger value="taxes">
             <Percent className="me-1.5 h-4 w-4" />
-            <span>{isAr ? 'نسب الضريبة الخليجية (ZATCA)' : 'GCC Tax Rates (ZATCA)'}</span>
+            <span>{isAr ? 'نسب ضريبة القيمة المضافة' : 'GCC Tax Rates'}</span>
           </TabsTrigger>
           <TabsTrigger value="periods">
             <CalendarDays className="me-1.5 h-4 w-4" />
@@ -228,8 +228,8 @@ export function AccountingSettingsPage(): React.JSX.Element {
               title={`${fy.name} (${fy.start_date} → ${fy.end_date})`}
               description={
                 isAr
-                  ? 'عند إقفال أي شهر يمنع PostgreSQL Trigger ترحيل أي قيد أو فاتورة بتاريخ يقع داخله'
-                  : 'Locking a period blocks posting via both API and PostgreSQL Trigger'
+                  ? 'عند إقفال أي شهر يُمنع ترحيل أو تعديل أي قيد أو فاتورة بتاريخ يقع داخله لحماية الإقفالات المالية'
+                  : 'Locking a period blocks posting any entry or invoice within that date range'
               }
               headerAction={
                 <Badge variant={fy.status === 'open' ? 'success' : 'danger'}>
@@ -319,31 +319,31 @@ export function AccountingSettingsPage(): React.JSX.Element {
                 <Input id="tx-en" dir="ltr" value={taxNameEn} onChange={(e) => setTaxNameEn(e.target.value)} required />
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="tx-cat">{isAr ? 'الفئة' : 'Category'}</Label>
+                <Label htmlFor="tx-cat">{isAr ? 'الفئة الضريبية' : 'Category'}</Label>
                 <select
                   id="tx-cat"
                   value={taxCategory}
                   onChange={(e) => setTaxCategory(e.target.value as TaxRateDto['category'])}
                   className="h-10 rounded-brand border border-edge-strong bg-surface-card px-3 text-sm"
                 >
-                  <option value="standard">Standard</option>
-                  <option value="zero_rated">Zero Rated</option>
-                  <option value="exempt">Exempt</option>
-                  <option value="out_of_scope">Out of Scope</option>
+                  <option value="standard">{isAr ? 'خاضع للنسبة القياسية' : 'Standard'}</option>
+                  <option value="zero_rated">{isAr ? 'خاضع للنسبة الصفرية' : 'Zero Rated'}</option>
+                  <option value="exempt">{isAr ? 'معفى من الضريبة' : 'Exempt'}</option>
+                  <option value="out_of_scope">{isAr ? 'خارج نطاق الضريبة' : 'Out of Scope'}</option>
                 </select>
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="tx-zatca">ZATCA Code</Label>
+                <Label htmlFor="tx-zatca">{isAr ? 'رمز التصنيف الضريبي' : 'Tax Category Code'}</Label>
                 <select
                   id="tx-zatca"
                   value={zatcaCode}
                   onChange={(e) => setZatcaCode(e.target.value as TaxRateDto['zatca_code'])}
                   className="h-10 rounded-brand border border-edge-strong bg-surface-card px-3 text-sm"
                 >
-                  <option value="S">S — Standard</option>
-                  <option value="Z">Z — Zero-Rated</option>
-                  <option value="E">E — Exempt</option>
-                  <option value="O">O — Out of Scope</option>
+                  <option value="S">{isAr ? 'S — قياسي' : 'S — Standard'}</option>
+                  <option value="Z">{isAr ? 'Z — نسبة صفرية' : 'Z — Zero-Rated'}</option>
+                  <option value="E">{isAr ? 'E — معفى' : 'E — Exempt'}</option>
+                  <option value="O">{isAr ? 'O — خارج النطاق' : 'O — Out of Scope'}</option>
                 </select>
               </div>
               <div className="flex flex-col gap-1.5">
@@ -408,7 +408,7 @@ export function AccountingSettingsPage(): React.JSX.Element {
           confirmPeriod?.status === 'open'
             ? isAr
               ? 'سيُمنع ترحيل أو عكس أي قيد محاسبي بتاريخ يقع ضمن هذه الفترة على مستوى قاعدة البيانات.'
-              : 'Posting or reversing any journal entry within this date range will be blocked at the PostgreSQL layer.'
+              : 'Posting or reversing any journal entry within this date range will be blocked.'
             : isAr
               ? 'سيُعاد السماح بالترحيل ضمن هذه الفترة المحاسبية وسيتم تسجيل الحدث في سجل التدقيق.'
               : 'Posting within this period will be re-enabled and logged in the immutable audit trail.'

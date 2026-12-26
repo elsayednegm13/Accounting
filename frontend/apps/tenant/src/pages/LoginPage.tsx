@@ -86,7 +86,7 @@ export function LoginPage(): React.JSX.Element {
             {!subdomainLocked && (
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="workspace-slug" required>
-                  {isAr ? 'معرّف مساحة الشركة (Subdomain Slug)' : 'Workspace Slug'}
+                  {isAr ? 'معرّف مساحة المنشأة' : 'Workspace Identifier'}
                 </Label>
                 <Input
                   id="workspace-slug"
@@ -98,8 +98,8 @@ export function LoginPage(): React.JSX.Element {
                 />
                 <p className="text-[11px] text-ink-muted">
                   {isAr
-                    ? 'بيئة محلية: يُرسل تلقائياً عبر X-Tenant-Slug (مثل ofoq-trading أو najd-cafe)'
-                    : 'Local dev: sent via X-Tenant-Slug (e.g. ofoq-trading or najd-cafe)'}
+                    ? 'أدخل المعرّف المختصر لمنشأتك (مثل ofoq-trading أو najd-cafe)'
+                    : 'Enter your company workspace slug (e.g. ofoq-trading or najd-cafe)'}
                 </p>
               </div>
             )}

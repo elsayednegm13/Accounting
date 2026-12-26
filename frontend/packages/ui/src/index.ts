@@ -21,6 +21,34 @@ export {
   type ErrorBoundaryProps,
 } from './components/feedback/ErrorBoundary';
 
+// Motion Primitives (Framer Motion)
+export {
+  AnimatedCard,
+  PageTransition,
+  StaggerGrid,
+  type AnimatedCardProps,
+  type PageTransitionProps,
+  type StaggerGridProps,
+} from './components/motion/MotionPrimitives';
+
+// Financial Charts (Recharts)
+export {
+  FinancialAreaChart,
+  FinancialBarChart,
+  FinancialDonutChart,
+  type FinancialAreaChartProps,
+  type FinancialBarChartProps,
+  type FinancialChartSeries,
+  type FinancialDonutChartProps,
+  type FinancialDonutSlice,
+} from './components/charts/FinancialCharts';
+
+// Formal Document Preview
+export {
+  DocumentPreviewCard,
+  type DocumentPreviewCardProps,
+} from './components/documents/DocumentPreviewCard';
+
 // CSS Grid & Layout System
 export {
   Grid,
@@ -34,7 +62,12 @@ export {
 export { AppShell, type AppShellProps } from './components/layout/AppShell';
 export { PageHeader, type BreadcrumbItem, type PageHeaderProps } from './components/layout/PageHeader';
 export { SectionCard, type SectionCardProps } from './components/layout/SectionCard';
-export { KpiCard, type KpiCardProps, type KpiTrendDirection } from './components/layout/KpiCard';
+export {
+  KpiCard,
+  type KpiAccentTone,
+  type KpiCardProps,
+  type KpiTrendDirection,
+} from './components/layout/KpiCard';
 
 // Primitives
 export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from './components/primitives/Button';
@@ -73,9 +106,9 @@ export {
   DialogDescription,
   DialogFooter,
   DialogHeader,
+  DialogTitle,
   DialogOverlay,
   DialogPortal,
-  DialogTitle,
   DialogTrigger,
   type DialogContentProps,
   type DialogSize,
@@ -93,6 +126,7 @@ export {
   SheetTrigger,
   type SheetContentProps,
   type SheetSide,
+  type SheetSize,
 } from './components/primitives/Sheet';
 export {
   DataTable,

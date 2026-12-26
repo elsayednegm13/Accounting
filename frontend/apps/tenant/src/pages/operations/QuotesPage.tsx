@@ -1,17 +1,25 @@
 import * as React from 'react';
-import { ArrowRightLeft, Download, Eye, FileCheck2, Plus } from 'lucide-react';
+import { ArrowRightLeft, CalendarDays, Download, Eye, FileCheck2, Plus, UserRound } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { GCC_TAX_PRESETS } from '@accounting/shared';
+import {
+  formatHumanDate,
+  GCC_TAX_PRESETS,
+  getQuoteStatusLabel,
+  normalizeAppLocale,
+  tBusiness,
+} from '@accounting/shared';
 import {
   Badge,
   Button,
   DataTable,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DocumentPreviewCard,
   EmptyState,
   FinancialAmount,
   Input,
@@ -19,6 +27,7 @@ import {
   PageHeader,
   SectionCard,
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetHeader,
@@ -45,6 +54,7 @@ export function QuotesPage(): React.JSX.Element {
   const navigate = useNavigate();
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const appLocale = normalizeAppLocale(direction);
   const locale = isAr ? 'ar-SA' : 'en-US';
   const { bootstrap, hasPermission, isReadOnly } = useTenantAuth();
   const currency = asGccCurrency(bootstrap?.tenant.currency);
@@ -80,11 +90,11 @@ export function QuotesPage(): React.JSX.Element {
       setContacts(cRes.contacts);
       setItems(iRes.items);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : 'Failed to load quotes');
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل عروض الأسعار' : 'Failed to load quotes');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isAr]);
 
   React.useEffect(() => {
     void loadData();
@@ -97,7 +107,7 @@ export function QuotesPage(): React.JSX.Element {
       setContactId(res.contact.id);
       notify.success(isAr ? `تم إنشاء العميل "${query}" وتحديده فوراً` : `Customer "${query}" created`);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : 'Quick create failed');
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر الإنشاء السريع' : 'Quick create failed');
     }
   };
 
@@ -131,7 +141,7 @@ export function QuotesPage(): React.JSX.Element {
       setNotesAr('');
       await loadData();
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : 'Failed to create quote');
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر إنشاء عرض السعر' : 'Failed to create quote');
     } finally {
       setSaving(false);
     }
@@ -142,7 +152,7 @@ export function QuotesPage(): React.JSX.Element {
       const res = await tenantApi.getQuote(q.id);
       setActiveQuote(res.quote);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : 'Failed to load quote');
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر فتح تفاصيل عرض السعر' : 'Failed to load quote');
     }
   };
 
@@ -160,7 +170,7 @@ export function QuotesPage(): React.JSX.Element {
       await loadData();
       navigate('/operations/invoices');
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : 'Conversion failed');
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر التحويل إلى فاتورة' : 'Conversion failed');
     } finally {
       setConverting(false);
     }
@@ -171,7 +181,7 @@ export function QuotesPage(): React.JSX.Element {
       key: 'number',
       header: isAr ? 'رقم العرض' : 'Quote #',
       accessor: (r) => r.quote_number,
-      cell: (r) => <span className="font-mono text-xs font-semibold text-ink-primary">{r.quote_number}</span>,
+      cell: (r) => <span className="font-mono text-xs font-bold text-ink-primary">{r.quote_number}</span>,
     },
     {
       key: 'contact',
@@ -182,13 +192,18 @@ export function QuotesPage(): React.JSX.Element {
     {
       key: 'dates',
       header: isAr ? 'تاريخ الإصدار' : 'Issue Date',
-      cell: (r) => <span className="text-xs tabular-nums">{r.issue_date}</span>,
+      cell: (r) => (
+        <span className="text-xs text-ink-secondary tabular-nums">
+          {formatHumanDate(r.issue_date, appLocale)}
+        </span>
+      ),
     },
     {
       key: 'status',
       header: isAr ? 'الحالة' : 'Status',
       cell: (r) => (
         <Badge
+          dot
           variant={
             r.status === 'converted' || r.status === 'accepted'
               ? 'success'
@@ -197,7 +212,7 @@ export function QuotesPage(): React.JSX.Element {
                 : 'info'
           }
         >
-          {r.status}
+          {getQuoteStatusLabel(r.status, appLocale)}
         </Badge>
       ),
     },
@@ -209,12 +224,12 @@ export function QuotesPage(): React.JSX.Element {
     },
     {
       key: 'actions',
-      header: isAr ? 'عرض' : 'View',
+      header: isAr ? 'عرض' : 'Inspect',
       numeric: true,
       cell: (r) => (
         <Button size="sm" variant="outline" onClick={() => void openDetail(r)}>
           <Eye className="h-3.5 w-3.5" />
-          <span>{isAr ? 'تفاصيل' : 'Inspect'}</span>
+          <span>{isAr ? 'التفاصيل' : 'Inspect'}</span>
         </Button>
       ),
     },
@@ -223,7 +238,7 @@ export function QuotesPage(): React.JSX.Element {
   const customerOptions = contacts.map((c) => ({
     value: c.id,
     label: isAr ? c.name_ar : c.name_en,
-    subtitle: `${c.code}${c.vat_number ? ` · VAT ${c.vat_number}` : ''}`,
+    subtitle: `${c.code}${c.vat_number ? ` · ${tBusiness('vatNumber', appLocale)} ${c.vat_number}` : ''}`,
   }));
 
   return (
@@ -233,7 +248,7 @@ export function QuotesPage(): React.JSX.Element {
         subtitle={
           isAr
             ? 'إنشاء عروض أسعار احترافية بحساب ضريبي فوري وتحويلها بضغطة زر إلى فاتورة ضريبية.'
-            : 'Create precision quotes with instant VAT math and one-click conversion to tax invoices.'
+            : 'Create precision quotes with instant tax math and one-click conversion to tax invoices.'
         }
         actions={
           canManage ? (
@@ -253,13 +268,20 @@ export function QuotesPage(): React.JSX.Element {
             description={isAr ? 'أنشئ أول عرض سعر للعميل.' : 'Create your first customer quote.'}
           />
         ) : (
-          <DataTable data={quotes} columns={columns} getRowKey={(r) => r.id} loading={loading} />
+          <DataTable
+            data={quotes}
+            columns={columns}
+            getRowKey={(r) => r.id}
+            loading={loading}
+            searchPlaceholder={isAr ? 'ابحث برقم العرض أو اسم العميل...' : 'Search quotes...'}
+            onRowClick={(r) => void openDetail(r)}
+          />
         )}
       </SectionCard>
 
       {/* Create Quote Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-4xl">
+        <DialogContent size="xl" className="max-w-4xl">
           <DialogHeader>
             <DialogTitle>{isAr ? 'إنشاء عرض سعر جديد' : 'New Sales Quote'}</DialogTitle>
             <DialogDescription>
@@ -267,10 +289,10 @@ export function QuotesPage(): React.JSX.Element {
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreate} className="flex min-h-0 flex-1 flex-col">
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+            <DialogBody className="space-y-4">
               <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <div className="space-y-1.5">
-                  <Label>{isAr ? 'العميل *' : 'Customer *'}</Label>
+                  <Label required>{isAr ? 'العميل' : 'Customer'}</Label>
                   <SmartSelect
                     options={customerOptions}
                     value={contactId}
@@ -281,7 +303,7 @@ export function QuotesPage(): React.JSX.Element {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>{isAr ? 'تاريخ الإصدار *' : 'Issue Date *'}</Label>
+                  <Label required>{isAr ? 'تاريخ الإصدار' : 'Issue Date'}</Label>
                   <Input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} required dir="ltr" />
                 </div>
                 <div className="space-y-1.5">
@@ -291,8 +313,10 @@ export function QuotesPage(): React.JSX.Element {
               </div>
 
               {items.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2 rounded-brand border border-edge-subtle bg-surface-muted/40 p-2.5 text-xs">
-                  <span className="font-medium text-ink-secondary">{isAr ? 'إضافة سريعة من الكتالوج:' : 'Quick add from catalog:'}</span>
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-edge-subtle bg-surface-muted/40 p-2.5 text-xs">
+                  <span className="font-medium text-ink-secondary">
+                    {isAr ? 'إضافة سريعة من قائمة الأصناف:' : 'Quick add from catalog:'}
+                  </span>
                   {items.slice(0, 6).map((item) => (
                     <Button
                       key={item.id}
@@ -322,7 +346,7 @@ export function QuotesPage(): React.JSX.Element {
                 <Label>{isAr ? 'ملاحظات وشروط' : 'Notes & Terms'}</Label>
                 <Input value={notesAr} onChange={(e) => setNotesAr(e.target.value)} />
               </div>
-            </div>
+            </DialogBody>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
                 {isAr ? 'إلغاء' : 'Cancel'}
@@ -335,82 +359,188 @@ export function QuotesPage(): React.JSX.Element {
         </DialogContent>
       </Dialog>
 
-      {/* Quote Detail Sheet */}
+      {/* Spacious 2XL Quote Detail Sheet */}
       <Sheet open={Boolean(activeQuote)} onOpenChange={(o) => !o && setActiveQuote(null)}>
-        <SheetContent side="end" className="w-full sm:max-w-2xl">
+        <SheetContent side="end" size="2xl">
           <SheetHeader>
-            <SheetTitle>{activeQuote?.quote_number}</SheetTitle>
+            <SheetTitle className="flex flex-wrap items-center gap-2.5">
+              <span className="font-mono text-lg">{activeQuote?.quote_number}</span>
+              {activeQuote && (
+                <Badge variant={activeQuote.status === 'converted' ? 'success' : 'info'} dot>
+                  {getQuoteStatusLabel(activeQuote.status, appLocale)}
+                </Badge>
+              )}
+            </SheetTitle>
             <SheetDescription>
               {activeQuote?.contact ? (isAr ? activeQuote.contact.name_ar : activeQuote.contact.name_en) : ''}
+              {activeQuote?.issue_date ? ` · ${formatHumanDate(activeQuote.issue_date, appLocale)}` : ''}
             </SheetDescription>
           </SheetHeader>
-          {activeQuote && (
-            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-4">
-              <StatusRibbon
-                steps={[
-                  { id: 'draft', label: isAr ? 'مسودة' : 'Draft' },
-                  { id: 'sent', label: isAr ? 'مرسل' : 'Sent' },
-                  { id: 'accepted', label: isAr ? 'مقبول' : 'Accepted' },
-                  { id: 'converted', label: isAr ? 'محوّل لفاتورة' : 'Converted' },
-                ]}
-                currentStepId={activeQuote.status}
-              />
 
-              <div className="flex flex-wrap items-center gap-2">
-                {canManage && activeQuote.status !== 'converted' && (
+          {activeQuote && (
+            <SheetBody>
+              <DocumentPreviewCard
+                header={
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="flex items-start gap-3 text-start">
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-primary-soft text-brand-primary">
+                        <UserRound className="h-5 w-5" />
+                      </span>
+                      <div>
+                        <p className="text-xs font-medium text-ink-muted">{isAr ? 'العميل' : 'Customer'}</p>
+                        <p className="text-base font-bold text-ink-primary">
+                          {activeQuote.contact ? (isAr ? activeQuote.contact.name_ar : activeQuote.contact.name_en) : '—'}
+                        </p>
+                        {activeQuote.contact?.vat_number && (
+                          <p className="mt-0.5 text-xs text-ink-secondary tabular-nums">
+                            {tBusiness('vatNumber', appLocale)}: <span className="font-mono">{activeQuote.contact.vat_number}</span>
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-4 text-xs text-start">
+                      <div className="rounded-xl border border-edge-subtle bg-surface-muted/35 px-3.5 py-2">
+                        <span className="flex items-center gap-1 text-ink-muted">
+                          <CalendarDays className="h-3.5 w-3.5" />
+                          {isAr ? 'تاريخ الإصدار' : 'Issue Date'}
+                        </span>
+                        <p className="mt-0.5 font-semibold text-ink-primary tabular-nums">
+                          {formatHumanDate(activeQuote.issue_date, appLocale)}
+                        </p>
+                      </div>
+                      {activeQuote.expiry_date && (
+                        <div className="rounded-xl border border-edge-subtle bg-surface-muted/35 px-3.5 py-2">
+                          <span className="text-ink-muted">{isAr ? 'صالح حتى' : 'Valid Until'}</span>
+                          <p className="mt-0.5 font-semibold text-ink-primary tabular-nums">
+                            {formatHumanDate(activeQuote.expiry_date, appLocale)}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                }
+                statusRibbon={
+                  <StatusRibbon
+                    steps={[
+                      { id: 'draft', label: isAr ? 'مسودة' : 'Draft' },
+                      { id: 'sent', label: isAr ? 'مُرسل للعميل' : 'Sent' },
+                      { id: 'accepted', label: isAr ? 'مقبول' : 'Accepted' },
+                      { id: 'converted', label: isAr ? 'محوّل لفاتورة' : 'Converted' },
+                    ]}
+                    currentStepId={activeQuote.status}
+                  />
+                }
+                actions={
                   <>
-                    <Button
-                      size="sm"
-                      loading={converting}
-                      onClick={() => void handleConvert('b2b')}
-                    >
-                      <ArrowRightLeft className="h-4 w-4" />
-                      <span>{isAr ? 'تحويل إلى فاتورة ضريبية (B2B)' : 'Convert to B2B Invoice'}</span>
-                    </Button>
+                    {canManage && activeQuote.status !== 'converted' && (
+                      <>
+                        <Button size="sm" loading={converting} onClick={() => void handleConvert('b2b')}>
+                          <ArrowRightLeft className="h-4 w-4" />
+                          <span>
+                            {isAr
+                              ? `تحويل إلى ${tBusiness('invoiceTypeB2B', 'ar')}`
+                              : `Convert to ${tBusiness('invoiceTypeB2B', 'en')}`}
+                          </span>
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          loading={converting}
+                          onClick={() => void handleConvert('b2c')}
+                        >
+                          <span>
+                            {isAr
+                              ? `تحويل إلى ${tBusiness('invoiceTypeB2C', 'ar')}`
+                              : `Convert to ${tBusiness('invoiceTypeB2C', 'en')}`}
+                          </span>
+                        </Button>
+                      </>
+                    )}
                     <Button
                       size="sm"
                       variant="outline"
-                      loading={converting}
-                      onClick={() => void handleConvert('b2c')}
+                      data-testid="download-quote-pdf-btn"
+                      onClick={() => {
+                        void tenantApi
+                          .downloadQuotePdf(activeQuote.id, activeQuote.quote_number)
+                          .then(() =>
+                            notify.success(
+                              isAr ? 'تم تنزيل عرض السعر للطباعة بنجاح' : 'Printable quote downloaded'
+                            )
+                          )
+                          .catch((err) =>
+                            notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تنزيل الملف' : 'Download failed')
+                          );
+                      }}
                     >
-                      <span>{isAr ? 'تحويل إلى فاتورة مبسطة (B2C)' : 'Convert to B2C Invoice'}</span>
+                      <Download className="h-4 w-4" />
+                      <span>{tBusiness('downloadQuote', appLocale)}</span>
                     </Button>
                   </>
-                )}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  data-testid="download-quote-pdf-btn"
-                  onClick={() => {
-                    void tenantApi
-                      .downloadQuotePdf(activeQuote.id, activeQuote.quote_number)
-                      .then(() =>
-                        notify.success(isAr ? 'تم تنزيل عرض السعر بصيغة PDF' : 'Quote PDF downloaded')
-                      )
-                      .catch((err) =>
-                        notify.error(err instanceof Error ? err.message : 'PDF download failed')
-                      );
-                  }}
-                >
-                  <Download className="h-4 w-4" />
-                  <span>{isAr ? 'تحميل PDF' : 'Download PDF'}</span>
-                </Button>
-              </div>
-
-              <div className="rounded-brand border border-edge-subtle bg-surface-card p-4">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-ink-secondary">{isAr ? 'الإجمالي النهائي' : 'Grand Total'}</span>
-                  <FinancialAmount amount={activeQuote.total} currency={asGccCurrency(activeQuote.currency)} locale={locale} className="text-base font-bold" />
-                </div>
-              </div>
-
-              <DocumentChatter
-                entityType="quote"
-                entityId={activeQuote.id}
-                isReadOnly={isReadOnly}
-                canUploadFiles={hasPermission('files.upload')}
+                }
+                itemsSection={
+                  activeQuote.lines && activeQuote.lines.length > 0 ? (
+                    <div className="overflow-x-auto rounded-xl border border-edge-subtle">
+                      <table className="w-full text-sm">
+                        <thead className="border-b border-edge-subtle bg-surface-muted/70 text-xs font-semibold text-ink-secondary">
+                          <tr>
+                            <th className="px-4 py-3 text-start">{isAr ? 'الوصف' : 'Description'}</th>
+                            <th className="px-4 py-3 text-end">{isAr ? 'الكمية' : 'Qty'}</th>
+                            <th className="px-4 py-3 text-end">{isAr ? 'سعر الوحدة' : 'Unit Price'}</th>
+                            <th className="px-4 py-3 text-end">{isAr ? 'الضريبة' : 'Tax'}</th>
+                            <th className="px-4 py-3 text-end">{isAr ? 'الإجمالي' : 'Total'}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-edge-subtle/80">
+                          {activeQuote.lines.map((line) => (
+                            <tr key={line.id}>
+                              <td className="px-4 py-3 text-start font-medium text-ink-primary">{line.description}</td>
+                              <td className="px-4 py-3 text-end tabular-nums">{Number(line.quantity).toFixed(2)}</td>
+                              <td className="px-4 py-3 text-end">
+                                <FinancialAmount amount={line.unit_price} currency={asGccCurrency(activeQuote.currency)} locale={locale} showSymbol={false} />
+                              </td>
+                              <td className="px-4 py-3 text-end">
+                                <FinancialAmount amount={line.tax_amount} currency={asGccCurrency(activeQuote.currency)} locale={locale} showSymbol={false} />
+                              </td>
+                              <td className="px-4 py-3 text-end font-semibold">
+                                <FinancialAmount amount={line.total} currency={asGccCurrency(activeQuote.currency)} locale={locale} showSymbol={false} />
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : undefined
+                }
+                totalsSection={
+                  <div className="flex justify-end">
+                    <div className="w-full max-w-sm space-y-2 rounded-xl border border-edge-subtle bg-surface-muted/30 p-4 text-sm">
+                      <div className="flex justify-between">
+                        <span className="text-ink-secondary">{isAr ? 'المبلغ الخاضع للضريبة' : 'Taxable Subtotal'}</span>
+                        <FinancialAmount amount={activeQuote.taxable_amount} currency={asGccCurrency(activeQuote.currency)} locale={locale} />
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-ink-secondary">{tBusiness('vatLabel', appLocale)}</span>
+                        <FinancialAmount amount={activeQuote.tax_total} currency={asGccCurrency(activeQuote.currency)} locale={locale} />
+                      </div>
+                      <div className="flex justify-between border-t border-edge-subtle pt-2.5 text-base font-bold">
+                        <span>{isAr ? 'الإجمالي النهائي' : 'Grand Total'}</span>
+                        <FinancialAmount amount={activeQuote.total} currency={asGccCurrency(activeQuote.currency)} locale={locale} className="text-brand-primary font-bold" />
+                      </div>
+                    </div>
+                  </div>
+                }
+                footerSection={
+                  <DocumentChatter
+                    entityType="quote"
+                    entityId={activeQuote.id}
+                    isReadOnly={isReadOnly}
+                    canUploadFiles={hasPermission('files.upload')}
+                  />
+                }
               />
-            </div>
+            </SheetBody>
           )}
         </SheetContent>
       </Sheet>

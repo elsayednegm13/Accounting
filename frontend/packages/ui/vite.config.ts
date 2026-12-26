@@ -24,6 +24,7 @@ export default defineConfig({
         'react-dom',
         'react/jsx-runtime',
         '@accounting/shared',
+        '@accounting/shared/i18n',
         '@accounting/shared/money',
         '@accounting/shared/theme-engine',
       ],

@@ -36,22 +36,33 @@ import {
 } from '../lib/api';
 
 const IMPORT_DATASETS: Array<{ value: ExcelImportDataset; labelAr: string; labelEn: string }> = [
-  { value: 'items', labelAr: 'الأصناف والمنتجات والخدمات (Items)', labelEn: 'Items & Services' },
-  { value: 'contacts', labelAr: 'العملاء والموردون (Contacts)', labelEn: 'Customers & Suppliers' },
-  { value: 'accounts', labelAr: 'شجرة الحسابات (Chart of Accounts)', labelEn: 'Chart of Accounts' },
+  { value: 'items', labelAr: 'الأصناف والمنتجات والخدمات', labelEn: 'Items & Services' },
+  { value: 'contacts', labelAr: 'العملاء والموردون', labelEn: 'Customers & Suppliers' },
+  { value: 'accounts', labelAr: 'شجرة الحسابات', labelEn: 'Chart of Accounts' },
 ];
 
 const EXPORT_CARDS: Array<{ dataset: ExcelExportDataset; labelAr: string; labelEn: string; descAr: string; descEn: string }> = [
   { dataset: 'invoices', labelAr: 'الفواتير الضريبية', labelEn: 'Tax Invoices', descAr: 'الفواتير والإشعارات الدائنة خلال الفترة', descEn: 'Invoices & credit notes in range' },
   { dataset: 'expenses', labelAr: 'المصروفات والموردون', labelEn: 'Expenses & Bills', descAr: 'المصروفات المباشرة وفواتير الموردين', descEn: 'Direct expenses & supplier bills' },
-  { dataset: 'contacts', labelAr: 'العملاء والموردون', labelEn: 'Contacts Directory', descAr: 'الأرقام الضريبية وبيانات التواصل', descEn: 'VAT numbers & contact profiles' },
+  { dataset: 'contacts', labelAr: 'العملاء والموردون', labelEn: 'Contacts Directory', descAr: 'الأرقام الضريبية وبيانات التواصل', descEn: 'Tax numbers & contact profiles' },
   { dataset: 'items', labelAr: 'كتالوج الأصناف والمخزون', labelEn: 'Items & Stock', descAr: 'الأسعار والتكاليف والأرصدة المخزنية', descEn: 'Prices, costs & stock levels' },
   { dataset: 'trial_balance', labelAr: 'ميزان المراجعة', labelEn: 'Trial Balance', descAr: 'الحركات والأرصدة المدينة والدائنة', descEn: 'Period debits, credits & balances' },
-  { dataset: 'income_statement', labelAr: 'قائمة الدخل (P&L)', labelEn: 'Income Statement', descAr: 'الإيرادات وتكلفة المبيعات وصافي الربح', descEn: 'Revenues, COGS & net income' },
+  { dataset: 'income_statement', labelAr: 'قائمة الدخل', labelEn: 'Income Statement', descAr: 'الإيرادات وتكلفة المبيعات وصافي الربح', descEn: 'Revenues, cost of sales & net income' },
   { dataset: 'balance_sheet', labelAr: 'الميزانية العمومية', labelEn: 'Balance Sheet', descAr: 'الأصول والالتزامات وحقوق الملكية', descEn: 'Assets, liabilities & equity' },
-  { dataset: 'vat_return', labelAr: 'الإقرار الضريبي ZATCA', labelEn: 'ZATCA VAT Return', descAr: 'ضريبة المخرجات والمدخلات وصافي المستحق', descEn: 'Output/Input VAT & net due' },
-  { dataset: 'pos_shifts', labelAr: 'ورديات الكاشير (Z-Reports)', labelEn: 'POS Shifts', descAr: 'نقدي ومدى وفوارق الصندوق', descEn: 'Cash, Mada & drawer variance' },
+  { dataset: 'vat_return', labelAr: 'الإقرار الضريبي', labelEn: 'VAT Return', descAr: 'ضريبة المخرجات والمدخلات وصافي المستحق', descEn: 'Output/Input tax & net due' },
+  { dataset: 'pos_shifts', labelAr: 'ورديات نقاط البيع', labelEn: 'POS Shifts', descAr: 'نقدي ومدى وفوارق الصندوق', descEn: 'Cash, Mada & drawer variance' },
 ];
+
+function importStatusLabel(status: string, isAr: boolean): string {
+  const map: Record<string, { ar: string; en: string }> = {
+    previewed: { ar: 'تم الفحص المسبق', en: 'Previewed' },
+    queued: { ar: 'قيد الانتظار', en: 'Queued' },
+    processing: { ar: 'قيد المعالجة', en: 'Processing' },
+    completed: { ar: 'مكتمل', en: 'Completed' },
+    failed: { ar: 'تعذر التنفيذ', en: 'Failed' },
+  };
+  return map[status]?.[isAr ? 'ar' : 'en'] ?? status;
+}
 
 export function ExcelHubPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
@@ -93,7 +104,7 @@ export function ExcelHubPage(): React.JSX.Element {
   const handleDownloadTemplate = async (): Promise<void> => {
     try {
       await tenantApi.downloadExcelTemplate(dataset, isAr ? 'ar' : 'en');
-      notify.success(isAr ? 'تم تحميل قالب Excel الجاهز' : 'Excel template downloaded');
+      notify.success(isAr ? 'تم تحميل قالب جدول بيانات إكسل الجاهز' : 'Excel template downloaded');
     } catch (err) {
       notify.error(err instanceof Error ? err.message : 'Download failed');
     }
@@ -101,7 +112,7 @@ export function ExcelHubPage(): React.JSX.Element {
 
   const handlePreview = async (): Promise<void> => {
     if (!selectedFile) {
-      notify.warning(isAr ? 'يرجى اختيار ملف Excel أو CSV أولاً' : 'Select an .xlsx or .csv file first');
+      notify.warning(isAr ? 'يرجى اختيار جدول بيانات إكسل أولاً' : 'Select a spreadsheet file first');
       return;
     }
     setPreviewing(true);
@@ -113,10 +124,10 @@ export function ExcelHubPage(): React.JSX.Element {
       notify.success(
         isAr
           ? `اكتمل الفحص المسبق: ${job.valid_rows} صف سليم و ${job.error_rows} صف بأخطاء`
-          : `Dry-run completed: ${job.valid_rows} valid, ${job.error_rows} errors`
+          : `Pre-import check completed: ${job.valid_rows} valid, ${job.error_rows} errors`
       );
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : 'Dry-run preview failed');
+      notify.error(err instanceof Error ? err.message : 'Pre-import validation failed');
     } finally {
       setPreviewing(false);
     }
@@ -152,7 +163,7 @@ export function ExcelHubPage(): React.JSX.Element {
         as_of_date: toDate,
         locale: isAr ? 'ar' : 'en',
       });
-      notify.success(isAr ? 'تم تصدير الملف بصيغة .xlsx بنجاح' : 'Exported .xlsx successfully');
+      notify.success(isAr ? 'تم تصدير جدول بيانات إكسل بنجاح' : 'Spreadsheet exported successfully');
     } catch (err) {
       notify.error(err instanceof Error ? err.message : 'Export failed');
     } finally {
@@ -163,11 +174,11 @@ export function ExcelHubPage(): React.JSX.Element {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={isAr ? 'مركز الاستيراد والتصدير الذكي (Excel)' : 'Smart Excel Import & Export Hub'}
+        title={isAr ? 'استيراد وتصدير إكسل' : 'Excel Import & Export Hub'}
         subtitle={
           isAr
-            ? 'استيراد الحسابات والأصناف والعملاء عبر فحص مسبق (Dry-Run Validation) بدون تعديل البيانات قبل الاعتماد، وتصدير منسّق بالعربية.'
-            : 'Dry-run validated Excel imports for accounts, items & contacts, plus styled RTL .xlsx exports.'
+            ? 'استيراد الحسابات والأصناف والعملاء عبر الفحص المسبق للبيانات دون تعديلها قبل الاعتماد، وتصدير جداول منسّقة بالعربية.'
+            : 'Validated spreadsheet imports for accounts, items & contacts, plus styled exports.'
         }
       />
 
@@ -176,13 +187,13 @@ export function ExcelHubPage(): React.JSX.Element {
           {canImport && (
             <TabsTrigger value="import" data-testid="tab-excel-import">
               <FileUp className="me-1.5 h-4 w-4" />
-              {isAr ? 'الاستيراد الذكي (Dry-Run)' : 'Smart Import (Dry-Run)'}
+              {isAr ? 'الاستيراد والفحص المسبق للبيانات' : 'Pre-Import Validation'}
             </TabsTrigger>
           )}
           {canExport && (
             <TabsTrigger value="export" data-testid="tab-excel-export">
               <FileSpreadsheet className="me-1.5 h-4 w-4" />
-              {isAr ? 'مركز التصدير (.xlsx)' : 'Export Hub (.xlsx)'}
+              {isAr ? 'تصدير جداول البيانات' : 'Export Spreadsheets'}
             </TabsTrigger>
           )}
         </TabsList>
@@ -190,7 +201,7 @@ export function ExcelHubPage(): React.JSX.Element {
         {/* Tab 1: Import Wizard */}
         {canImport && (
           <TabsContent value="import" className="space-y-4">
-            <SectionCard title={isAr ? '1. اختيار نوع البيانات ورفع الملف للفحص المسبق' : '1. Select Dataset & Run Dry-Run Preview'}>
+            <SectionCard title={isAr ? '1. اختيار نوع البيانات ورفع الملف للفحص المسبق' : '1. Select Dataset & Run Pre-Import Check'}>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-12 items-end">
                 <div className="space-y-1.5 md:col-span-4">
                   <Label>{isAr ? 'مجموعة البيانات' : 'Target Dataset'}</Label>
@@ -209,7 +220,7 @@ export function ExcelHubPage(): React.JSX.Element {
                 </div>
 
                 <div className="space-y-1.5 md:col-span-4">
-                  <Label>{isAr ? 'ملف Excel (.xlsx) أو CSV' : 'Spreadsheet File (.xlsx / .csv)'}</Label>
+                  <Label>{isAr ? 'ملف جدول بيانات إكسل' : 'Spreadsheet File'}</Label>
                   <Input
                     type="file"
                     accept=".xlsx,.xls,.csv"
@@ -231,7 +242,7 @@ export function ExcelHubPage(): React.JSX.Element {
                     onClick={() => void handlePreview()}
                   >
                     <Play className="h-4 w-4" />
-                    <span>{isAr ? 'فحص مسبق (Dry-Run)' : 'Run Dry-Run Preview'}</span>
+                    <span>{isAr ? 'الفحص المسبق للبيانات' : 'Run Pre-Import Check'}</span>
                   </Button>
                 </div>
               </div>
@@ -242,7 +253,7 @@ export function ExcelHubPage(): React.JSX.Element {
                 title={
                   isAr
                     ? `نتيجة الفحص المسبق — ${activeJob.original_filename}`
-                    : `Dry-Run Validation Result — ${activeJob.original_filename}`
+                    : `Pre-Import Validation Result — ${activeJob.original_filename}`
                 }
                 headerAction={
                   <Badge
@@ -254,7 +265,7 @@ export function ExcelHubPage(): React.JSX.Element {
                           : 'info'
                     }
                   >
-                    {activeJob.status}
+                    {importStatusLabel(activeJob.status, isAr)}
                   </Badge>
                 }
               >
@@ -375,7 +386,7 @@ export function ExcelHubPage(): React.JSX.Element {
                         <tr key={j.id}>
                           <td className="py-2 font-medium">{j.original_filename}</td>
                           <td className="py-2 font-mono text-xs">{j.dataset}</td>
-                          <td className="py-2"><Badge variant={j.status === 'completed' ? 'success' : 'info'}>{j.status}</Badge></td>
+                          <td className="py-2"><Badge variant={j.status === 'completed' ? 'success' : 'info'}>{importStatusLabel(j.status, isAr)}</Badge></td>
                           <td className="py-2 text-end font-mono tabular-nums">{j.imported_rows}</td>
                           <td className="py-2 text-end font-mono tabular-nums">{j.skipped_rows}</td>
                         </tr>
@@ -425,7 +436,7 @@ export function ExcelHubPage(): React.JSX.Element {
                         onClick={() => void handleExport(card.dataset)}
                       >
                         <Download className="h-4 w-4" />
-                        <span>{isAr ? 'تصدير .xlsx' : 'Export .xlsx'}</span>
+                        <span>{isAr ? 'تصدير جدول إكسل' : 'Export Spreadsheet'}</span>
                       </Button>
                     </div>
                   </div>

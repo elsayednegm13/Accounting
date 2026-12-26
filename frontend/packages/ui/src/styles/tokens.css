@@ -7,14 +7,15 @@
   --brand-primary-soft-foreground: #0F766E;
   --brand-accent: #0284C7;
   --brand-accent-foreground: #FFFFFF;
-  --radius: 0.5rem;
+  --radius: 0.625rem;
 
-  /* Light Mode Semantic Surfaces & Typography */
+  /* Elevated FinTech Light Mode Surfaces & Typography */
   --surface-canvas: #F8FAFC;
   --surface-card: #FFFFFF;
+  --surface-sidebar: #FFFFFF;
   --surface-muted: #F1F5F9;
   --surface-elevated: #FFFFFF;
-  --surface-overlay: rgba(15, 23, 42, 0.55);
+  --surface-overlay: rgba(15, 23, 42, 0.52);
 
   --ink-primary: #0F172A;
   --ink-secondary: #475569;
@@ -23,15 +24,19 @@
   --edge-subtle: #E2E8F0;
   --edge-strong: #CBD5E1;
 
-  --font-sans: 'IBM Plex Sans Arabic', 'Cairo', 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px -4px rgba(15, 23, 42, 0.06);
+  --shadow-card-hover: 0 4px 10px -2px rgba(15, 23, 42, 0.06), 0 12px 24px -8px rgba(15, 23, 42, 0.1);
+
+  --font-sans: 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
 .dark {
   --surface-canvas: #0B1120;
   --surface-card: #111827;
+  --surface-sidebar: #0F172A;
   --surface-muted: #1E293B;
   --surface-elevated: #1E293B;
-  --surface-overlay: rgba(2, 6, 23, 0.72);
+  --surface-overlay: rgba(2, 6, 23, 0.74);
 
   --ink-primary: #F8FAFC;
   --ink-secondary: #CBD5E1;
@@ -39,4 +44,7 @@
 
   --edge-subtle: #1E293B;
   --edge-strong: #334155;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 6px 20px -6px rgba(0, 0, 0, 0.45);
+  --shadow-card-hover: 0 6px 16px -4px rgba(0, 0, 0, 0.45), 0 16px 32px -10px rgba(0, 0, 0, 0.6);
 }

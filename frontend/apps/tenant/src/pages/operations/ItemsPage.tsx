@@ -279,7 +279,7 @@ export function ItemsPage(): React.JSX.Element {
   const itemColumns: DataTableColumn<ItemDto>[] = [
     {
       key: 'sku',
-      header: isAr ? 'الرمز (SKU)' : 'SKU',
+      header: isAr ? 'رمز الصنف' : 'Item Code',
       accessor: (r) => r.sku,
       cell: (r) => (
         <div className="text-start">
@@ -418,7 +418,7 @@ export function ItemsPage(): React.JSX.Element {
             {isAr ? 'التصنيفات' : 'Categories'} ({categories.length})
           </TabsTrigger>
           <TabsTrigger value="modifiers">
-            {isAr ? 'إضافات المطاعم (Modifiers)' : 'F&B Modifiers'} ({modifierGroups.length})
+            {isAr ? 'إضافات المطاعم' : 'Menu Modifiers'} ({modifierGroups.length})
           </TabsTrigger>
         </TabsList>
 
@@ -436,7 +436,7 @@ export function ItemsPage(): React.JSX.Element {
                 columns={itemColumns}
                 getRowKey={(r) => r.id}
                 loading={loading}
-                searchPlaceholder={isAr ? 'ابحث بالاسم أو SKU أو الباركود...' : 'Search by name, SKU, or barcode...'}
+                searchPlaceholder={isAr ? 'ابحث بالاسم أو رمز الصنف أو الباركود...' : 'Search by name, code, or barcode...'}
               />
             )}
           </SectionCard>
@@ -553,7 +553,7 @@ export function ItemsPage(): React.JSX.Element {
                   </select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label>{isAr ? 'الرمز (SKU) *' : 'SKU *'}</Label>
+                  <Label>{isAr ? 'رمز الصنف *' : 'Item Code *'}</Label>
                   <Input value={sku} onChange={(e) => setSku(e.target.value)} required placeholder="PRD-001" dir="ltr" />
                 </div>
                 <div className="space-y-1.5">
@@ -632,7 +632,7 @@ export function ItemsPage(): React.JSX.Element {
                 </label>
                 <label className="flex items-center gap-2 text-xs font-medium text-ink-primary cursor-pointer">
                   <input type="checkbox" checked={showInPos} onChange={(e) => setShowInPos(e.target.checked)} />
-                  <span>{isAr ? 'إظهار في الكاشير (POS)' : 'Show in POS'}</span>
+                  <span>{isAr ? 'إظهار في نقاط البيع' : 'Show in Point of Sale'}</span>
                 </label>
                 {itemType === 'product' && (
                   <label className="flex items-center gap-2 text-xs font-medium text-ink-primary cursor-pointer">
@@ -792,7 +792,7 @@ export function ItemsPage(): React.JSX.Element {
       <Dialog open={modDialogOpen} onOpenChange={setModDialogOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>{isAr ? 'مجموعة إضافات جديدة (Modifiers)' : 'New Modifier Group'}</DialogTitle>
+            <DialogTitle>{isAr ? 'مجموعة إضافات جديدة' : 'New Modifier Group'}</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleCreateModGroup} className="flex min-h-0 flex-1 flex-col">
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">

@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -33,6 +33,7 @@ import {
   Sun,
   Users,
 } from 'lucide-react';
+import { formatHumanDateTime, normalizeAppLocale, tBusiness } from '@accounting/shared';
 import {
   AppShell,
   Badge,
@@ -43,13 +44,17 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  PageTransition,
   cn,
   useAccountingUi,
 } from '@accounting/ui';
 import { useTenantAuth } from '../context/TenantAuthContext';
 
+type NavGroupId = 'overview' | 'operations' | 'accounting' | 'tools' | 'organization';
+
 interface NavItemDef {
   to: string;
+  group: NavGroupId;
   labelAr: string;
   labelEn: string;
   icon: React.ComponentType<{ className?: string }>;
@@ -61,10 +66,19 @@ interface NavItemDef {
   end?: boolean;
 }
 
+const NAV_GROUPS: ReadonlyArray<{ id: NavGroupId; labelAr: string; labelEn: string }> = [
+  { id: 'overview', labelAr: 'الرئيسية', labelEn: 'Overview' },
+  { id: 'operations', labelAr: 'المبيعات والعمليات', labelEn: 'Sales & Operations' },
+  { id: 'accounting', labelAr: 'المالية والمحاسبة', labelEn: 'Finance & Accounting' },
+  { id: 'tools', labelAr: 'التقارير والأدوات', labelEn: 'Reports & Tools' },
+  { id: 'organization', labelAr: 'إدارة المنشأة', labelEn: 'Organization' },
+];
+
 const NAV_ITEMS: NavItemDef[] = [
-  { to: '/', labelAr: 'لوحة التحكم', labelEn: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/', group: 'overview', labelAr: 'لوحة التحكم', labelEn: 'Dashboard', icon: LayoutDashboard, end: true },
   {
     to: '/operations/invoices',
+    group: 'operations',
     labelAr: 'الفواتير الضريبية',
     labelEn: 'Tax Invoices',
     icon: ReceiptText,
@@ -72,6 +86,7 @@ const NAV_ITEMS: NavItemDef[] = [
   },
   {
     to: '/operations/quotes',
+    group: 'operations',
     labelAr: 'عروض الأسعار',
     labelEn: 'Sales Quotes',
     icon: FileCheck2,
@@ -79,6 +94,7 @@ const NAV_ITEMS: NavItemDef[] = [
   },
   {
     to: '/operations/expenses',
+    group: 'operations',
     labelAr: 'المصروفات والموردون',
     labelEn: 'Expenses & Bills',
     icon: Receipt,
@@ -86,6 +102,7 @@ const NAV_ITEMS: NavItemDef[] = [
   },
   {
     to: '/operations/payments',
+    group: 'operations',
     labelAr: 'سندات القبض والصرف',
     labelEn: 'Receipts & Payments',
     icon: ArrowLeftRight,
@@ -93,28 +110,32 @@ const NAV_ITEMS: NavItemDef[] = [
   },
   {
     to: '/operations/contacts',
+    group: 'operations',
     labelAr: 'العملاء والموردون',
-    labelEn: 'Contacts & Aging',
+    labelEn: 'Customers & Suppliers',
     icon: ContactRound,
     permission: 'operations.contacts.view',
   },
   {
     to: '/operations/items',
+    group: 'operations',
     labelAr: 'الأصناف والخدمات',
-    labelEn: 'Items & Catalog',
+    labelEn: 'Items & Services',
     icon: Package,
     permission: 'operations.items.view',
   },
   {
     to: '/pos/setup',
+    group: 'operations',
     labelAr: 'الكاشير ونقاط البيع',
-    labelEn: 'POS & KDS Setup',
+    labelEn: 'Point of Sale Setup',
     icon: MonitorSmartphone,
     anyFeature: ['pos_retail', 'pos_fnb'],
     permission: 'pos.access',
   },
   {
     to: '/accounting',
+    group: 'accounting',
     labelAr: 'السيولة والمحاسبة',
     labelEn: 'Cash & Accounting',
     icon: Scale,
@@ -124,6 +145,7 @@ const NAV_ITEMS: NavItemDef[] = [
   },
   {
     to: '/accounting/treasury',
+    group: 'accounting',
     labelAr: 'الخزائن والبنوك',
     labelEn: 'Treasury & Banks',
     icon: Landmark,
@@ -132,6 +154,7 @@ const NAV_ITEMS: NavItemDef[] = [
   },
   {
     to: '/accounting/partners',
+    group: 'accounting',
     labelAr: 'جاري الشركاء',
     labelEn: 'Partners Current',
     icon: Handshake,
@@ -140,6 +163,7 @@ const NAV_ITEMS: NavItemDef[] = [
   },
   {
     to: '/accounting/coa',
+    group: 'accounting',
     labelAr: 'شجرة الحسابات',
     labelEn: 'Chart of Accounts',
     icon: FolderTree,
@@ -149,6 +173,7 @@ const NAV_ITEMS: NavItemDef[] = [
   },
   {
     to: '/accounting/journals',
+    group: 'accounting',
     labelAr: 'القيود وميزان المراجعة',
     labelEn: 'Journals & Trial Balance',
     icon: BookOpen,
@@ -158,6 +183,7 @@ const NAV_ITEMS: NavItemDef[] = [
   },
   {
     to: '/accounting/settings',
+    group: 'accounting',
     labelAr: 'الضرائب وإقفال الفترات',
     labelEn: 'Taxes & Period Locks',
     icon: SlidersHorizontal,
@@ -167,22 +193,25 @@ const NAV_ITEMS: NavItemDef[] = [
   },
   {
     to: '/reports',
+    group: 'tools',
     labelAr: 'التقارير والإقرار الضريبي',
-    labelEn: 'Reports & ZATCA VAT',
+    labelEn: 'Financial Reports & Tax',
     icon: BarChart3,
     permission: 'reports.view',
   },
   {
     to: '/settings/print-templates',
+    group: 'tools',
     labelAr: 'استوديو قوالب الطباعة',
-    labelEn: 'Print Studio',
+    labelEn: 'Print Templates Studio',
     icon: LayoutTemplate,
     feature: 'custom_print_templates',
     permission: 'print_templates.view',
   },
   {
     to: '/settings/excel',
-    labelAr: 'الاستيراد والتصدير (Excel)',
+    group: 'tools',
+    labelAr: 'استيراد وتصدير إكسل',
     labelEn: 'Excel Import & Export',
     icon: FileSpreadsheet,
     feature: 'excel_io',
@@ -190,6 +219,7 @@ const NAV_ITEMS: NavItemDef[] = [
   },
   {
     to: '/branches',
+    group: 'organization',
     labelAr: 'الفروع',
     labelEn: 'Branches',
     icon: Building2,
@@ -197,13 +227,15 @@ const NAV_ITEMS: NavItemDef[] = [
   },
   {
     to: '/team',
+    group: 'organization',
     labelAr: 'الموظفون والأدوار',
-    labelEn: 'Team & Roles',
+    labelEn: 'Team & Permissions',
     icon: Users,
     permission: 'users.view',
   },
   {
     to: '/chat',
+    group: 'organization',
     labelAr: 'التواصل الداخلي',
     labelEn: 'Internal Chat',
     icon: MessageSquare,
@@ -212,12 +244,14 @@ const NAV_ITEMS: NavItemDef[] = [
   },
   {
     to: '/support',
+    group: 'organization',
     labelAr: 'الدعم الفني',
     labelEn: 'Support Tickets',
     icon: LifeBuoy,
   },
   {
     to: '/settings',
+    group: 'organization',
     labelAr: 'الهوية والإعدادات',
     labelEn: 'Company & Branding',
     icon: Settings,
@@ -227,6 +261,7 @@ const NAV_ITEMS: NavItemDef[] = [
 
 export function TenantLayout(): React.JSX.Element {
   const navigate = useNavigate();
+  const location = useLocation();
   const { direction, toggleDirection, resolvedTheme, setThemeMode } = useAccountingUi();
   const {
     bootstrap,
@@ -244,6 +279,7 @@ export function TenantLayout(): React.JSX.Element {
   } = useTenantAuth();
 
   const isAr = direction === 'rtl';
+  const appLocale = normalizeAppLocale(direction);
 
   const visibleNavItems = React.useMemo(
     () =>
@@ -268,68 +304,116 @@ export function TenantLayout(): React.JSX.Element {
     [hasFeature, hasPermission, workspaceMode]
   );
 
+  const groupedNav = React.useMemo(
+    () =>
+      NAV_GROUPS.map((group) => ({
+        ...group,
+        items: visibleNavItems.filter((item) => item.group === group.id),
+      })).filter((g) => g.items.length > 0),
+    [visibleNavItems]
+  );
+
   const handleLogout = async (): Promise<void> => {
     await logout();
     navigate('/login', { replace: true });
   };
 
-  const tenantName = bootstrap?.tenant.name ?? 'Accounting';
+  const tenantName = bootstrap?.tenant.name ?? (isAr ? 'مساحة الشركة' : 'Company Workspace');
   const tenantInitial = tenantName.trim().charAt(0).toUpperCase() || 'A';
+  const userInitial = (bootstrap?.user.name ?? 'U').trim().charAt(0).toUpperCase();
 
   const sidebarHeader = (
-    <div className="flex items-center gap-2.5">
+    <div className="flex items-center gap-3">
       {logoObjectUrl ? (
         <img
           src={logoObjectUrl}
           alt={tenantName}
-          className="h-8 w-8 rounded-brand object-cover border border-edge-subtle shrink-0"
+          className="h-9 w-9 rounded-xl object-cover border border-edge-subtle shadow-xs shrink-0"
         />
       ) : (
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-brand bg-brand-primary text-sm font-bold text-brand-primary-foreground">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-primary to-brand-primary-hover text-sm font-bold text-brand-primary-foreground shadow-xs">
           {tenantInitial}
         </div>
       )}
       <div className="min-w-0 text-start">
-        <p className="truncate text-sm font-bold text-ink-primary">{tenantName}</p>
-        <p className="truncate text-[11px] text-ink-muted">{bootstrap?.tenant.slug}</p>
+        <p className="truncate text-sm font-bold tracking-tight text-ink-primary">{tenantName}</p>
+        <p className="truncate text-[11px] text-ink-muted" dir="ltr">
+          {bootstrap?.tenant.slug}
+        </p>
       </div>
     </div>
   );
 
   const sidebar = (
-    <ul className="flex flex-col gap-1">
-      {visibleNavItems.map((item) => {
-        const Icon = item.icon;
-        return (
-          <li key={item.to}>
-            <NavLink
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) =>
-                cn(
-                  'flex items-center gap-2.5 rounded-brand px-3 py-2 text-sm font-medium transition-colors',
-                  isActive
-                    ? 'bg-brand-primary-soft text-brand-primary-soft-foreground'
-                    : 'text-ink-secondary hover:bg-surface-muted hover:text-ink-primary'
-                )
-              }
-            >
-              <Icon className="h-4 w-4 shrink-0" />
-              <span className="truncate">{isAr ? item.labelAr : item.labelEn}</span>
-            </NavLink>
-          </li>
-        );
-      })}
-    </ul>
+    <div className="flex flex-col gap-5">
+      {groupedNav.map((group) => (
+        <div key={group.id} className="flex flex-col gap-1">
+          <p className="px-3 pb-1 text-[11px] font-semibold tracking-wide text-ink-muted text-start">
+            {isAr ? group.labelAr : group.labelEn}
+          </p>
+          <ul className="flex flex-col gap-0.5">
+            {group.items.map((item) => {
+              const Icon = item.icon;
+              return (
+                <li key={item.to}>
+                  <NavLink
+                    to={item.to}
+                    end={item.end}
+                    className={({ isActive }) =>
+                      cn(
+                        'relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium transition-all duration-150',
+                        isActive
+                          ? 'bg-brand-primary-soft text-brand-primary-soft-foreground font-semibold shadow-2xs'
+                          : 'text-ink-secondary hover:bg-surface-muted/80 hover:text-ink-primary'
+                      )
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        {isActive && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute inset-y-1.5 start-0 w-1 rounded-full bg-brand-primary"
+                          />
+                        )}
+                        <Icon
+                          className={cn(
+                            'h-4 w-4 shrink-0 transition-colors',
+                            isActive ? 'text-brand-primary' : 'text-ink-muted'
+                          )}
+                        />
+                        <span className="truncate">{isAr ? item.labelAr : item.labelEn}</span>
+                      </>
+                    )}
+                  </NavLink>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </div>
   );
 
   const sidebarFooter = (
-    <div className="flex flex-col gap-1.5">
-      <div className="rounded-brand bg-surface-muted/70 px-2.5 py-2 text-start">
-        <p className="truncate text-xs font-semibold text-ink-primary">{bootstrap?.user.name}</p>
-        <p className="truncate text-[11px] text-ink-muted">{bootstrap?.user.email}</p>
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-2.5 rounded-xl border border-edge-subtle/80 bg-surface-card px-2.5 py-2 text-start shadow-2xs">
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-primary-soft text-xs font-bold text-brand-primary">
+          {userInitial}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-xs font-semibold text-ink-primary">{bootstrap?.user.name}</p>
+          <p className="truncate text-[11px] text-ink-muted" dir="ltr">
+            {bootstrap?.user.email}
+          </p>
+        </div>
       </div>
-      <Button variant="ghost" size="sm" onClick={handleLogout} className="w-full justify-start text-red-600 dark:text-red-400">
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={handleLogout}
+        className="w-full justify-start text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
+      >
         <LogOut className="h-4 w-4" />
         <span>{isAr ? 'تسجيل الخروج' : 'Sign Out'}</span>
       </Button>
@@ -340,12 +424,14 @@ export function TenantLayout(): React.JSX.Element {
     <div className="flex w-full items-center justify-between gap-3">
       <div className="flex items-center gap-2 min-w-0">
         {bootstrap?.tenant.plan && (
-          <Badge variant="info" className="hidden sm:inline-flex">
+          <Badge variant="brand" dot className="hidden sm:inline-flex">
             {isAr ? bootstrap.tenant.plan.name_ar : bootstrap.tenant.plan.name_en}
           </Badge>
         )}
         {bootstrap?.tenant.status === 'trial' && (
-          <Badge variant="warning">{isAr ? 'فترة تجريبية' : 'Trial'}</Badge>
+          <Badge variant="warning" dot>
+            {isAr ? 'فترة تجريبية' : 'Trial'}
+          </Badge>
         )}
       </div>
 
@@ -355,7 +441,7 @@ export function TenantLayout(): React.JSX.Element {
           <div
             role="group"
             aria-label={isAr ? 'وضع العمل المحاسبي' : 'Accounting Workspace Mode'}
-            className="inline-flex items-center rounded-brand border border-edge-subtle bg-surface-muted p-0.5 text-xs"
+            className="inline-flex items-center rounded-xl border border-edge-subtle bg-surface-muted/80 p-1 text-xs"
           >
             <button
               type="button"
@@ -363,14 +449,14 @@ export function TenantLayout(): React.JSX.Element {
               aria-pressed={workspaceMode === 'founder'}
               onClick={() => setWorkspaceMode('founder')}
               className={cn(
-                'inline-flex items-center gap-1 rounded-[calc(var(--radius)-2px)] px-2.5 py-1 font-medium transition-colors cursor-pointer',
+                'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-semibold transition-all cursor-pointer',
                 workspaceMode === 'founder'
                   ? 'bg-brand-primary text-brand-primary-foreground shadow-xs'
                   : 'text-ink-secondary hover:text-ink-primary'
               )}
             >
               <Briefcase className="h-3.5 w-3.5" />
-              <span>{isAr ? 'وضع المؤسس' : 'Founder'}</span>
+              <span>{tBusiness('founderMode', appLocale)}</span>
             </button>
             <button
               type="button"
@@ -378,14 +464,14 @@ export function TenantLayout(): React.JSX.Element {
               aria-pressed={workspaceMode === 'accountant'}
               onClick={() => setWorkspaceMode('accountant')}
               className={cn(
-                'inline-flex items-center gap-1 rounded-[calc(var(--radius)-2px)] px-2.5 py-1 font-medium transition-colors cursor-pointer',
+                'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-semibold transition-all cursor-pointer',
                 workspaceMode === 'accountant'
                   ? 'bg-brand-primary text-brand-primary-foreground shadow-xs'
                   : 'text-ink-secondary hover:text-ink-primary'
               )}
             >
               <Calculator className="h-3.5 w-3.5" />
-              <span>{isAr ? 'وضع المحاسب' : 'Accountant'}</span>
+              <span>{tBusiness('accountantMode', appLocale)}</span>
             </button>
           </div>
         )}
@@ -394,7 +480,7 @@ export function TenantLayout(): React.JSX.Element {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
-              variant="ghost"
+              variant="outline"
               size="sm"
               className="relative"
               aria-label={isAr ? 'الإشعارات' : 'Notifications'}
@@ -403,7 +489,7 @@ export function TenantLayout(): React.JSX.Element {
               {unreadCount > 0 && (
                 <span
                   data-testid="unread-notifications-badge"
-                  className="absolute -top-0.5 -end-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white tabular-nums"
+                  className="absolute -top-1 -end-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white tabular-nums shadow-xs"
                 >
                   {unreadCount > 99 ? '99+' : unreadCount}
                 </span>
@@ -411,9 +497,9 @@ export function TenantLayout(): React.JSX.Element {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-80 max-h-96 overflow-y-auto">
-            <div className="flex items-center justify-between px-2 py-1.5">
+            <div className="flex items-center justify-between px-2.5 py-2">
               <DropdownMenuLabel className="p-0">
-                {isAr ? 'الإشعارات' : 'Notifications'}
+                {isAr ? 'الإشعارات والتنبيهات' : 'Notifications'}
               </DropdownMenuLabel>
               {unreadCount > 0 && (
                 <button
@@ -428,8 +514,8 @@ export function TenantLayout(): React.JSX.Element {
             </div>
             <DropdownMenuSeparator />
             {notifications.length === 0 ? (
-              <div className="px-3 py-6 text-center text-xs text-ink-muted">
-                {isAr ? 'لا توجد إشعارات جديدة' : 'No notifications yet'}
+              <div className="px-3 py-8 text-center text-xs text-ink-muted">
+                {isAr ? 'لا توجد إشعارات جديدة حالياً' : 'No notifications yet'}
               </div>
             ) : (
               notifications.slice(0, 10).map((item) => (
@@ -444,8 +530,8 @@ export function TenantLayout(): React.JSX.Element {
                     }
                   }}
                   className={cn(
-                    'flex flex-col items-start gap-0.5 py-2 text-start',
-                    !item.read_at && 'bg-brand-primary-soft/50'
+                    'flex flex-col items-start gap-1 py-2.5 text-start',
+                    !item.read_at && 'bg-brand-primary-soft/45'
                   )}
                 >
                   <span className="text-xs font-semibold text-ink-primary">
@@ -454,6 +540,11 @@ export function TenantLayout(): React.JSX.Element {
                   {(item.body_ar || item.body_en) && (
                     <span className="line-clamp-2 text-[11px] text-ink-secondary">
                       {isAr ? item.body_ar : item.body_en}
+                    </span>
+                  )}
+                  {item.created_at && (
+                    <span className="text-[10px] text-ink-muted tabular-nums">
+                      {formatHumanDateTime(item.created_at, appLocale)}
                     </span>
                   )}
                 </DropdownMenuItem>
@@ -496,17 +587,19 @@ export function TenantLayout(): React.JSX.Element {
       {isReadOnly && (
         <div
           role="alert"
-          className="mb-4 flex items-center gap-2.5 rounded-brand border border-amber-500/40 bg-amber-50 dark:bg-amber-950/30 px-4 py-3 text-sm text-ink-primary"
+          className="mb-5 flex items-center gap-3 rounded-xl border border-amber-500/35 bg-amber-50/90 dark:bg-amber-950/35 px-4 py-3 text-sm text-ink-primary shadow-xs"
         >
           <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
           <span>
             {isAr
-              ? 'حساب شركتك حالياً في وضع القراءة فقط (Read-Only). يمكنك استعراض البيانات دون إضافة أو تعديل.'
+              ? 'حساب منشأتك حالياً في وضع القراءة فقط. يمكنك استعراض البيانات والتقارير دون إضافة أو تعديل.'
               : 'Your company workspace is currently in Read-Only mode. Viewing is enabled, but modifications are disabled.'}
           </span>
         </div>
       )}
-      <Outlet />
+      <PageTransition key={location.pathname}>
+        <Outlet />
+      </PageTransition>
     </AppShell>
   );
 }

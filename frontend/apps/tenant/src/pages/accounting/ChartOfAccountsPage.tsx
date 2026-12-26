@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { BookOpen, FolderTree, Layers, Plus, Search, Sparkles } from 'lucide-react';
+import { getAccountTypeLabel, normalizeAppLocale } from '@accounting/shared';
 import {
   Badge,
   Button,
@@ -46,14 +47,15 @@ const TYPE_FILTERS: Array<{ value: 'all' | AccountType; ar: string; en: string }
 
 const TEMPLATES: Array<{ value: CoaTemplate; ar: string; en: string }> = [
   { value: 'services_startup', ar: 'قالب الشركات الناشئة والخدمات', en: 'Services & Startup' },
-  { value: 'retail_pos', ar: 'قالب التجزئة ونقاط البيع (POS)', en: 'Retail & POS' },
-  { value: 'fnb_restaurant', ar: 'قالب المطاعم والكافيهات (F&B)', en: 'Restaurant & Cafe (F&B)' },
+  { value: 'retail_pos', ar: 'قالب التجزئة ونقاط البيع', en: 'Retail & Point of Sale' },
+  { value: 'fnb_restaurant', ar: 'قالب المطاعم والكافيهات', en: 'Restaurants & Cafes' },
 ];
 
 export function ChartOfAccountsPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const { bootstrap, hasPermission, isReadOnly } = useTenantAuth();
   const isAr = direction === 'rtl';
+  const appLocale = normalizeAppLocale(direction);
   const locale = isAr ? 'ar-SA' : 'en-US';
   const currency = asGccCurrency(bootstrap?.tenant.currency);
   const canManage = hasPermission('accounting.coa.manage') && !isReadOnly;
@@ -212,11 +214,11 @@ export function ChartOfAccountsPage(): React.JSX.Element {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title={isAr ? 'شجرة الحسابات الذكية (COA)' : 'Smart Chart of Accounts'}
+        title={isAr ? 'شجرة الحسابات الذكية' : 'Smart Chart of Accounts'}
         subtitle={
           isAr
-            ? 'دليل حسابات سعودي SOCPA متكامل مع أرصدة لحظية وكشف حساب تفصيلي لكل حساب فرعي'
-            : 'SOCPA-aligned hierarchical Chart of Accounts with live ledger balances and drill-down'
+            ? 'دليل حسابات معتمد ومتكامل مع أرصدة لحظية وكشف حساب تفصيلي لكل حساب فرعي'
+            : 'Comprehensive hierarchical Chart of Accounts with live ledger balances and drill-down'
         }
         actions={
           canManage && (
@@ -322,7 +324,7 @@ export function ChartOfAccountsPage(): React.JSX.Element {
                         </div>
                       </td>
                       <td className="px-4 py-2.5">
-                        <Badge variant="info">{acc.type}</Badge>
+                        <Badge variant="info">{getAccountTypeLabel(acc.type, appLocale)}</Badge>
                       </td>
                       <td className="px-4 py-2.5 text-end tabular-nums">
                         {acc.is_group ? (
@@ -462,8 +464,8 @@ export function ChartOfAccountsPage(): React.JSX.Element {
           <DialogBody className="flex flex-col gap-3">
             <p className="text-xs text-ink-secondary">
               {isAr
-                ? 'تطبيق القالب آمن تماماً (Idempotent): يضيف الحسابات التخصصية الناقصة فقط دون تعديل أو تكرار أي حسابات حالية.'
-                : 'Applying a template is strictly idempotent: it adds missing sector accounts without duplicating existing ones.'}
+                ? 'تطبيق القالب آمن تماماً: يضيف الحسابات التخصصية الناقصة فقط دون تعديل أو تكرار أي حسابات حالية.'
+                : 'Applying a template is completely safe: it adds missing sector accounts without duplicating existing ones.'}
             </p>
             {TEMPLATES.map((tpl) => (
               <label
@@ -499,7 +501,7 @@ export function ChartOfAccountsPage(): React.JSX.Element {
 
       {/* Account Ledger Sheet */}
       <Sheet open={ledgerAccount !== null} onOpenChange={(o) => !o && setLedgerAccount(null)}>
-        <SheetContent side="end" className="w-full sm:max-w-2xl">
+        <SheetContent side="end" size="xl">
           {ledgerAccount && (
             <>
               <SheetHeader>

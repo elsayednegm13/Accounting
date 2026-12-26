@@ -588,8 +588,8 @@ export function ChatPage(): React.JSX.Element {
         title={isAr ? 'مركز التواصل الداخلي' : 'Internal Company Chat'}
         subtitle={
           isAr
-            ? 'محادثات معزولة لشركتك عبر Laravel Reverb — اسحب أي رسالة للرد (Swipe-to-Reply) وتفاعل بالرموز'
-            : 'Tenant-isolated real-time messaging via Laravel Reverb — swipe any message to reply & react'
+            ? 'محادثات فورية معزولة لفريق منشأتك — اسحب أي رسالة للرد السريع وتفاعل بالرموز التعبيرية'
+            : 'Tenant-isolated real-time messaging — swipe any message to reply and react'
         }
         actions={
           !isReadOnly && (

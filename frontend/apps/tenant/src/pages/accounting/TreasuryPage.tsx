@@ -170,7 +170,7 @@ export function TreasuryPage(): React.JSX.Element {
     },
     {
       key: 'iban',
-      header: 'IBAN',
+      header: isAr ? 'رقم الحساب البنكي الدولي' : 'IBAN',
       cell: (row) => <span className="font-mono text-xs tabular-nums">{row.iban || '—'}</span>,
     },
     {
@@ -295,7 +295,7 @@ export function TreasuryPage(): React.JSX.Element {
                 <Input id="tr-bank" value={bankName} onChange={(e) => setBankName(e.target.value)} />
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="tr-iban">IBAN</Label>
+                <Label htmlFor="tr-iban">{isAr ? 'رقم الحساب البنكي الدولي (آيبان)' : 'IBAN'}</Label>
                 <Input id="tr-iban" dir="ltr" placeholder="SA..." value={iban} onChange={(e) => setIban(e.target.value)} />
               </div>
               <div className="flex flex-col gap-1.5 sm:col-span-2">

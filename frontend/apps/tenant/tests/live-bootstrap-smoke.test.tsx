@@ -1,13 +1,16 @@
 import * as React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { encodeZatcaTlvQr, FORBIDDEN_ARABIC_TECHNICAL_TERMS } from '@accounting/shared';
 import { AccountingUiProvider } from '@accounting/ui';
 import { TenantLayout } from '../src/components/TenantLayout';
 import { TenantAuthProvider } from '../src/context/TenantAuthContext';
 import { tenantApi, type AccountingOverviewDto, type TenantBootstrap } from '../src/lib/api';
 import { DashboardPage } from '../src/pages/DashboardPage';
 import { AccountingDashboardPage } from '../src/pages/accounting/AccountingDashboardPage';
+import { InvoicesPage } from '../src/pages/operations/InvoicesPage';
 
 /**
  * Exact verbatim JSON payload captured from live GET /api/v1/tenant/bootstrap
@@ -276,6 +279,8 @@ describe('Live BootstrapController Post-Login Smoke Regression', () => {
     expect(await screen.findByText('مرحباً، أحمد المدير')).toBeInTheDocument();
     expect(screen.getByText('2 / 15')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'عرض الشات' })).toHaveAttribute('href', '/chat');
+    expect(screen.getByTestId('financial-area-chart')).toBeInTheDocument();
+    expect(screen.getByTestId('financial-donut-chart')).toBeInTheDocument();
     expect(document.title).toBe('شركة أفق للتجارة | Ofoq Trading Co. — Accounting');
   });
 
@@ -295,7 +300,7 @@ describe('Live BootstrapController Post-Login Smoke Regression', () => {
     );
 
     expect(await screen.findByText('مرحباً، سارة المؤسسة')).toBeInTheDocument();
-    expect(screen.getByText('فترة تجريبية')).toBeInTheDocument();
+    expect(screen.getAllByText('فترة تجريبية').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByRole('link', { name: 'عرض الشات' })).toHaveAttribute('href', '/chat');
   });
 
@@ -317,10 +322,130 @@ describe('Live BootstrapController Post-Login Smoke Regression', () => {
     );
 
     expect(await screen.findByText('لوحة السيولة والمحاسبة الذكية')).toBeInTheDocument();
-    expect(await screen.findByText('الصندوق الرئيسي')).toBeInTheDocument();
+    expect((await screen.findAllByText('الصندوق الرئيسي')).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByTestId('financial-bar-chart')).toBeInTheDocument();
+    expect(screen.getByTestId('financial-donut-chart')).toBeInTheDocument();
+    expect(screen.getByText('معدل المصروف الشهري')).toBeInTheDocument();
+    expect(screen.getByText('عمر السيولة المتوقع')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /إدارة وتحويل/ })).toHaveAttribute(
       'href',
       '/accounting/treasury'
     );
+  });
+
+  it('renders Invoice 2XL preview in pure Arabic business language with zero forbidden technical jargon', async () => {
+    const user = userEvent.setup();
+    const tlv = encodeZatcaTlvQr({
+      sellerName: 'شركة أفق للتجارة',
+      vatNumber: '310123456700003',
+      timestampIso: '2026-12-25T21:22:14Z',
+      totalWithVat: '1150.00',
+      vatTotal: '150.00',
+    });
+
+    const sampleInvoice = {
+      id: 'inv-2026-audit',
+      contact_id: 'cust-1',
+      document_type: 'invoice' as const,
+      invoice_type: 'b2b' as const,
+      invoice_number: 'INV-2026-0009',
+      issue_date: '2026-12-25',
+      due_date: '2027-01-24',
+      status: 'posted' as const,
+      currency: 'SAR',
+      exchange_rate: '1.000000',
+      subtotal: '1000.0000',
+      discount_total: '0.0000',
+      taxable_amount: '1000.0000',
+      tax_total: '150.0000',
+      total: '1150.0000',
+      paid_amount: '500.0000',
+      balance_due: '650.0000',
+      zatca_uuid: '550e8400-e29b-41d4-a716-446655440099',
+      zatca_icv: 9,
+      zatca_qr_tlv: tlv,
+      contact: {
+        id: 'cust-1',
+        type: 'customer' as const,
+        code: 'CUST-0001',
+        name_ar: 'مؤسسة الريادة التجارية',
+        name_en: 'Al-Riyadah Trading',
+        vat_number: '310999888700003',
+        payment_terms_days: 30,
+        is_walk_in: false,
+        is_active: true,
+      },
+      lines: [
+        {
+          id: 'ln-1',
+          line_number: 1,
+          description: 'اشتراك سنوي لخدمات الحوسبة',
+          quantity: '1.0000',
+          unit_price: '1000.0000',
+          discount_type: 'none' as const,
+          discount_value: '0.0000',
+          tax_rate: '15.0000',
+          tax_inclusive: false,
+          subtotal: '1000.0000',
+          discount_amount: '0.0000',
+          taxable_amount: '1000.0000',
+          tax_amount: '150.0000',
+          total: '1150.0000',
+        },
+      ],
+      journal_entry: { id: 'je-9', entry_number: 'JE-2026-0099', status: 'posted' },
+      payments: [],
+      credit_notes: [],
+      chatter_count: 1,
+    };
+
+    vi.spyOn(tenantApi, 'listInvoices').mockResolvedValue({ invoices: [sampleInvoice] });
+    vi.spyOn(tenantApi, 'getInvoice').mockResolvedValue({ invoice: sampleInvoice });
+    vi.spyOn(tenantApi, 'listContacts').mockResolvedValue({ contacts: [] });
+    vi.spyOn(tenantApi, 'listItems').mockResolvedValue({ items: [] });
+    vi.spyOn(tenantApi, 'listTreasuries').mockResolvedValue({ treasuries: [] });
+    vi.spyOn(tenantApi, 'listChatter').mockResolvedValue({
+      entries: [
+        {
+          id: 'ch-1',
+          entity_type: 'invoice',
+          entity_id: sampleInvoice.id,
+          entry_type: 'system_log',
+          body: 'تم اعتماد وترحيل الفاتورة بنجاح',
+          author: { id: 'u1', name: 'أحمد المدير', email: 'owner@ofoq.local' },
+          meta: {},
+          created_at: '2026-12-25T21:22:14Z',
+        },
+      ],
+    });
+
+    render(
+      <AccountingUiProvider defaultDirection="rtl" defaultThemeMode="light" disableToaster>
+        <TenantAuthProvider initialBootstrap={LIVE_OFOQ_BOOTSTRAP}>
+          <MemoryRouter initialEntries={['/operations/invoices']}>
+            <InvoicesPage />
+          </MemoryRouter>
+        </TenantAuthProvider>
+      </AccountingUiProvider>
+    );
+
+    await user.click(await screen.findByTestId(`inspect-invoice-${sampleInvoice.id}`));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveAttribute('data-sheet-size', '2xl');
+    expect(screen.getByTestId('document-preview-card')).toBeInTheDocument();
+    expect(screen.getByTestId('zatca-qr-card')).toBeInTheDocument();
+    expect(screen.getByText('الفوترة الإلكترونية المعتمدة')).toBeInTheDocument();
+    expect(screen.getByText('رمز الاستجابة الضريبي')).toBeInTheDocument();
+    expect(screen.getByText('سجل المتابعة والملاحظات')).toBeInTheDocument();
+    expect(screen.getByTestId('zatca-issued-at')).toHaveTextContent('25 ديسمبر 2026');
+
+    // Enforce strict anti-jargon rule across the entire opened Arabic invoice viewer
+    const viewerText = dialog.textContent ?? '';
+    for (const forbidden of FORBIDDEN_ARABIC_TECHNICAL_TERMS) {
+      expect(viewerText, `Arabic invoice viewer leaked technical jargon "${forbidden}"`).not.toContain(
+        forbidden
+      );
+    }
   });
 });

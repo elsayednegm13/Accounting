@@ -1,7 +1,9 @@
 import * as React from 'react';
 import {
   BookOpen,
+  CalendarDays,
   CheckCircle2,
+  ChevronDown,
   CreditCard,
   Download,
   Eye,
@@ -11,19 +13,33 @@ import {
   Plus,
   QrCode,
   ReceiptText,
+  ShieldCheck,
+  UserRound,
 } from 'lucide-react';
 import QRCode from 'qrcode';
-import { decodeZatcaTlvQr, GCC_TAX_PRESETS } from '@accounting/shared';
+import {
+  decodeZatcaTlvQr,
+  formatHumanDate,
+  formatHumanDateTime,
+  GCC_TAX_PRESETS,
+  getInvoiceStatusLabel,
+  getInvoiceTypeLabel,
+  getPaymentMethodLabel,
+  normalizeAppLocale,
+  tBusiness,
+} from '@accounting/shared';
 import {
   Badge,
   Button,
   DataTable,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DocumentPreviewCard,
   EmptyState,
   FinancialAmount,
   Input,
@@ -31,6 +47,7 @@ import {
   PageHeader,
   SectionCard,
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetHeader,
@@ -65,6 +82,7 @@ function taxRateFromCode(code: string): string {
 export function InvoicesPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const appLocale = normalizeAppLocale(direction);
   const locale = isAr ? 'ar-SA' : 'en-US';
   const { bootstrap, hasPermission, hasFeature, isReadOnly } = useTenantAuth();
   const currency = asGccCurrency(bootstrap?.tenant.currency);
@@ -127,17 +145,17 @@ export function InvoicesPage(): React.JSX.Element {
         }
       }
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : 'Failed to load invoices');
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل الفواتير' : 'Failed to load invoices');
     } finally {
       setLoading(false);
     }
-  }, [hasFeature, hasPermission]);
+  }, [hasFeature, hasPermission, isAr]);
 
   React.useEffect(() => {
     void loadAll();
   }, [loadAll]);
 
-  // Render scannable ZATCA QR SVG whenever activeInvoice changes
+  // Render scannable Tax Verification QR SVG whenever activeInvoice changes
   React.useEffect(() => {
     let cancelled = false;
     if (!activeInvoice?.zatca_qr_tlv) {
@@ -145,7 +163,7 @@ export function InvoicesPage(): React.JSX.Element {
       return;
     }
 
-    QRCode.toString(activeInvoice.zatca_qr_tlv, { type: 'svg', margin: 1, width: 152 })
+    QRCode.toString(activeInvoice.zatca_qr_tlv, { type: 'svg', margin: 1, width: 128 })
       .then((svg) => {
         if (!cancelled) {
           setQrSvg(svg);
@@ -178,7 +196,7 @@ export function InvoicesPage(): React.JSX.Element {
       setContactId(res.contact.id);
       notify.success(isAr ? `تم إنشاء العميل "${query}"` : `Created customer "${query}"`);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : 'Quick create failed');
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر الإنشاء السريع' : 'Quick create failed');
     }
   };
 
@@ -214,7 +232,7 @@ export function InvoicesPage(): React.JSX.Element {
       notify.success(
         postImmediately
           ? isAr
-            ? `تم ترحيل الفاتورة الضريبية (${res.invoice.invoice_number}) وتوليد رمز ZATCA QR`
+            ? `تم اعتماد وترحيل الفاتورة الضريبية (${res.invoice.invoice_number}) وتوليد رمز الاستجابة الضريبي`
             : `Posted tax invoice ${res.invoice.invoice_number}`
           : isAr
             ? 'تم حفظ مسودة الفاتورة'
@@ -226,7 +244,7 @@ export function InvoicesPage(): React.JSX.Element {
       await loadAll();
       setActiveInvoice(res.invoice);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : 'Failed to create invoice');
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر إنشاء الفاتورة' : 'Failed to create invoice');
     } finally {
       setSaving(false);
     }
@@ -237,7 +255,7 @@ export function InvoicesPage(): React.JSX.Element {
       const res = await tenantApi.getInvoice(inv.id);
       setActiveInvoice(res.invoice);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : 'Failed to load invoice details');
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل تفاصيل الفاتورة' : 'Failed to load invoice details');
     }
   };
 
@@ -249,12 +267,12 @@ export function InvoicesPage(): React.JSX.Element {
       setActiveInvoice(res.invoice);
       notify.success(
         isAr
-          ? `تم ترحيل الفاتورة (${res.invoice.invoice_number}) — ZATCA ICV #${res.invoice.zatca_icv}`
-          : `Posted ${res.invoice.invoice_number} (ICV #${res.invoice.zatca_icv})`
+          ? `تم اعتماد وترحيل الفاتورة (${res.invoice.invoice_number}) — التسلسل الضريبي #${res.invoice.zatca_icv}`
+          : `Posted ${res.invoice.invoice_number} (Sequence #${res.invoice.zatca_icv})`
       );
       await loadAll();
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : 'Post failed');
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر ترحيل الفاتورة' : 'Post failed');
     } finally {
       setPosting(false);
     }
@@ -280,7 +298,7 @@ export function InvoicesPage(): React.JSX.Element {
       setActiveInvoice(refreshed.invoice);
       await loadAll();
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : 'Payment failed');
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تسجيل الدفعة' : 'Payment failed');
     } finally {
       setSaving(false);
     }
@@ -305,7 +323,7 @@ export function InvoicesPage(): React.JSX.Element {
       setActiveInvoice(res.credit_note);
       await loadAll();
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : 'Credit note failed');
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر إصدار الإشعار الدائن' : 'Credit note failed');
     } finally {
       setSaving(false);
     }
@@ -322,14 +340,12 @@ export function InvoicesPage(): React.JSX.Element {
       header: isAr ? 'رقم المستند' : 'Document #',
       accessor: (r) => r.invoice_number,
       cell: (r) => (
-        <div className="flex items-center gap-1.5">
-          <span className="font-mono text-xs font-semibold text-ink-primary">{r.invoice_number}</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="font-mono text-xs font-bold text-ink-primary">{r.invoice_number}</span>
           {r.document_type === 'credit_note' && (
-            <Badge variant="warning">{isAr ? 'إشعار دائن' : 'CN'}</Badge>
+            <Badge variant="warning">{tBusiness('creditNote', appLocale)}</Badge>
           )}
-          <Badge variant="default" className="uppercase text-[10px]">
-            {r.invoice_type}
-          </Badge>
+          <Badge variant="brand">{getInvoiceTypeLabel(r.invoice_type, appLocale)}</Badge>
         </div>
       ),
     },
@@ -341,14 +357,19 @@ export function InvoicesPage(): React.JSX.Element {
     },
     {
       key: 'date',
-      header: isAr ? 'التاريخ' : 'Date',
-      cell: (r) => <span className="text-xs tabular-nums">{r.issue_date}</span>,
+      header: isAr ? 'تاريخ الإصدار' : 'Issue Date',
+      cell: (r) => (
+        <span className="text-xs text-ink-secondary tabular-nums">
+          {formatHumanDate(r.issue_date, appLocale)}
+        </span>
+      ),
     },
     {
       key: 'status',
       header: isAr ? 'الحالة' : 'Status',
       cell: (r) => (
         <Badge
+          dot
           variant={
             r.status === 'paid'
               ? 'success'
@@ -359,7 +380,7 @@ export function InvoicesPage(): React.JSX.Element {
                   : 'default'
           }
         >
-          {r.status}
+          {getInvoiceStatusLabel(r.status, appLocale)}
         </Badge>
       ),
     },
@@ -380,9 +401,17 @@ export function InvoicesPage(): React.JSX.Element {
       header: isAr ? 'عرض' : 'Inspect',
       numeric: true,
       cell: (r) => (
-        <Button size="sm" variant="outline" data-testid={`inspect-invoice-${r.id}`} onClick={() => void openInvoiceDetail(r)}>
+        <Button
+          size="sm"
+          variant="outline"
+          data-testid={`inspect-invoice-${r.id}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            void openInvoiceDetail(r);
+          }}
+        >
           <Eye className="h-3.5 w-3.5" />
-          <span>{isAr ? 'تفاصيل' : 'Inspect'}</span>
+          <span>{isAr ? 'التفاصيل' : 'Inspect'}</span>
         </Button>
       ),
     },
@@ -391,17 +420,25 @@ export function InvoicesPage(): React.JSX.Element {
   const customerOptions = contacts.map((c) => ({
     value: c.id,
     label: isAr ? c.name_ar : c.name_en,
-    subtitle: `${c.code}${c.vat_number ? ` · VAT ${c.vat_number}` : ''}`,
+    subtitle: `${c.code}${c.vat_number ? ` · ${tBusiness('vatNumber', appLocale)} ${c.vat_number}` : ''}`,
   }));
+
+  const activePaidPct = React.useMemo(() => {
+    if (!activeInvoice) return 0;
+    const total = Number(activeInvoice.total || 0);
+    const paid = Number(activeInvoice.paid_amount || 0);
+    if (total <= 0) return 0;
+    return Math.min(100, Math.max(0, Math.round((paid / total) * 100)));
+  }, [activeInvoice]);
 
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        title={isAr ? 'الفواتير الضريبية والإشعارات الدائنة (ZATCA)' : 'Tax Invoices & Credit Notes (ZATCA)'}
+        title={isAr ? 'الفواتير الضريبية والإشعارات الدائنة' : 'Tax Invoices & Credit Notes'}
         subtitle={
           isAr
-            ? 'إصدار فواتير B2B قياسية وB2C مبسطة برمز ZATCA TLV QR وتسلسل ICV وربط PIH وترحيل محاسبي تلقائي.'
-            : 'Issue B2B standard & B2C simplified invoices with ZATCA TLV QR, ICV/PIH chaining, and automated double-entry posting.'
+            ? 'إصدار فواتير المنشآت والفواتير المبسطة المتوافقة مع الفوترة الإلكترونية المعتمدة مع الترحيل المحاسبي التلقائي.'
+            : 'Issue certified business & simplified tax invoices with automated double-entry ledger posting.'
         }
         actions={
           canManage ? (
@@ -425,10 +462,16 @@ export function InvoicesPage(): React.JSX.Element {
                 onClick={() => setFilterDocType(k)}
               >
                 {k === 'all'
-                  ? isAr ? 'الكل' : 'All'
+                  ? isAr
+                    ? 'الكل'
+                    : 'All'
                   : k === 'invoice'
-                    ? isAr ? 'الفواتير' : 'Invoices'
-                    : isAr ? 'الإشعارات الدائنة' : 'Credit Notes'}
+                    ? isAr
+                      ? 'الفواتير'
+                      : 'Invoices'
+                    : isAr
+                      ? 'الإشعارات الدائنة'
+                      : 'Credit Notes'}
               </Button>
             ))}
           </div>
@@ -438,41 +481,56 @@ export function InvoicesPage(): React.JSX.Element {
           <EmptyState
             icon={<ReceiptText className="h-8 w-8" />}
             title={isAr ? 'لا توجد فواتير ضريبية بعد' : 'No tax invoices yet'}
-            description={isAr ? 'أنشئ أول فاتورة ضريبية متوافقة مع ZATCA.' : 'Create your first ZATCA-compliant invoice.'}
+            description={
+              isAr
+                ? 'أنشئ أول فاتورة ضريبية متوافقة مع الفوترة الإلكترونية المعتمدة.'
+                : 'Create your first certified tax invoice.'
+            }
           />
         ) : (
-          <DataTable data={filtered} columns={columns} getRowKey={(r) => r.id} loading={loading} />
+          <DataTable
+            data={filtered}
+            columns={columns}
+            getRowKey={(r) => r.id}
+            loading={loading}
+            searchPlaceholder={isAr ? 'ابحث برقم الفاتورة أو اسم العميل...' : 'Search by invoice # or customer...'}
+            onRowClick={(r) => void openInvoiceDetail(r)}
+          />
         )}
       </SectionCard>
 
       {/* Create Invoice Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-4xl">
+        <DialogContent size="xl" className="max-w-4xl">
           <DialogHeader>
-            <DialogTitle>{isAr ? 'إنشاء فاتورة ضريبية جديدة' : 'New ZATCA Tax Invoice'}</DialogTitle>
+            <DialogTitle>{isAr ? 'إنشاء فاتورة ضريبية جديدة' : 'New Certified Tax Invoice'}</DialogTitle>
             <DialogDescription>
               {isAr
-                ? 'حساب فوري لضريبة القيمة المضافة بدقة 4 خانات عشرية دون أي أخطاء تقريب.'
-                : 'Exact 4-decimal GCC VAT calculations powered by decimal.js.'}
+                ? 'حساب فوري ودقيق لضريبة القيمة المضافة والإجماليات دون أي أخطاء تقريب.'
+                : 'Exact 4-decimal tax and line totals calculation.'}
             </DialogDescription>
           </DialogHeader>
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+            <DialogBody className="space-y-4">
               <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
                 <div className="space-y-1.5">
-                  <Label>{isAr ? 'نوع الفاتورة (ZATCA)' : 'Invoice Type'}</Label>
+                  <Label>{isAr ? 'نوع الفاتورة' : 'Invoice Type'}</Label>
                   <select
                     aria-label={isAr ? 'نوع الفاتورة' : 'Invoice Type'}
                     value={invoiceType}
                     onChange={(e) => setInvoiceType(e.target.value as 'b2b' | 'b2c')}
                     className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
                   >
-                    <option value="b2b">{isAr ? 'B2B — فاتورة ضريبية قياسية' : 'B2B — Standard Tax Invoice'}</option>
-                    <option value="b2c">{isAr ? 'B2C — فاتورة ضريبية مبسطة' : 'B2C — Simplified Tax Invoice'}</option>
+                    <option value="b2b">
+                      {isAr ? 'فاتورة منشآت — ضريبية قياسية' : 'Business Invoice — Standard Tax'}
+                    </option>
+                    <option value="b2c">
+                      {isAr ? 'فاتورة مبسطة — للأفراد والمبيعات المباشرة' : 'Simplified Invoice — Consumer'}
+                    </option>
                   </select>
                 </div>
                 <div className="space-y-1.5 md:col-span-2">
-                  <Label>{isAr ? 'العميل *' : 'Customer *'}</Label>
+                  <Label required>{isAr ? 'العميل' : 'Customer'}</Label>
                   <SmartSelect
                     options={customerOptions}
                     value={contactId}
@@ -484,13 +542,13 @@ export function InvoicesPage(): React.JSX.Element {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>{isAr ? 'تاريخ الإصدار *' : 'Issue Date *'}</Label>
+                  <Label required>{isAr ? 'تاريخ الإصدار' : 'Issue Date'}</Label>
                   <Input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} required dir="ltr" />
                 </div>
               </div>
 
               {items.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2 rounded-brand border border-edge-subtle bg-surface-muted/40 p-2.5 text-xs">
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-edge-subtle bg-surface-muted/40 p-2.5 text-xs">
                   <span className="font-medium text-ink-secondary">{isAr ? 'إضافة صنف:' : 'Quick add item:'}</span>
                   {items.slice(0, 6).map((item) => (
                     <Button
@@ -527,7 +585,7 @@ export function InvoicesPage(): React.JSX.Element {
                   <Input value={notesAr} onChange={(e) => setNotesAr(e.target.value)} />
                 </div>
               </div>
-            </div>
+            </DialogBody>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
                 {isAr ? 'إلغاء' : 'Cancel'}
@@ -549,7 +607,7 @@ export function InvoicesPage(): React.JSX.Element {
                   onClick={() => void handleCreateInvoice(true)}
                 >
                   <CheckCircle2 className="h-4 w-4" />
-                  <span>{isAr ? 'حفظ وترحيل ZATCA' : 'Save & Post ZATCA'}</span>
+                  <span>{isAr ? 'حفظ واعتماد الفاتورة' : 'Save & Post Invoice'}</span>
                 </Button>
               )}
             </DialogFooter>
@@ -557,234 +615,399 @@ export function InvoicesPage(): React.JSX.Element {
         </DialogContent>
       </Dialog>
 
-      {/* Invoice Detail Sheet */}
+      {/* Flagship 2XL Spacious Invoice Preview Sheet */}
       <Sheet open={Boolean(activeInvoice)} onOpenChange={(o) => !o && setActiveInvoice(null)}>
-        <SheetContent side="end" className="w-full sm:max-w-2xl">
+        <SheetContent side="end" size="2xl">
           <SheetHeader>
-            <SheetTitle className="flex items-center gap-2">
-              <span className="font-mono">{activeInvoice?.invoice_number}</span>
+            <SheetTitle className="flex flex-wrap items-center gap-2.5">
+              <span className="font-mono text-lg">{activeInvoice?.invoice_number}</span>
               {activeInvoice?.document_type === 'credit_note' && (
-                <Badge variant="warning">{isAr ? 'إشعار دائن' : 'Credit Note'}</Badge>
+                <Badge variant="warning">{tBusiness('creditNote', appLocale)}</Badge>
               )}
-              <Badge variant="info" className="uppercase">{activeInvoice?.invoice_type}</Badge>
+              {activeInvoice && (
+                <>
+                  <Badge variant="brand">
+                    {getInvoiceTypeLabel(activeInvoice.invoice_type, appLocale)}
+                  </Badge>
+                  <Badge
+                    dot
+                    variant={
+                      activeInvoice.status === 'paid'
+                        ? 'success'
+                        : activeInvoice.status === 'credited'
+                          ? 'warning'
+                          : activeInvoice.status === 'draft'
+                            ? 'default'
+                            : 'info'
+                    }
+                  >
+                    {getInvoiceStatusLabel(activeInvoice.status, appLocale)}
+                  </Badge>
+                </>
+              )}
             </SheetTitle>
             <SheetDescription>
               {activeInvoice?.contact ? (isAr ? activeInvoice.contact.name_ar : activeInvoice.contact.name_en) : ''}
-              {activeInvoice?.contact?.vat_number ? ` · VAT ${activeInvoice.contact.vat_number}` : ''}
+              {activeInvoice?.contact?.vat_number
+                ? ` · ${tBusiness('vatNumber', appLocale)}: ${activeInvoice.contact.vat_number}`
+                : ''}
             </SheetDescription>
           </SheetHeader>
 
           {activeInvoice && (
-            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-4">
-              <StatusRibbon
-                steps={[
-                  { id: 'draft', label: isAr ? 'مسودة' : 'Draft' },
-                  { id: 'posted', label: isAr ? 'مرحّلة' : 'Posted' },
-                  { id: 'partially_paid', label: isAr ? 'مدفوعة جزئياً' : 'Partial' },
-                  { id: 'paid', label: isAr ? 'مدفوعة' : 'Paid' },
-                ]}
-                currentStepId={activeInvoice.status === 'credited' ? 'posted' : activeInvoice.status}
-              />
+            <SheetBody>
+              <DocumentPreviewCard
+                header={
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="flex items-start gap-3 text-start">
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-primary-soft text-brand-primary">
+                        <UserRound className="h-5 w-5" />
+                      </span>
+                      <div>
+                        <p className="text-xs font-medium text-ink-muted">{isAr ? 'بيانات العميل' : 'Customer'}</p>
+                        <p className="text-base font-bold text-ink-primary">
+                          {activeInvoice.contact
+                            ? isAr
+                              ? activeInvoice.contact.name_ar
+                              : activeInvoice.contact.name_en
+                            : '—'}
+                        </p>
+                        {activeInvoice.contact?.vat_number && (
+                          <p className="mt-0.5 text-xs text-ink-secondary tabular-nums">
+                            {tBusiness('vatNumber', appLocale)}:{' '}
+                            <span className="font-mono font-medium">{activeInvoice.contact.vat_number}</span>
+                          </p>
+                        )}
+                      </div>
+                    </div>
 
-              <SmartStatButtons
-                items={[
-                  {
-                    id: 'journal',
-                    label: isAr ? 'القيد المحاسبي' : 'Journal Entry',
-                    value: activeInvoice.journal_entry?.entry_number ?? '—',
-                    icon: <BookOpen className="h-4 w-4" />,
-                  },
-                  {
-                    id: 'payments',
-                    label: isAr ? 'الدفعات' : 'Payments',
-                    value: activeInvoice.payments?.length ?? 0,
-                    icon: <CreditCard className="h-4 w-4" />,
-                  },
-                  {
-                    id: 'credits',
-                    label: isAr ? 'إشعارات دائنة' : 'Credit Notes',
-                    value: activeInvoice.credit_notes?.length ?? 0,
-                    icon: <FileMinus2 className="h-4 w-4" />,
-                  },
-                  {
-                    id: 'chatter',
-                    label: isAr ? 'الملاحظات' : 'Notes',
-                    value: activeInvoice.chatter_count ?? 0,
-                    icon: <MessageSquare className="h-4 w-4" />,
-                  },
-                ]}
-              />
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-start">
+                      <div className="rounded-xl border border-edge-subtle bg-surface-muted/35 px-3.5 py-2">
+                        <span className="flex items-center gap-1 text-ink-muted">
+                          <CalendarDays className="h-3.5 w-3.5" />
+                          {isAr ? 'تاريخ الإصدار' : 'Issue Date'}
+                        </span>
+                        <p className="mt-0.5 font-semibold text-ink-primary tabular-nums">
+                          {formatHumanDate(activeInvoice.issue_date, appLocale)}
+                        </p>
+                      </div>
+                      {activeInvoice.due_date && (
+                        <div className="rounded-xl border border-edge-subtle bg-surface-muted/35 px-3.5 py-2">
+                          <span className="text-ink-muted">{isAr ? 'تاريخ الاستحقاق' : 'Due Date'}</span>
+                          <p className="mt-0.5 font-semibold text-ink-primary tabular-nums">
+                            {formatHumanDate(activeInvoice.due_date, appLocale)}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                }
+                statusRibbon={
+                  <StatusRibbon
+                    steps={[
+                      { id: 'draft', label: isAr ? 'مسودة' : 'Draft' },
+                      { id: 'posted', label: isAr ? 'مرحّلة' : 'Posted' },
+                      { id: 'partially_paid', label: isAr ? 'مدفوعة جزئياً' : 'Partially Paid' },
+                      { id: 'paid', label: isAr ? 'مدفوعة بالكامل' : 'Paid' },
+                    ]}
+                    currentStepId={activeInvoice.status === 'credited' ? 'posted' : activeInvoice.status}
+                  />
+                }
+                actions={
+                  <>
+                    {activeInvoice.status === 'draft' && canPost && (
+                      <Button
+                        size="sm"
+                        loading={posting}
+                        data-testid="post-active-invoice-btn"
+                        onClick={() => void handlePostActive()}
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        <span>{isAr ? 'اعتماد وترحيل الفاتورة' : 'Post & Certify Invoice'}</span>
+                      </Button>
+                    )}
 
-              {/* Primary Lifecycle Actions */}
-              <div className="flex flex-wrap items-center gap-2">
-                {activeInvoice.status === 'draft' && canPost && (
-                  <Button size="sm" loading={posting} data-testid="post-active-invoice-btn" onClick={() => void handlePostActive()}>
-                    <CheckCircle2 className="h-4 w-4" />
-                    <span>{isAr ? 'ترحيل الفاتورة وتوليد ZATCA QR' : 'Post & Generate ZATCA QR'}</span>
-                  </Button>
-                )}
+                    {canPay &&
+                      activeInvoice.document_type === 'invoice' &&
+                      (activeInvoice.status === 'posted' || activeInvoice.status === 'partially_paid') && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            setPayAmount(activeInvoice.balance_due);
+                            setPayDialogOpen(true);
+                          }}
+                        >
+                          <CreditCard className="h-4 w-4" />
+                          <span>{isAr ? 'تسجيل دفعة تحصيل' : 'Collect Payment'}</span>
+                        </Button>
+                      )}
 
-                {canPay &&
-                  activeInvoice.document_type === 'invoice' &&
-                  (activeInvoice.status === 'posted' || activeInvoice.status === 'partially_paid') && (
+                    {canManage &&
+                      activeInvoice.document_type === 'invoice' &&
+                      activeInvoice.status !== 'draft' &&
+                      activeInvoice.status !== 'credited' && (
+                        <Button size="sm" variant="outline" onClick={() => setCnDialogOpen(true)}>
+                          <FileMinus2 className="h-4 w-4" />
+                          <span>{isAr ? 'إصدار إشعار دائن' : 'Issue Credit Note'}</span>
+                        </Button>
+                      )}
+
                     <Button
                       size="sm"
-                      variant="secondary"
+                      variant="outline"
+                      data-testid="download-invoice-pdf-btn"
                       onClick={() => {
-                        setPayAmount(activeInvoice.balance_due);
-                        setPayDialogOpen(true);
+                        void tenantApi
+                          .downloadInvoicePdf(activeInvoice.id, activeInvoice.invoice_number)
+                          .then(() =>
+                            notify.success(
+                              isAr ? 'تم تنزيل الفاتورة للطباعة بنجاح' : 'Printable invoice downloaded'
+                            )
+                          )
+                          .catch((err) =>
+                            notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تنزيل الفاتورة' : 'Download failed')
+                          );
                       }}
                     >
-                      <CreditCard className="h-4 w-4" />
-                      <span>{isAr ? 'تسجيل دفعة تحصيل' : 'Collect Payment'}</span>
+                      <Download className="h-4 w-4" />
+                      <span>{tBusiness('downloadInvoice', appLocale)}</span>
                     </Button>
-                  )}
+                  </>
+                }
+                statButtons={
+                  <SmartStatButtons
+                    items={[
+                      {
+                        id: 'journal',
+                        label: isAr ? 'القيد المحاسبي' : 'Journal Entry',
+                        value: activeInvoice.journal_entry?.entry_number ?? '—',
+                        icon: <BookOpen className="h-4 w-4" />,
+                      },
+                      {
+                        id: 'payments',
+                        label: isAr ? 'الدفعات المسجّلة' : 'Payments',
+                        value: activeInvoice.payments?.length ?? 0,
+                        icon: <CreditCard className="h-4 w-4" />,
+                      },
+                      {
+                        id: 'credits',
+                        label: isAr ? 'الإشعارات الدائنة' : 'Credit Notes',
+                        value: activeInvoice.credit_notes?.length ?? 0,
+                        icon: <FileMinus2 className="h-4 w-4" />,
+                      },
+                      {
+                        id: 'chatter',
+                        label: isAr ? 'سجل المتابعة' : 'Follow-up Notes',
+                        value: activeInvoice.chatter_count ?? 0,
+                        icon: <MessageSquare className="h-4 w-4" />,
+                      },
+                    ]}
+                  />
+                }
+                complianceSection={
+                  activeInvoice.zatca_qr_tlv ? (
+                    <section
+                      data-testid="zatca-qr-card"
+                      className="rounded-xl border border-emerald-500/25 bg-gradient-to-br from-emerald-50/60 via-surface-card to-brand-primary-soft/20 dark:from-emerald-950/25 dark:via-surface-card p-5 shadow-[var(--shadow-card)]"
+                    >
+                      <div className="grid grid-cols-1 items-center gap-5 md:grid-cols-12">
+                        {/* Crisp Scannable QR Container */}
+                        <div className="md:col-span-4 lg:col-span-3 flex flex-col items-center justify-center gap-2 rounded-xl border border-edge-subtle bg-white p-3.5 shadow-xs">
+                          {qrSvg ? (
+                            <div
+                              data-testid="zatca-qr-svg"
+                              className="h-32 w-32 [&>svg]:h-full [&>svg]:w-full"
+                              dangerouslySetInnerHTML={{ __html: qrSvg }}
+                            />
+                          ) : (
+                            <QrCode className="h-24 w-24 text-slate-900" />
+                          )}
+                          <span className="text-[11px] font-semibold text-slate-600 text-center">
+                            {tBusiness('eInvoicingQrLabel', appLocale)}
+                          </span>
+                        </div>
 
-                {canManage &&
-                  activeInvoice.document_type === 'invoice' &&
-                  activeInvoice.status !== 'draft' &&
-                  activeInvoice.status !== 'credited' && (
-                    <Button size="sm" variant="outline" onClick={() => setCnDialogOpen(true)}>
-                      <FileMinus2 className="h-4 w-4" />
-                      <span>{isAr ? 'إصدار إشعار دائن' : 'Issue Credit Note'}</span>
-                    </Button>
-                  )}
+                        {/* Clean Business Compliance Details */}
+                        <div className="md:col-span-8 lg:col-span-9 flex flex-col gap-3.5 text-start">
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge-subtle/75 pb-2.5">
+                            <div className="flex items-center gap-2">
+                              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">
+                                <ShieldCheck className="h-4 w-4" />
+                              </span>
+                              <span className="text-sm font-bold text-ink-primary">
+                                {tBusiness('eInvoicingTitle', appLocale)}
+                              </span>
+                            </div>
+                            {activeInvoice.zatca_icv !== null && activeInvoice.zatca_icv !== undefined && (
+                              <Badge variant="success" className="tabular-nums">
+                                {tBusiness('taxSequence', appLocale)} #{activeInvoice.zatca_icv}
+                              </Badge>
+                            )}
+                          </div>
 
-                <Button
-                  size="sm"
-                  variant="outline"
-                  data-testid="download-invoice-pdf-btn"
-                  onClick={() => {
-                    void tenantApi
-                      .downloadInvoicePdf(activeInvoice.id, activeInvoice.invoice_number)
-                      .then(() =>
-                        notify.success(isAr ? 'تم تنزيل الفاتورة بصيغة PDF بنجاح' : 'Invoice PDF downloaded')
-                      )
-                      .catch((err) =>
-                        notify.error(err instanceof Error ? err.message : 'PDF download failed')
-                      );
-                  }}
-                >
-                  <Download className="h-4 w-4" />
-                  <span>{isAr ? 'تحميل PDF' : 'Download PDF'}</span>
-                </Button>
-              </div>
+                          {decodedZatca && (
+                            <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-xs sm:grid-cols-2">
+                              <div className="space-y-0.5">
+                                <dt className="text-ink-muted">{tBusiness('sellerName', appLocale)}</dt>
+                                <dd className="text-sm font-semibold text-ink-primary" data-testid="zatca-tag-seller">
+                                  {decodedZatca.sellerName}
+                                </dd>
+                              </div>
+                              <div className="space-y-0.5">
+                                <dt className="text-ink-muted">{tBusiness('vatNumber', appLocale)}</dt>
+                                <dd className="font-mono text-sm font-semibold text-ink-primary tabular-nums" data-testid="zatca-tag-vat">
+                                  {decodedZatca.vatNumber}
+                                </dd>
+                              </div>
+                              <div className="space-y-0.5">
+                                <dt className="text-ink-muted">{tBusiness('issuedAt', appLocale)}</dt>
+                                <dd className="text-sm font-medium text-ink-primary tabular-nums" data-testid="zatca-issued-at">
+                                  {formatHumanDateTime(decodedZatca.timestampIso, appLocale)}
+                                </dd>
+                              </div>
+                              <div className="space-y-0.5">
+                                <dt className="text-ink-muted">
+                                  {isAr ? 'الإجمالي شامل الضريبة / الضريبة' : 'Total Incl. Tax / Tax'}
+                                </dt>
+                                <dd
+                                  className="font-mono text-sm font-bold text-brand-primary tabular-nums"
+                                  data-testid="zatca-tag-totals"
+                                  dir="ltr"
+                                >
+                                  {decodedZatca.totalWithVat} / {decodedZatca.vatTotal}
+                                </dd>
+                              </div>
+                            </dl>
+                          )}
 
-              {/* ZATCA Phase 1 & 2 Visual QR + Decoded TLV Card */}
-              {activeInvoice.zatca_qr_tlv && (
-                <div
-                  data-testid="zatca-qr-card"
-                  className="grid grid-cols-1 gap-4 rounded-brand border border-brand-primary/30 bg-brand-primary-soft/20 p-4 sm:grid-cols-12"
-                >
-                  <div className="sm:col-span-4 flex flex-col items-center justify-center gap-2 rounded-brand bg-white p-3 border border-edge-subtle">
-                    {qrSvg ? (
-                      <div
-                        data-testid="zatca-qr-svg"
-                        className="h-36 w-36 [&>svg]:h-full [&>svg]:w-full"
-                        dangerouslySetInnerHTML={{ __html: qrSvg }}
-                      />
-                    ) : (
-                      <QrCode className="h-24 w-24 text-ink-primary" />
-                    )}
-                    <span className="font-mono text-[10px] text-neutral-600">ZATCA TLV QR</span>
-                  </div>
-                  <div className="sm:col-span-8 space-y-1.5 text-xs text-start">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-brand-primary">
-                        {isAr ? 'بيانات الامتثال الإلكتروني (ZATCA Phase 1 & 2)' : 'ZATCA E-Invoicing Compliance'}
-                      </span>
-                      <Badge variant="success" className="tabular-nums">
-                        ICV #{activeInvoice.zatca_icv}
-                      </Badge>
+                          {/* Optional Collapsed Auditor Technical Details */}
+                          {activeInvoice.zatca_uuid && (
+                            <details className="group rounded-lg border border-edge-subtle/80 bg-surface-muted/35 px-3 py-2 text-xs">
+                              <summary className="flex cursor-pointer list-none items-center justify-between font-medium text-ink-secondary hover:text-ink-primary">
+                                <span>{tBusiness('auditorTechnicalDetails', appLocale)}</span>
+                                <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
+                              </summary>
+                              <div className="mt-2 space-y-1 border-t border-edge-subtle/70 pt-2 text-[11px] text-ink-muted">
+                                <p>
+                                  <span className="font-medium text-ink-secondary">
+                                    {isAr ? 'المعرّف المرجعي للمستند:' : 'Document Reference ID:'}
+                                  </span>{' '}
+                                  <span className="font-mono" dir="ltr">
+                                    {activeInvoice.zatca_uuid}
+                                  </span>
+                                </p>
+                              </div>
+                            </details>
+                          )}
+                        </div>
+                      </div>
+                    </section>
+                  ) : undefined
+                }
+                itemsSection={
+                  activeInvoice.lines && activeInvoice.lines.length > 0 ? (
+                    <div className="space-y-2.5">
+                      <h3 className="text-sm font-bold text-ink-primary text-start">
+                        {isAr ? 'تفاصيل البنود والخدمات' : 'Line Items'}
+                      </h3>
+                      <div className="overflow-x-auto rounded-xl border border-edge-subtle">
+                        <table className="w-full text-sm">
+                          <thead className="border-b border-edge-subtle bg-surface-muted/75 text-xs font-semibold text-ink-secondary">
+                            <tr>
+                              <th className="px-4 py-3 text-start">{isAr ? 'الوصف' : 'Description'}</th>
+                              <th className="px-4 py-3 text-end whitespace-nowrap">{isAr ? 'الكمية' : 'Qty'}</th>
+                              <th className="px-4 py-3 text-end whitespace-nowrap">{isAr ? 'سعر الوحدة' : 'Unit Price'}</th>
+                              <th className="px-4 py-3 text-end whitespace-nowrap">{isAr ? 'الضريبة' : 'Tax'}</th>
+                              <th className="px-4 py-3 text-end whitespace-nowrap">{isAr ? 'الإجمالي' : 'Total'}</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-edge-subtle/80">
+                            {activeInvoice.lines.map((line) => (
+                              <tr key={line.id} className="hover:bg-surface-muted/30">
+                                <td className="px-4 py-3 text-start font-medium text-ink-primary">{line.description}</td>
+                                <td className="px-4 py-3 text-end tabular-nums">{Number(line.quantity).toFixed(2)}</td>
+                                <td className="px-4 py-3 text-end">
+                                  <FinancialAmount amount={line.unit_price} currency={asGccCurrency(activeInvoice.currency)} locale={locale} showSymbol={false} />
+                                </td>
+                                <td className="px-4 py-3 text-end text-ink-secondary">
+                                  <FinancialAmount amount={line.tax_amount} currency={asGccCurrency(activeInvoice.currency)} locale={locale} showSymbol={false} />
+                                </td>
+                                <td className="px-4 py-3 text-end font-semibold text-ink-primary">
+                                  <FinancialAmount amount={line.total} currency={asGccCurrency(activeInvoice.currency)} locale={locale} showSymbol={false} />
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
                     </div>
-                    {decodedZatca && (
-                      <dl className="grid grid-cols-2 gap-x-3 gap-y-1 pt-1">
-                        <div>
-                          <dt className="text-ink-muted">{isAr ? 'Tag 1 (البائع)' : 'Tag 1 (Seller)'}</dt>
-                          <dd className="font-medium text-ink-primary" data-testid="zatca-tag-seller">{decodedZatca.sellerName}</dd>
-                        </div>
-                        <div>
-                          <dt className="text-ink-muted">{isAr ? 'Tag 2 (الرقم الضريبي)' : 'Tag 2 (VAT #)'}</dt>
-                          <dd className="font-mono text-ink-primary" data-testid="zatca-tag-vat">{decodedZatca.vatNumber}</dd>
-                        </div>
-                        <div>
-                          <dt className="text-ink-muted">{isAr ? 'Tag 3 (الوقت ISO)' : 'Tag 3 (Timestamp)'}</dt>
-                          <dd className="font-mono text-[11px] text-ink-primary">{decodedZatca.timestampIso}</dd>
-                        </div>
-                        <div>
-                          <dt className="text-ink-muted">{isAr ? 'Tag 4 / 5 (الإجمالي / الضريبة)' : 'Tag 4 / 5 (Total / VAT)'}</dt>
-                          <dd className="font-mono font-semibold text-ink-primary tabular-nums" data-testid="zatca-tag-totals">
-                            {decodedZatca.totalWithVat} / {decodedZatca.vatTotal}
-                          </dd>
-                        </div>
-                      </dl>
-                    )}
-                    <p className="truncate font-mono text-[10px] text-ink-muted pt-1" dir="ltr">
-                      UUID: {activeInvoice.zatca_uuid}
-                    </p>
+                  ) : undefined
+                }
+                totalsSection={
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 items-end">
+                    {/* Payment Settlement Progress Card */}
+                    <div className="lg:col-span-6 rounded-xl border border-edge-subtle bg-surface-muted/30 p-4 text-start space-y-2.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-ink-primary">
+                          {isAr ? 'حالة التحصيل والسداد' : 'Payment Collection Progress'}
+                        </span>
+                        <span className="font-bold text-brand-primary tabular-nums">{activePaidPct}%</span>
+                      </div>
+                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface-muted">
+                        <div
+                          className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                          style={{ width: `${activePaidPct}%` }}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between text-xs text-ink-secondary">
+                        <span>
+                          {isAr ? 'المدفوع:' : 'Paid:'}{' '}
+                          <strong className="text-emerald-700 dark:text-emerald-400">
+                            <FinancialAmount amount={activeInvoice.paid_amount} currency={asGccCurrency(activeInvoice.currency)} locale={locale} />
+                          </strong>
+                        </span>
+                        <span>
+                          {isAr ? 'المتبقي:' : 'Remaining:'}{' '}
+                          <strong className="text-ink-primary">
+                            <FinancialAmount amount={activeInvoice.balance_due} currency={asGccCurrency(activeInvoice.currency)} locale={locale} />
+                          </strong>
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Financial Summary Box */}
+                    <div className="lg:col-span-6 rounded-xl border border-edge-subtle bg-surface-muted/25 p-4 space-y-2 text-sm">
+                      <div className="flex justify-between">
+                        <span className="text-ink-secondary">{isAr ? 'المبلغ الخاضع للضريبة' : 'Taxable Subtotal'}</span>
+                        <FinancialAmount amount={activeInvoice.taxable_amount} currency={asGccCurrency(activeInvoice.currency)} locale={locale} />
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-ink-secondary">{tBusiness('vatLabel', appLocale)}</span>
+                        <FinancialAmount amount={activeInvoice.tax_total} currency={asGccCurrency(activeInvoice.currency)} locale={locale} />
+                      </div>
+                      <div className="flex justify-between border-t border-edge-subtle pt-2.5 text-base font-bold">
+                        <span className="text-ink-primary">{isAr ? 'الإجمالي النهائي' : 'Grand Total'}</span>
+                        <FinancialAmount
+                          amount={activeInvoice.total}
+                          currency={asGccCurrency(activeInvoice.currency)}
+                          locale={locale}
+                          className="text-lg font-bold text-brand-primary"
+                        />
+                      </div>
+                    </div>
                   </div>
-                </div>
-              )}
-
-              {/* Totals Summary */}
-              <div className="rounded-brand border border-edge-subtle bg-surface-card p-4 space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-ink-secondary">{isAr ? 'الخاضع للضريبة' : 'Taxable'}</span>
-                  <FinancialAmount amount={activeInvoice.taxable_amount} currency={asGccCurrency(activeInvoice.currency)} locale={locale} />
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-ink-secondary">{isAr ? 'ضريبة القيمة المضافة' : 'VAT'}</span>
-                  <FinancialAmount amount={activeInvoice.tax_total} currency={asGccCurrency(activeInvoice.currency)} locale={locale} />
-                </div>
-                <div className="flex justify-between border-t border-edge-subtle pt-2 font-bold">
-                  <span>{isAr ? 'الإجمالي النهائي' : 'Grand Total'}</span>
-                  <FinancialAmount amount={activeInvoice.total} currency={asGccCurrency(activeInvoice.currency)} locale={locale} className="text-brand-primary font-bold" />
-                </div>
-                <div className="flex justify-between text-xs text-ink-secondary">
-                  <span>{isAr ? 'المدفوع / المتبقي' : 'Paid / Balance Due'}</span>
-                  <span className="tabular-nums">
-                    <FinancialAmount amount={activeInvoice.paid_amount} currency={asGccCurrency(activeInvoice.currency)} locale={locale} showSymbol={false} />
-                    {' / '}
-                    <FinancialAmount amount={activeInvoice.balance_due} currency={asGccCurrency(activeInvoice.currency)} locale={locale} />
-                  </span>
-                </div>
-              </div>
-
-              {/* Lines */}
-              {activeInvoice.lines && activeInvoice.lines.length > 0 && (
-                <div className="overflow-x-auto rounded-brand border border-edge-subtle">
-                  <table className="w-full text-xs">
-                    <thead className="border-b border-edge-subtle bg-surface-muted text-ink-secondary">
-                      <tr>
-                        <th className="px-2.5 py-2 text-start">{isAr ? 'الوصف' : 'Description'}</th>
-                        <th className="px-2.5 py-2 text-end">{isAr ? 'الكمية' : 'Qty'}</th>
-                        <th className="px-2.5 py-2 text-end">{isAr ? 'السعر' : 'Price'}</th>
-                        <th className="px-2.5 py-2 text-end">{isAr ? 'الضريبة' : 'VAT'}</th>
-                        <th className="px-2.5 py-2 text-end">{isAr ? 'الإجمالي' : 'Total'}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-edge-subtle">
-                      {activeInvoice.lines.map((line) => (
-                        <tr key={line.id}>
-                          <td className="px-2.5 py-2 text-start font-medium">{line.description}</td>
-                          <td className="px-2.5 py-2 text-end tabular-nums">{Number(line.quantity).toFixed(2)}</td>
-                          <td className="px-2.5 py-2 text-end"><FinancialAmount amount={line.unit_price} currency={asGccCurrency(activeInvoice.currency)} locale={locale} showSymbol={false} /></td>
-                          <td className="px-2.5 py-2 text-end"><FinancialAmount amount={line.tax_amount} currency={asGccCurrency(activeInvoice.currency)} locale={locale} showSymbol={false} /></td>
-                          <td className="px-2.5 py-2 text-end font-semibold"><FinancialAmount amount={line.total} currency={asGccCurrency(activeInvoice.currency)} locale={locale} showSymbol={false} /></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              <DocumentChatter
-                entityType="invoice"
-                entityId={activeInvoice.id}
-                isReadOnly={isReadOnly}
-                canUploadFiles={hasPermission('files.upload')}
+                }
+                footerSection={
+                  <DocumentChatter
+                    entityType="invoice"
+                    entityId={activeInvoice.id}
+                    isReadOnly={isReadOnly}
+                    canUploadFiles={hasPermission('files.upload')}
+                  />
+                }
               />
-            </div>
+            </SheetBody>
           )}
         </SheetContent>
       </Sheet>
@@ -797,9 +1020,9 @@ export function InvoicesPage(): React.JSX.Element {
             <DialogDescription>{activeInvoice?.invoice_number}</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCollectPayment} className="flex min-h-0 flex-1 flex-col">
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-6 py-4">
+            <DialogBody className="space-y-3">
               <div className="space-y-1.5">
-                <Label>{isAr ? 'الخزينة / البنك *' : 'Treasury Account *'}</Label>
+                <Label required>{isAr ? 'الخزينة / البنك' : 'Treasury Account'}</Label>
                 <select
                   value={payTreasuryId}
                   onChange={(e) => setPayTreasuryId(e.target.value)}
@@ -821,27 +1044,27 @@ export function InvoicesPage(): React.JSX.Element {
                     onChange={(e) => setPayMethod(e.target.value as PaymentDto['payment_method'])}
                     className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
                   >
-                    <option value="bank_transfer">{isAr ? 'تحويل بنكي' : 'Bank Transfer'}</option>
-                    <option value="cash">{isAr ? 'نقدي' : 'Cash'}</option>
-                    <option value="mada">{isAr ? 'مدى' : 'Mada'}</option>
-                    <option value="card">{isAr ? 'بطاقة ائتمان' : 'Card'}</option>
-                    <option value="cheque">{isAr ? 'شيك' : 'Cheque'}</option>
+                    {(['bank_transfer', 'cash', 'mada', 'card', 'cheque'] as const).map((m) => (
+                      <option key={m} value={m}>
+                        {getPaymentMethodLabel(m, appLocale)}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label>{isAr ? 'التاريخ *' : 'Date *'}</Label>
+                  <Label required>{isAr ? 'التاريخ' : 'Date'}</Label>
                   <Input type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} required dir="ltr" />
                 </div>
               </div>
               <div className="space-y-1.5">
-                <Label>{isAr ? 'المبلغ المحصّل *' : 'Amount *'}</Label>
+                <Label required>{isAr ? 'المبلغ المحصّل' : 'Amount'}</Label>
                 <Input type="number" step="0.01" min="0.01" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} required dir="ltr" />
               </div>
               <div className="space-y-1.5">
                 <Label>{isAr ? 'المرجع البنكي (اختياري)' : 'Reference'}</Label>
                 <Input value={payRef} onChange={(e) => setPayRef(e.target.value)} />
               </div>
-            </div>
+            </DialogBody>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setPayDialogOpen(false)}>
                 {isAr ? 'إلغاء' : 'Cancel'}
@@ -858,20 +1081,25 @@ export function InvoicesPage(): React.JSX.Element {
       <Dialog open={cnDialogOpen} onOpenChange={setCnDialogOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>{isAr ? 'إصدار إشعار دائن (Credit Note)' : 'Issue Credit Note'}</DialogTitle>
+            <DialogTitle>{isAr ? 'إصدار إشعار دائن' : 'Issue Credit Note'}</DialogTitle>
             <DialogDescription>
               {isAr
-                ? 'سيتم عكس الفاتورة ضريبياً ومحاسبياً ومخزنياً وفق معيار ZATCA دون حذف الفاتورة الأصلية.'
-                : 'Reverses revenue, VAT, and stock immutably per ZATCA compliance.'}
+                ? 'سيتم عكس أثر الفاتورة ضريبياً ومحاسبياً ومخزنياً وفق الضوابط المعتمدة دون حذف الفاتورة الأصلية.'
+                : 'Reverses revenue, tax, and stock immutably without deleting the original invoice.'}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleIssueCreditNote} className="flex min-h-0 flex-1 flex-col">
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-6 py-4">
+            <DialogBody className="space-y-3">
               <div className="space-y-1.5">
-                <Label>{isAr ? 'سبب الإشعار الدائن (إلزامي لـ ZATCA) *' : 'Credit Note Reason *'}</Label>
-                <Input value={cnReason} onChange={(e) => setCnReason(e.target.value)} required placeholder={isAr ? 'مرتجع مبيعات / تعديل سعر' : 'Sales return / price adjustment'} />
+                <Label required>{isAr ? 'سبب الإشعار الدائن' : 'Credit Note Reason'}</Label>
+                <Input
+                  value={cnReason}
+                  onChange={(e) => setCnReason(e.target.value)}
+                  required
+                  placeholder={isAr ? 'مرتجع مبيعات / تعديل سعر' : 'Sales return / price adjustment'}
+                />
               </div>
-            </div>
+            </DialogBody>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setCnDialogOpen(false)}>
                 {isAr ? 'إلغاء' : 'Cancel'}

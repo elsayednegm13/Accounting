@@ -379,7 +379,7 @@ export function ContactsPage(): React.JSX.Element {
           <DialogHeader>
             <DialogTitle>{isAr ? 'إضافة عميل أو مورد جديد' : 'New Contact'}</DialogTitle>
             <DialogDescription>
-              {isAr ? 'أدخل البيانات الأساسية والرقم الضريبي للتوافق مع فواتير B2B.' : 'Enter basic profile and VAT number for B2B e-invoicing.'}
+              {isAr ? 'أدخل البيانات الأساسية والرقم الضريبي للتوافق مع فواتير المنشآت.' : 'Enter basic profile and tax registration number for business invoicing.'}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreate} className="flex min-h-0 flex-1 flex-col">
@@ -447,13 +447,16 @@ export function ContactsPage(): React.JSX.Element {
 
       {/* Contact Statement & Chatter Sheet */}
       <Sheet open={Boolean(activeContact)} onOpenChange={(o) => !o && setActiveContact(null)}>
-        <SheetContent side="end" className="w-full sm:max-w-2xl">
+        <SheetContent side="end" size="xl">
           <SheetHeader>
             <SheetTitle>
               {activeContact ? (isAr ? activeContact.name_ar : activeContact.name_en) : ''}
             </SheetTitle>
             <SheetDescription>
-              {activeContact?.code} {activeContact?.vat_number ? `· VAT ${activeContact.vat_number}` : ''}
+              {activeContact?.code}
+              {activeContact?.vat_number
+                ? ` · ${isAr ? 'الرقم الضريبي:' : 'Tax #:'} ${activeContact.vat_number}`
+                : ''}
             </SheetDescription>
           </SheetHeader>
           <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-4">

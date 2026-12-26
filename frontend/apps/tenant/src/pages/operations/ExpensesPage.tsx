@@ -1,6 +1,7 @@
 import * as React from 'react';
 import {
   Building2,
+  CalendarDays,
   CheckCircle2,
   Download,
   Eye,
@@ -10,17 +11,25 @@ import {
   Plus,
   Receipt,
 } from 'lucide-react';
-import { calculateDocumentTotals } from '@accounting/shared';
+import {
+  calculateDocumentTotals,
+  formatHumanDate,
+  getExpenseStatusLabel,
+  normalizeAppLocale,
+  tBusiness,
+} from '@accounting/shared';
 import {
   Badge,
   Button,
   DataTable,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DocumentPreviewCard,
   EmptyState,
   FinancialAmount,
   Input,
@@ -28,10 +37,12 @@ import {
   PageHeader,
   SectionCard,
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetHeader,
   SheetTitle,
+  StatusRibbon,
   cn,
   notify,
   useAccountingUi,
@@ -61,6 +72,7 @@ interface ExpenseDraftLine {
 export function ExpensesPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const appLocale = normalizeAppLocale(direction);
   const locale = isAr ? 'ar-SA' : 'en-US';
   const { bootstrap, hasPermission, hasFeature, isReadOnly } = useTenantAuth();
   const currency = asGccCurrency(bootstrap?.tenant.currency);
@@ -129,11 +141,11 @@ export function ExpensesPage(): React.JSX.Element {
         }
       }
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : 'Failed to load expenses');
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل المصروفات' : 'Failed to load expenses');
     } finally {
       setLoading(false);
     }
-  }, [hasFeature, hasPermission]);
+  }, [hasFeature, hasPermission, isAr]);
 
   React.useEffect(() => {
     void loadAll();
@@ -162,7 +174,7 @@ export function ExpensesPage(): React.JSX.Element {
       setReceiptFile(res.file);
       notify.success(isAr ? 'تم رفع إيصال المصروف بأمان' : 'Receipt uploaded securely');
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : 'Receipt upload failed');
+      notify.error(err instanceof Error ? err.message : isAr ? 'فشل رفع الإيصال' : 'Receipt upload failed');
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -209,7 +221,7 @@ export function ExpensesPage(): React.JSX.Element {
       setLines([{ account_id: accounts[0]?.id ?? '', description: '', unit_price: '0', tax_rate: '15' }]);
       await loadAll();
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : 'Failed to save expense');
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر حفظ المصروف' : 'Failed to save expense');
     } finally {
       setSaving(false);
     }
@@ -220,7 +232,7 @@ export function ExpensesPage(): React.JSX.Element {
       const res = await tenantApi.getExpense(exp.id);
       setActiveExpense(res.expense);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : 'Failed to load expense');
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر فتح تفاصيل المصروف' : 'Failed to load expense');
     }
   };
 
@@ -235,7 +247,7 @@ export function ExpensesPage(): React.JSX.Element {
       key: 'number',
       header: isAr ? 'الرقم' : 'Expense #',
       accessor: (r) => r.expense_number,
-      cell: (r) => <span className="font-mono text-xs font-semibold text-ink-primary">{r.expense_number}</span>,
+      cell: (r) => <span className="font-mono text-xs font-bold text-ink-primary">{r.expense_number}</span>,
     },
     {
       key: 'source',
@@ -259,14 +271,18 @@ export function ExpensesPage(): React.JSX.Element {
     {
       key: 'date',
       header: isAr ? 'التاريخ' : 'Date',
-      cell: (r) => <span className="text-xs tabular-nums">{r.expense_date}</span>,
+      cell: (r) => (
+        <span className="text-xs text-ink-secondary tabular-nums">
+          {formatHumanDate(r.expense_date, appLocale)}
+        </span>
+      ),
     },
     {
       key: 'status',
       header: isAr ? 'الحالة' : 'Status',
       cell: (r) => (
-        <Badge variant={r.status === 'paid' ? 'success' : r.status === 'posted' ? 'info' : 'default'}>
-          {r.status}
+        <Badge dot variant={r.status === 'paid' ? 'success' : r.status === 'posted' ? 'info' : 'default'}>
+          {getExpenseStatusLabel(r.status, appLocale)}
         </Badge>
       ),
     },
@@ -283,7 +299,7 @@ export function ExpensesPage(): React.JSX.Element {
       cell: (r) => (
         <Button size="sm" variant="outline" onClick={() => void openDetail(r)}>
           <Eye className="h-3.5 w-3.5" />
-          <span>{isAr ? 'تفاصيل' : 'Inspect'}</span>
+          <span>{isAr ? 'التفاصيل' : 'Inspect'}</span>
         </Button>
       ),
     },
@@ -295,7 +311,7 @@ export function ExpensesPage(): React.JSX.Element {
         title={isAr ? 'المصروفات وفواتير الموردين' : 'Expenses & Supplier Bills'}
         subtitle={
           isAr
-            ? 'سجّل مصروفاتك بالآجل أو من الخزينة أو مباشرة من جيب الشريك (جاري الشريك) مع إرفاق الإيصالات بخصوصية كاملة.'
+            ? 'سجّل مصروفاتك بالآجل أو من الخزينة أو مباشرة من جيب الشريك (جاري الشريك) مع حفظ الإيصالات بخصوصية كاملة.'
             : 'Record expenses as supplier payables, direct treasury payments, or partner-pocket current account credits with private receipt storage.'
         }
         actions={
@@ -316,24 +332,31 @@ export function ExpensesPage(): React.JSX.Element {
             description={isAr ? 'سجل أول مصروف أو فاتورة مورد.' : 'Record your first expense or supplier bill.'}
           />
         ) : (
-          <DataTable data={expenses} columns={columns} getRowKey={(r) => r.id} loading={loading} />
+          <DataTable
+            data={expenses}
+            columns={columns}
+            getRowKey={(r) => r.id}
+            loading={loading}
+            searchPlaceholder={isAr ? 'ابحث برقم المصروف أو الجهة...' : 'Search expenses...'}
+            onRowClick={(r) => void openDetail(r)}
+          />
         )}
       </SectionCard>
 
       {/* Create Expense Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent size="lg" className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>{isAr ? 'تسجيل مصروف أو فاتورة مورد' : 'Record Expense / Supplier Bill'}</DialogTitle>
             <DialogDescription>
-              {isAr ? 'اختر مصدر السداد بدقة ليتم توجيه القيد المحاسبي آلياً.' : 'Choose payment source for automated GL routing.'}
+              {isAr ? 'اختر مصدر السداد بدقة ليتم توجيه القيد المحاسبي آلياً.' : 'Choose payment source for automated ledger routing.'}
             </DialogDescription>
           </DialogHeader>
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+            <DialogBody className="space-y-4">
               {/* 3-Way Payment Source Selector */}
               <div className="space-y-1.5">
-                <Label>{isAr ? 'مصدر السداد *' : 'Payment Source *'}</Label>
+                <Label required>{isAr ? 'مصدر السداد' : 'Payment Source'}</Label>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                   {[
                     { key: 'treasury' as const, icon: Landmark, ar: 'من الخزينة / البنك', en: 'Treasury / Bank' },
@@ -352,7 +375,7 @@ export function ExpensesPage(): React.JSX.Element {
                           if (opt.key === 'payable') setExpenseType('supplier_bill');
                         }}
                         className={cn(
-                          'flex items-center gap-2 rounded-brand border p-3 text-start text-xs font-semibold transition-colors cursor-pointer',
+                          'flex items-center gap-2 rounded-xl border p-3 text-start text-xs font-semibold transition-colors cursor-pointer',
                           active
                             ? 'border-brand-primary bg-brand-primary-soft text-brand-primary-soft-foreground'
                             : 'border-edge-strong bg-surface-card text-ink-secondary hover:bg-surface-muted'
@@ -369,7 +392,7 @@ export function ExpensesPage(): React.JSX.Element {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {paymentSource === 'treasury' && (
                   <div className="space-y-1.5">
-                    <Label>{isAr ? 'حساب الخزينة / البنك *' : 'Treasury Account *'}</Label>
+                    <Label required>{isAr ? 'حساب الخزينة / البنك' : 'Treasury Account'}</Label>
                     <select
                       aria-label={isAr ? 'حساب الخزينة' : 'Treasury Account'}
                       value={treasuryId}
@@ -387,7 +410,7 @@ export function ExpensesPage(): React.JSX.Element {
 
                 {paymentSource === 'partner' && (
                   <div className="space-y-1.5">
-                    <Label>{isAr ? 'الشريك الدافع (جاري الشريك) *' : 'Paying Partner *'}</Label>
+                    <Label required>{isAr ? 'الشريك الدافع (جاري الشريك)' : 'Paying Partner'}</Label>
                     <select
                       aria-label={isAr ? 'الشريك الدافع' : 'Paying Partner'}
                       data-testid="expense-partner-select"
@@ -406,7 +429,7 @@ export function ExpensesPage(): React.JSX.Element {
 
                 {paymentSource === 'payable' && (
                   <div className="space-y-1.5">
-                    <Label>{isAr ? 'المورد *' : 'Supplier *'}</Label>
+                    <Label required>{isAr ? 'المورد' : 'Supplier'}</Label>
                     <select
                       aria-label={isAr ? 'المورد' : 'Supplier'}
                       value={contactId}
@@ -424,7 +447,7 @@ export function ExpensesPage(): React.JSX.Element {
                 )}
 
                 <div className="space-y-1.5">
-                  <Label>{isAr ? 'تاريخ المصروف *' : 'Expense Date *'}</Label>
+                  <Label required>{isAr ? 'تاريخ المصروف' : 'Expense Date'}</Label>
                   <Input type="date" value={expenseDate} onChange={(e) => setExpenseDate(e.target.value)} dir="ltr" />
                 </div>
               </div>
@@ -435,7 +458,7 @@ export function ExpensesPage(): React.JSX.Element {
                   <Input value={vendorInvNo} onChange={(e) => setVendorInvNo(e.target.value)} dir="ltr" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>{isAr ? 'إرفاق صورة الإيصال (مخزن معزول)' : 'Attach Private Receipt'}</Label>
+                  <Label>{isAr ? 'إرفاق صورة الإيصال (حفظ خاص)' : 'Attach Private Receipt'}</Label>
                   <div className="flex items-center gap-2">
                     <input
                       ref={fileInputRef}
@@ -460,7 +483,7 @@ export function ExpensesPage(): React.JSX.Element {
               </div>
 
               {/* Expense Line */}
-              <div className="space-y-2 rounded-brand border border-edge-subtle bg-surface-muted/30 p-3">
+              <div className="space-y-2 rounded-xl border border-edge-subtle bg-surface-muted/30 p-3.5">
                 <Label>{isAr ? 'بند المصروف وحساب الشجرة' : 'Expense Line & Account'}</Label>
                 {lines.map((line, idx) => (
                   <div key={idx} className="grid grid-cols-1 gap-2 sm:grid-cols-12">
@@ -500,7 +523,7 @@ export function ExpensesPage(): React.JSX.Element {
                       }
                     />
                     <select
-                      aria-label={isAr ? 'نسبة الضريبة' : 'VAT Rate'}
+                      aria-label={isAr ? 'نسبة الضريبة' : 'Tax Rate'}
                       value={line.tax_rate}
                       onChange={(e) =>
                         setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, tax_rate: e.target.value } : l)))
@@ -523,7 +546,7 @@ export function ExpensesPage(): React.JSX.Element {
                 <Label>{isAr ? 'ملاحظات' : 'Notes'}</Label>
                 <Input value={notes} onChange={(e) => setNotes(e.target.value)} />
               </div>
-            </div>
+            </DialogBody>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
                 {isAr ? 'إلغاء' : 'Cancel'}
@@ -542,66 +565,178 @@ export function ExpensesPage(): React.JSX.Element {
         </DialogContent>
       </Dialog>
 
-      {/* Expense Detail Sheet */}
+      {/* Spacious 2XL Expense Detail Sheet */}
       <Sheet open={Boolean(activeExpense)} onOpenChange={(o) => !o && setActiveExpense(null)}>
-        <SheetContent side="end" className="w-full sm:max-w-2xl">
+        <SheetContent side="end" size="2xl">
           <SheetHeader>
-            <SheetTitle className="font-mono">{activeExpense?.expense_number}</SheetTitle>
+            <SheetTitle className="flex flex-wrap items-center gap-2.5">
+              <span className="font-mono text-lg">{activeExpense?.expense_number}</span>
+              {activeExpense && (
+                <>
+                  <Badge variant={activeExpense.payment_source === 'partner' ? 'warning' : 'brand'}>
+                    {sourceLabel(activeExpense.payment_source)}
+                  </Badge>
+                  <Badge dot variant={activeExpense.status === 'paid' ? 'success' : 'info'}>
+                    {getExpenseStatusLabel(activeExpense.status, appLocale)}
+                  </Badge>
+                </>
+              )}
+            </SheetTitle>
             <SheetDescription>
-              {activeExpense ? sourceLabel(activeExpense.payment_source) : ''} · {activeExpense?.expense_date}
+              {activeExpense ? `${sourceLabel(activeExpense.payment_source)} · ${formatHumanDate(activeExpense.expense_date, appLocale)}` : ''}
             </SheetDescription>
           </SheetHeader>
+
           {activeExpense && (
-            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-brand border border-edge-subtle bg-surface-muted/40 p-3.5 text-sm">
-                <div>
-                  <p className="text-xs text-ink-muted">{isAr ? 'الإجمالي' : 'Total'}</p>
-                  <FinancialAmount amount={activeExpense.total} currency={asGccCurrency(activeExpense.currency)} locale={locale} className="text-base font-bold" />
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge variant={activeExpense.status === 'paid' ? 'success' : 'info'}>{activeExpense.status}</Badge>
-                  {activeExpense.status === 'draft' && canPost && (
-                    <Button
-                      size="sm"
-                      onClick={async () => {
-                        const res = await tenantApi.postExpense(activeExpense.id);
-                        setActiveExpense(res.expense);
-                        notify.success(isAr ? 'تم ترحيل المصروف' : 'Expense posted');
-                        await loadAll();
-                      }}
-                    >
-                      {isAr ? 'ترحيل' : 'Post'}
-                    </Button>
-                  )}
-                </div>
-              </div>
+            <SheetBody>
+              <DocumentPreviewCard
+                header={
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="text-start">
+                      <p className="text-xs font-medium text-ink-muted">{isAr ? 'الجهة / مصدر السداد' : 'Counterparty / Source'}</p>
+                      <p className="text-base font-bold text-ink-primary">
+                        {activeExpense.payment_source === 'partner' && activeExpense.partner
+                          ? isAr ? activeExpense.partner.name_ar : activeExpense.partner.name_en
+                          : activeExpense.contact
+                            ? isAr ? activeExpense.contact.name_ar : activeExpense.contact.name_en
+                            : activeExpense.treasury_account
+                              ? isAr ? activeExpense.treasury_account.name_ar : activeExpense.treasury_account.name_en
+                              : sourceLabel(activeExpense.payment_source)}
+                      </p>
+                      {activeExpense.vendor_invoice_number && (
+                        <p className="mt-0.5 text-xs text-ink-secondary">
+                          {isAr ? 'رقم فاتورة المورد:' : 'Vendor Invoice #:'}{' '}
+                          <span className="font-mono">{activeExpense.vendor_invoice_number}</span>
+                        </p>
+                      )}
+                    </div>
 
-              {activeExpense.receipt_file && (
-                <div className="flex items-center justify-between rounded-brand border border-edge-subtle bg-surface-card p-3 text-xs">
-                  <span className="truncate font-medium">{activeExpense.receipt_file.original_name}</span>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      void downloadSignedFile(
-                        activeExpense.receipt_file!.signed_url,
-                        activeExpense.receipt_file!.original_name
-                      )
-                    }
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    <span>{isAr ? 'تحميل الإيصال' : 'Download Receipt'}</span>
-                  </Button>
-                </div>
-              )}
-
-              <DocumentChatter
-                entityType="expense"
-                entityId={activeExpense.id}
-                isReadOnly={isReadOnly}
-                canUploadFiles={hasPermission('files.upload')}
+                    <div className="flex items-center gap-3">
+                      <div className="rounded-xl border border-edge-subtle bg-surface-muted/35 px-3.5 py-2 text-start text-xs">
+                        <span className="flex items-center gap-1 text-ink-muted">
+                          <CalendarDays className="h-3.5 w-3.5" />
+                          {isAr ? 'تاريخ المصروف' : 'Expense Date'}
+                        </span>
+                        <p className="mt-0.5 font-semibold text-ink-primary tabular-nums">
+                          {formatHumanDate(activeExpense.expense_date, appLocale)}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-brand-primary/25 bg-brand-primary-soft/35 px-4 py-2 text-start">
+                        <span className="text-[11px] font-medium text-ink-secondary">{isAr ? 'الإجمالي' : 'Total'}</span>
+                        <div className="text-base font-bold text-brand-primary">
+                          <FinancialAmount amount={activeExpense.total} currency={asGccCurrency(activeExpense.currency)} locale={locale} />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                }
+                statusRibbon={
+                  <StatusRibbon
+                    steps={[
+                      { id: 'draft', label: isAr ? 'مسودة' : 'Draft' },
+                      { id: 'posted', label: isAr ? 'مرحّل' : 'Posted' },
+                      { id: 'paid', label: isAr ? 'مدفوع بالكامل' : 'Paid' },
+                    ]}
+                    currentStepId={activeExpense.status === 'partially_paid' ? 'posted' : activeExpense.status}
+                  />
+                }
+                actions={
+                  <>
+                    {activeExpense.status === 'draft' && canPost && (
+                      <Button
+                        size="sm"
+                        onClick={async () => {
+                          const res = await tenantApi.postExpense(activeExpense.id);
+                          setActiveExpense(res.expense);
+                          notify.success(isAr ? 'تم ترحيل المصروف بنجاح' : 'Expense posted');
+                          await loadAll();
+                        }}
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        <span>{isAr ? 'اعتماد وترحيل المصروف' : 'Post Expense'}</span>
+                      </Button>
+                    )}
+                    {activeExpense.receipt_file && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          void downloadSignedFile(
+                            activeExpense.receipt_file!.signed_url,
+                            activeExpense.receipt_file!.original_name
+                          )
+                        }
+                      >
+                        <Download className="h-4 w-4" />
+                        <span>{isAr ? 'تنزيل الإيصال المرفق' : 'Download Receipt'}</span>
+                      </Button>
+                    )}
+                  </>
+                }
+                itemsSection={
+                  activeExpense.lines && activeExpense.lines.length > 0 ? (
+                    <div className="overflow-x-auto rounded-xl border border-edge-subtle">
+                      <table className="w-full text-sm">
+                        <thead className="border-b border-edge-subtle bg-surface-muted/70 text-xs font-semibold text-ink-secondary">
+                          <tr>
+                            <th className="px-4 py-3 text-start">{isAr ? 'الحساب' : 'Account'}</th>
+                            <th className="px-4 py-3 text-start">{isAr ? 'الوصف' : 'Description'}</th>
+                            <th className="px-4 py-3 text-end">{isAr ? 'المبلغ قبل الضريبة' : 'Taxable'}</th>
+                            <th className="px-4 py-3 text-end">{isAr ? 'الضريبة' : 'Tax'}</th>
+                            <th className="px-4 py-3 text-end">{isAr ? 'الإجمالي' : 'Total'}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-edge-subtle/80">
+                          {activeExpense.lines.map((line) => (
+                            <tr key={line.id}>
+                              <td className="px-4 py-3 text-start text-xs font-medium text-ink-secondary">
+                                {line.account ? `${line.account.code} — ${isAr ? line.account.name_ar : line.account.name_en}` : '—'}
+                              </td>
+                              <td className="px-4 py-3 text-start font-medium text-ink-primary">{line.description}</td>
+                              <td className="px-4 py-3 text-end">
+                                <FinancialAmount amount={line.taxable_amount} currency={asGccCurrency(activeExpense.currency)} locale={locale} showSymbol={false} />
+                              </td>
+                              <td className="px-4 py-3 text-end">
+                                <FinancialAmount amount={line.tax_amount} currency={asGccCurrency(activeExpense.currency)} locale={locale} showSymbol={false} />
+                              </td>
+                              <td className="px-4 py-3 text-end font-semibold">
+                                <FinancialAmount amount={line.total} currency={asGccCurrency(activeExpense.currency)} locale={locale} showSymbol={false} />
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : undefined
+                }
+                totalsSection={
+                  <div className="flex justify-end">
+                    <div className="w-full max-w-sm space-y-2 rounded-xl border border-edge-subtle bg-surface-muted/30 p-4 text-sm">
+                      <div className="flex justify-between">
+                        <span className="text-ink-secondary">{isAr ? 'المجموع قبل الضريبة' : 'Subtotal'}</span>
+                        <FinancialAmount amount={activeExpense.subtotal} currency={asGccCurrency(activeExpense.currency)} locale={locale} />
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-ink-secondary">{tBusiness('vatLabel', appLocale)}</span>
+                        <FinancialAmount amount={activeExpense.tax_total} currency={asGccCurrency(activeExpense.currency)} locale={locale} />
+                      </div>
+                      <div className="flex justify-between border-t border-edge-subtle pt-2.5 text-base font-bold">
+                        <span>{isAr ? 'الإجمالي النهائي' : 'Grand Total'}</span>
+                        <FinancialAmount amount={activeExpense.total} currency={asGccCurrency(activeExpense.currency)} locale={locale} className="text-brand-primary font-bold" />
+                      </div>
+                    </div>
+                  </div>
+                }
+                footerSection={
+                  <DocumentChatter
+                    entityType="expense"
+                    entityId={activeExpense.id}
+                    isReadOnly={isReadOnly}
+                    canUploadFiles={hasPermission('files.upload')}
+                  />
+                }
               />
-            </div>
+            </SheetBody>
           )}
         </SheetContent>
       </Sheet>

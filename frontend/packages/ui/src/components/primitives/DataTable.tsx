@@ -22,6 +22,7 @@ export interface DataTableProps<T> {
   getRowKey: (row: T, index: number) => string;
   searchable?: boolean;
   searchPlaceholder?: string;
+  toolbar?: React.ReactNode;
   pageSize?: number;
   loading?: boolean;
   emptyTitle?: string;
@@ -39,12 +40,13 @@ export function DataTable<T>({
   getRowKey,
   searchable = true,
   searchPlaceholder = 'Search...',
+  toolbar,
   pageSize = 10,
   loading = false,
   emptyTitle = 'No records found',
   emptyDescription,
   onRowClick,
-  maxHeightClassName = 'max-h-[460px]',
+  maxHeightClassName = 'max-h-[520px]',
   className,
 }: DataTableProps<T>): React.JSX.Element {
   const [query, setQuery] = React.useState('');
@@ -126,28 +128,35 @@ export function DataTable<T>({
   };
 
   return (
-    <div className={cn('flex flex-col gap-3', className)}>
-      {searchable && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="w-full max-w-xs">
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={searchPlaceholder}
-              startAddon={<Search className="h-4 w-4" />}
-              aria-label={searchPlaceholder}
-            />
+    <div className={cn('flex flex-col gap-3.5', className)}>
+      {(searchable || toolbar !== undefined) && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
+            {searchable && (
+              <div className="w-full max-w-xs">
+                <Input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={searchPlaceholder}
+                  startAddon={<Search className="h-4 w-4" />}
+                  aria-label={searchPlaceholder}
+                />
+              </div>
+            )}
+            {toolbar}
           </div>
-          <span className="text-xs text-ink-muted tabular-nums">
-            {sortedData.length} / {data.length}
-          </span>
+          {searchable && (
+            <span className="rounded-full bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink-secondary tabular-nums">
+              {sortedData.length} / {data.length}
+            </span>
+          )}
         </div>
       )}
 
-      <div className="overflow-hidden rounded-brand border border-edge-subtle bg-surface-card">
+      <div className="overflow-hidden rounded-xl border border-edge-subtle/90 bg-surface-card shadow-xs">
         <div className={cn('overflow-auto', maxHeightClassName)}>
           <table className="w-full border-collapse text-sm">
-            <thead className="sticky top-0 z-10 border-b border-edge-subtle bg-surface-muted text-xs font-semibold text-ink-secondary">
+            <thead className="sticky top-0 z-10 border-b border-edge-subtle bg-surface-muted/80 text-xs font-semibold text-ink-secondary backdrop-blur-xs">
               <tr>
                 {columns.map((col) => {
                   const isSorted = sortKey === col.key;
@@ -156,7 +165,7 @@ export function DataTable<T>({
                       key={col.key}
                       scope="col"
                       className={cn(
-                        'px-3.5 py-2.5 whitespace-nowrap',
+                        'px-4 py-3 whitespace-nowrap',
                         col.numeric ? 'text-end' : 'text-start',
                         col.className
                       )}
@@ -166,7 +175,7 @@ export function DataTable<T>({
                           type="button"
                           onClick={() => handleSort(col.key)}
                           className={cn(
-                            'inline-flex items-center gap-1 font-semibold hover:text-ink-primary cursor-pointer',
+                            'inline-flex items-center gap-1.5 font-semibold hover:text-ink-primary cursor-pointer',
                             col.numeric && 'flex-row-reverse'
                           )}
                         >
@@ -178,7 +187,7 @@ export function DataTable<T>({
                               <ArrowDown className="h-3.5 w-3.5 text-brand-primary" />
                             )
                           ) : (
-                            <ArrowUpDown className="h-3.5 w-3.5 opacity-50" />
+                            <ArrowUpDown className="h-3.5 w-3.5 opacity-45" />
                           )}
                         </button>
                       ) : (
@@ -190,12 +199,12 @@ export function DataTable<T>({
               </tr>
             </thead>
 
-            <tbody className="divide-y divide-edge-subtle">
+            <tbody className="divide-y divide-edge-subtle/80">
               {loading ? (
                 Array.from({ length: 4 }).map((_, idx) => (
                   <tr key={`skeleton-${idx}`}>
                     {columns.map((col) => (
-                      <td key={col.key} className="px-3.5 py-3">
+                      <td key={col.key} className="px-4 py-3.5">
                         <Skeleton className="h-4 w-full" />
                       </td>
                     ))}
@@ -203,7 +212,7 @@ export function DataTable<T>({
                 ))
               ) : pagedRows.length === 0 ? (
                 <tr>
-                  <td colSpan={columns.length} className="p-4">
+                  <td colSpan={columns.length} className="p-6">
                     <EmptyState title={emptyTitle} description={emptyDescription} />
                   </td>
                 </tr>
@@ -213,7 +222,7 @@ export function DataTable<T>({
                     key={getRowKey(row, idx)}
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
                     className={cn(
-                      'transition-colors hover:bg-surface-muted/60',
+                      'transition-colors hover:bg-brand-primary-soft/20',
                       onRowClick && 'cursor-pointer'
                     )}
                   >
@@ -221,7 +230,7 @@ export function DataTable<T>({
                       <td
                         key={col.key}
                         className={cn(
-                          'px-3.5 py-2.5 text-ink-primary',
+                          'px-4 py-3.5 text-ink-primary',
                           col.numeric ? 'text-end tabular-nums' : 'text-start',
                           col.className
                         )}
@@ -237,8 +246,8 @@ export function DataTable<T>({
         </div>
 
         {totalPages > 1 && (
-          <div className="flex items-center justify-between border-t border-edge-subtle bg-surface-muted/40 px-3.5 py-2 text-xs text-ink-secondary">
-            <span className="tabular-nums">
+          <div className="flex items-center justify-between border-t border-edge-subtle/80 bg-surface-muted/35 px-4 py-2.5 text-xs text-ink-secondary">
+            <span className="font-medium tabular-nums">
               {safePage} / {totalPages}
             </span>
             <div className="flex items-center gap-1.5">

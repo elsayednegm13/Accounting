@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Plus } from 'lucide-react';
+import { formatHumanDate, normalizeAppLocale } from '@accounting/shared';
 import {
   Badge,
   Button,
@@ -37,6 +38,7 @@ import {
 export function PaymentsPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const appLocale = normalizeAppLocale(direction);
   const locale = isAr ? 'ar-SA' : 'en-US';
   const { bootstrap, hasPermission, hasFeature, isReadOnly } = useTenantAuth();
   const currency = asGccCurrency(bootstrap?.tenant.currency);
@@ -180,7 +182,11 @@ export function PaymentsPage(): React.JSX.Element {
     {
       key: 'date',
       header: isAr ? 'التاريخ' : 'Date',
-      cell: (r) => <span className="text-xs tabular-nums">{r.payment_date}</span>,
+      cell: (r) => (
+        <span className="text-xs text-ink-secondary tabular-nums">
+          {formatHumanDate(r.payment_date, appLocale)}
+        </span>
+      ),
     },
     {
       key: 'amount',

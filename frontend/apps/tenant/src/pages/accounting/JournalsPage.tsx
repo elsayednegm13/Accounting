@@ -11,7 +11,7 @@ import {
   Send,
   Trash2,
 } from 'lucide-react';
-import { toDecimal } from '@accounting/shared';
+import { formatHumanDate, normalizeAppLocale, toDecimal } from '@accounting/shared';
 import {
   Badge,
   Button,
@@ -76,6 +76,7 @@ export function JournalsPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const { bootstrap, hasPermission, isReadOnly } = useTenantAuth();
   const isAr = direction === 'rtl';
+  const appLocale = normalizeAppLocale(direction);
   const locale = isAr ? 'ar-SA' : 'en-US';
   const currency = asGccCurrency(bootstrap?.tenant.currency);
 
@@ -342,8 +343,8 @@ export function JournalsPage(): React.JSX.Element {
         title={isAr ? 'القيود اليومية وميزان المراجعة' : 'Journal Entries & Trial Balance'}
         subtitle={
           isAr
-            ? 'محرك قيد مزدوج محمي بـ PostgreSQL Triggers يمنع عدم التوازن ويحمي القيود المرحّلة من التعديل والحذف'
-            : 'Double-entry general ledger enforced by PostgreSQL integrity & immutability triggers'
+            ? 'محرك قيد مزدوج آلي يضمن توازن الدفاتر ويحمي القيود المرحّلة من التعديل والحذف'
+            : 'Automated double-entry general ledger enforcing balanced books and immutable posted entries'
         }
         actions={
           canManage && (
@@ -657,15 +658,15 @@ export function JournalsPage(): React.JSX.Element {
         </DialogContent>
       </Dialog>
 
-      {/* Journal Details Sheet (StatusRibbon + SmartStatButtons + Post/Reverse + Odoo Chatter) */}
+      {/* Journal Details Sheet */}
       <Sheet open={selectedJournal !== null} onOpenChange={(o) => !o && setSelectedJournal(null)}>
-        <SheetContent side="end" className="w-full sm:max-w-2xl">
+        <SheetContent side="end" size="2xl">
           {selectedJournal && (
             <>
               <SheetHeader>
                 <SheetTitle>{selectedJournal.entry_number}</SheetTitle>
                 <SheetDescription>
-                  {selectedJournal.entry_date} • {selectedJournal.description}
+                  {formatHumanDate(selectedJournal.entry_date, appLocale)} • {selectedJournal.description}
                 </SheetDescription>
               </SheetHeader>
 
@@ -703,7 +704,7 @@ export function JournalsPage(): React.JSX.Element {
                         }}
                       >
                         <RotateCcw className="h-4 w-4" />
-                        <span>{isAr ? 'عكس القيد (Reversal)' : 'Reverse Entry'}</span>
+                        <span>{isAr ? 'عكس القيد المحاسبي' : 'Reverse Entry'}</span>
                       </Button>
                     )}
                   </div>
@@ -731,7 +732,7 @@ export function JournalsPage(): React.JSX.Element {
                     },
                     {
                       id: 'chatter',
-                      label: isAr ? 'الملاحظات (Chatter)' : 'Chatter Logs',
+                      label: isAr ? 'سجل المتابعة' : 'Activity Notes',
                       value: selectedJournal.chatter_count ?? 0,
                       icon: <MessageSquare className="h-4 w-4" />,
                     },
@@ -784,7 +785,7 @@ export function JournalsPage(): React.JSX.Element {
       <Dialog open={reverseOpen} onOpenChange={setReverseOpen}>
         <DialogContent size="md">
           <DialogHeader>
-            <DialogTitle>{isAr ? 'إنشاء قيد عكسي (Reversal)' : 'Reverse Posted Journal Entry'}</DialogTitle>
+            <DialogTitle>{isAr ? 'إنشاء قيد عكسي' : 'Reverse Posted Journal Entry'}</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleReverse} className="flex min-h-0 flex-1 flex-col">
             <DialogBody className="flex flex-col gap-4">

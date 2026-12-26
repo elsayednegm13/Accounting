@@ -176,8 +176,8 @@ export function SettingsPage(): React.JSX.Element {
         title={isAr ? 'هوية الشركة والإعدادات الضريبية' : 'Company Branding & Legal Profile'}
         subtitle={
           isAr
-            ? 'تحكم بشعار وألوان شركتك (مع فحص تباين WCAG) وبيانات الامتثال الضريبي السعودي/الخليجي'
-            : 'Customize your company logo & WCAG-checked theme alongside Saudi/GCC legal & VAT details'
+            ? 'تخصيص شعار وألوان منشأتك مع فحص تلقائي لوضوح التباين وإعداد البيانات الضريبية والقانونية'
+            : 'Customize your company logo & contrast-checked theme alongside legal & tax details'
         }
         actions={
           canManage && (
@@ -197,7 +197,7 @@ export function SettingsPage(): React.JSX.Element {
           </TabsTrigger>
           <TabsTrigger value="legal">
             <ShieldCheck className="me-1.5 h-4 w-4" />
-            <span>{isAr ? 'البيانات القانونية والضريبية (ZATCA)' : 'Legal & Tax Profile'}</span>
+            <span>{isAr ? 'البيانات القانونية والضريبية' : 'Legal & Tax Profile'}</span>
           </TabsTrigger>
         </TabsList>
 
@@ -242,7 +242,7 @@ export function SettingsPage(): React.JSX.Element {
                       onClick={() => logoInputRef.current?.click()}
                     >
                       <Upload className="h-4 w-4" />
-                      <span>{isAr ? 'رفع شعار جديد (PNG / WebP)' : 'Upload Logo (PNG / WebP)'}</span>
+                      <span>{isAr ? 'رفع شعار جديد' : 'Upload New Logo'}</span>
                     </Button>
                     <p className="text-xs text-ink-muted">
                       {isAr ? 'الحد الأقصى 10 ميجابايت — يُظهر فوراً في القائمة والتقارير.' : 'Max 10MB — applied across portal & print templates.'}
@@ -254,11 +254,11 @@ export function SettingsPage(): React.JSX.Element {
 
             <GridItem colSpan={12} lgColSpan={6}>
               <SectionCard
-                title={isAr ? 'ألوان الهوية وفحص التباين (WCAG)' : 'Brand Colors & WCAG Contrast Check'}
+                title={isAr ? 'ألوان الهوية وفحص وضوح التباين' : 'Brand Colors & Contrast Check'}
                 description={
                   isAr
                     ? 'تتحدث كامل واجهة البوابة في الوضع النهاري والليلي تلقائياً بمجرد اختيار اللون'
-                    : 'Live-updates CSS variables across light and dark modes with real-time WCAG verification'
+                    : 'Updates portal colors across light and dark modes with automatic contrast verification'
                 }
               >
                 <div className="flex flex-col gap-4">
@@ -310,7 +310,7 @@ export function SettingsPage(): React.JSX.Element {
                   <div className="rounded-brand border border-edge-subtle bg-surface-muted/50 p-3 text-start">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-ink-primary">
-                        {isAr ? 'تقييم تباين WCAG AA' : 'WCAG AA Contrast Check'}
+                        {isAr ? 'تقييم وضوح القراءة والتباين' : 'Readability & Contrast Score'}
                       </span>
                       <Badge variant={contrastEval.status === 'pass' ? 'success' : 'warning'} className="tabular-nums">
                         {contrastEval.status === 'pass' ? (
@@ -343,8 +343,8 @@ export function SettingsPage(): React.JSX.Element {
             title={isAr ? 'البيانات النظامية والضريبية' : 'Saudi / GCC Legal & Tax Identification'}
             description={
               isAr
-                ? 'تُستخدم هذه البيانات في ترويسة الفواتير الضريبية وتوليد رمز ZATCA TLV QR'
-                : 'Used in bilingual tax invoices and ZATCA Phase 1 & 2 TLV QR generation'
+                ? 'تُستخدم هذه البيانات في ترويسة الفواتير الضريبية وتوليد رمز الاستجابة الضريبي'
+                : 'Used in bilingual tax invoices and certified e-invoicing verification codes'
             }
           >
             <Grid cols={12} gap="md">
@@ -397,7 +397,7 @@ export function SettingsPage(): React.JSX.Element {
                 />
               </GridItem>
               <GridItem colSpan={12} mdColSpan={4}>
-                <Label htmlFor="cr-number">{isAr ? 'رقم السجل التجاري (CR)' : 'Commercial Registration (CR)'}</Label>
+                <Label htmlFor="cr-number">{isAr ? 'رقم السجل التجاري' : 'Commercial Registration'}</Label>
                 <Input
                   id="cr-number"
                   dir="ltr"

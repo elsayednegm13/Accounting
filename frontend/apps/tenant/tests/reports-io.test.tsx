@@ -86,7 +86,7 @@ describe('Phase 8 — Financial Reports, Print Templates Studio & Smart Excel Hu
 
     expect(screen.getByText('التقارير والإقرار الضريبي')).toBeInTheDocument();
     expect(screen.queryByText('استوديو قوالب الطباعة')).not.toBeInTheDocument();
-    expect(screen.queryByText('الاستيراد والتصدير (Excel)')).not.toBeInTheDocument();
+    expect(screen.queryByText('استيراد وتصدير إكسل')).not.toBeInTheDocument();
     unmount();
 
     render(
@@ -104,7 +104,7 @@ describe('Phase 8 — Financial Reports, Print Templates Studio & Smart Excel Hu
     );
 
     expect(screen.getByText('استوديو قوالب الطباعة')).toBeInTheDocument();
-    expect(screen.getByText('الاستيراد والتصدير (Excel)')).toBeInTheDocument();
+    expect(screen.getByText('استيراد وتصدير إكسل')).toBeInTheDocument();
   });
 
   it('renders balanced Balance Sheet badge and Saudi ZATCA VAT Return figures in ReportsPage', async () => {

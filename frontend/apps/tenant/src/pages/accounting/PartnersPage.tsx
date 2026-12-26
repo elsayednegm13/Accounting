@@ -284,7 +284,7 @@ export function PartnersPage(): React.JSX.Element {
                       onClick={() => void openPartnerStatement(partner)}
                     >
                       <BookOpen className="h-4 w-4" />
-                      <span>{isAr ? 'كشف الحساب و Chatter' : 'Statement & Chatter'}</span>
+                      <span>{isAr ? 'كشف الحساب وسجل المتابعة' : 'Statement & Activity'}</span>
                     </Button>
                   </div>
                 </div>
@@ -435,13 +435,13 @@ export function PartnersPage(): React.JSX.Element {
 
       {/* Partner Statement & Chatter Sheet */}
       <Sheet open={selectedPartner !== null} onOpenChange={(o) => !o && setSelectedPartner(null)}>
-        <SheetContent side="end" className="w-full sm:max-w-2xl">
+        <SheetContent side="end" size="xl">
           {selectedPartner && (
             <>
               <SheetHeader>
                 <SheetTitle>{isAr ? selectedPartner.name_ar : selectedPartner.name_en}</SheetTitle>
                 <SheetDescription>
-                  {selectedPartner.current_account?.code} • {isAr ? 'كشف حركة جاري الشريك وسجل الملاحظات' : 'Partner Current Statement & Chatter'}
+                  {selectedPartner.current_account?.code} • {isAr ? 'كشف حركة جاري الشريك وسجل المتابعة' : 'Partner Current Statement & Activity'}
                 </SheetDescription>
               </SheetHeader>
               <SheetBody className="flex flex-col gap-5">

@@ -16,6 +16,7 @@
 
   --color-surface-canvas: var(--surface-canvas);
   --color-surface-card: var(--surface-card);
+  --color-surface-sidebar: var(--surface-sidebar);
   --color-surface-muted: var(--surface-muted);
   --color-surface-elevated: var(--surface-elevated);
 
@@ -35,11 +36,20 @@
     background-color: var(--surface-canvas);
     color: var(--ink-primary);
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    line-height: 1.6;
   }
 
   body {
     margin: 0;
     background-color: var(--surface-canvas);
     color: var(--ink-primary);
+  }
+
+  /* Subtle refined scrollbars across FinTech work areas */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--edge-strong) transparent;
   }
 }

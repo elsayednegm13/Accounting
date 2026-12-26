@@ -12,6 +12,7 @@ import {
   ShieldAlert,
   TrendingUp,
 } from 'lucide-react';
+import { formatHumanDate, normalizeAppLocale, tBusiness } from '@accounting/shared';
 import {
   Badge,
   Button,
@@ -49,6 +50,7 @@ type ReportTab = 'income_statement' | 'balance_sheet' | 'cash_flow' | 'vat_retur
 export function ReportsPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const appLocale = normalizeAppLocale(direction);
   const locale = isAr ? 'ar-SA' : 'en-US';
   const { bootstrap, hasPermission, hasFeature } = useTenantAuth();
   const currency = asGccCurrency(bootstrap?.tenant.currency);
@@ -120,7 +122,9 @@ export function ReportsPage(): React.JSX.Element {
         as_of_date: asOfDate,
         branch_id: branchId || undefined,
       });
-      notify.success(isAr ? 'تم توليد وتنزيل التقرير بصيغة PDF بنجاح' : 'Report PDF generated and downloaded');
+      notify.success(
+        isAr ? 'تم توليد وتنزيل التقرير للطباعة بنجاح' : 'Printable report generated and downloaded'
+      );
     } catch (err) {
       notify.error(err instanceof Error ? err.message : 'PDF export failed');
     } finally {
@@ -145,7 +149,7 @@ export function ReportsPage(): React.JSX.Element {
         branch_id: branchId || undefined,
         locale: isAr ? 'ar' : 'en',
       });
-      notify.success(isAr ? 'تم تصدير ملف Excel بنجاح' : 'Excel report downloaded');
+      notify.success(isAr ? 'تم تصدير جدول بيانات إكسل بنجاح' : 'Excel report downloaded');
     } catch (err) {
       notify.error(err instanceof Error ? err.message : 'Excel export failed');
     } finally {
@@ -159,8 +163,8 @@ export function ReportsPage(): React.JSX.Element {
         title={isAr ? 'التقارير المالية والإقرار الضريبي' : 'Financial Statements & ZATCA VAT'}
         subtitle={
           isAr
-            ? 'قائمة الدخل، الميزانية العمومية، التدفقات النقدية، ملخص إقرار ضريبة القيمة المضافة، وأداء الفروع وورديات الكاشير.'
-            : 'Income Statement, Balance Sheet, Cash Flow, Saudi ZATCA VAT Return, and Branch & POS shift performance.'
+            ? 'قائمة الدخل، الميزانية العمومية، التدفقات النقدية، ملخص إقرار ضريبة القيمة المضافة، وأداء الفروع وورديات نقاط البيع.'
+            : 'Income Statement, Balance Sheet, Cash Flow, VAT Return, and Branch & POS shift performance.'
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -173,7 +177,7 @@ export function ReportsPage(): React.JSX.Element {
                 onClick={() => void handleDownloadExcel()}
               >
                 <FileSpreadsheet className="h-4 w-4" />
-                <span>{isAr ? 'تصدير Excel (.xlsx)' : 'Export Excel'}</span>
+                <span>{isAr ? 'تصدير جدول إكسل' : 'Export Excel'}</span>
               </Button>
             )}
             {canExportPdf && (
@@ -185,7 +189,7 @@ export function ReportsPage(): React.JSX.Element {
                 onClick={() => void handleDownloadPdf()}
               >
                 <Download className="h-4 w-4" />
-                <span>{isAr ? 'تحميل PDF' : 'Download PDF'}</span>
+                <span>{tBusiness('downloadReport', appLocale)}</span>
               </Button>
             )}
           </div>
@@ -252,11 +256,11 @@ export function ReportsPage(): React.JSX.Element {
           </TabsTrigger>
           <TabsTrigger value="vat_return" data-testid="tab-vat-return">
             <FileText className="me-1.5 h-4 w-4" />
-            {isAr ? 'الإقرار الضريبي ZATCA' : 'ZATCA VAT Return'}
+            {isAr ? 'الإقرار الضريبي' : 'VAT Return'}
           </TabsTrigger>
           <TabsTrigger value="branches_pos" data-testid="tab-branches-pos">
             <Building2 className="me-1.5 h-4 w-4" />
-            {isAr ? 'الفروع والكاشير' : 'Branches & POS'}
+            {isAr ? 'الفروع ونقاط البيع' : 'Branches & POS'}
           </TabsTrigger>
         </TabsList>
 
@@ -336,7 +340,7 @@ export function ReportsPage(): React.JSX.Element {
                       {incomeStatement.cogs_lines.length > 0 && (
                         <>
                           <tr className="bg-surface-muted/40 font-semibold">
-                            <td colSpan={3} className="px-2 py-2">{isAr ? 'تكلفة البضاعة المباعة (COGS)' : 'Cost of Goods Sold'}</td>
+                            <td colSpan={3} className="px-2 py-2">{isAr ? 'تكلفة البضاعة المباعة' : 'Cost of Goods Sold'}</td>
                           </tr>
                           {incomeStatement.cogs_lines.map((r) => (
                             <tr key={r.account_id}>
@@ -382,7 +386,9 @@ export function ReportsPage(): React.JSX.Element {
             <>
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-brand border border-edge-subtle bg-surface-card px-4 py-3">
                 <div className="text-sm font-medium">
-                  {isAr ? `المركز المالي كما في ${balanceSheet.as_of_date}` : `Financial Position as of ${balanceSheet.as_of_date}`}
+                  {isAr
+                    ? `المركز المالي كما في ${formatHumanDate(balanceSheet.as_of_date, appLocale)}`
+                    : `Financial Position as of ${formatHumanDate(balanceSheet.as_of_date, appLocale)}`}
                 </div>
                 <Badge
                   data-testid="balance-sheet-status-badge"
@@ -404,7 +410,7 @@ export function ReportsPage(): React.JSX.Element {
 
               <Grid cols={1} lgCols={2} gap="md">
                 <GridItem>
-                  <SectionCard title={isAr ? 'الأصول (Assets)' : 'Assets'}>
+                  <SectionCard title={isAr ? 'الأصول' : 'Assets'}>
                     <div className="space-y-2 text-sm">
                       {balanceSheet.assets.map((a) => (
                         <div key={a.account_id} className="flex items-center justify-between border-b border-edge-subtle/60 py-1.5">
@@ -580,7 +586,7 @@ export function ReportsPage(): React.JSX.Element {
               </Grid>
 
               <SectionCard
-                title={isAr ? 'نموذج الإقرار الضريبي المتوافق مع هيئة الزكاة والضريبة والجمارك (ZATCA)' : 'ZATCA VAT Return Boxes'}
+                title={isAr ? 'نموذج الإقرار الضريبي المعتمد لضريبة القيمة المضافة' : 'Certified VAT Return Boxes'}
                 headerAction={
                   <Badge variant={vatReturn.summary.status === 'payable' ? 'warning' : 'success'}>
                     {vatReturn.summary.status === 'payable'
@@ -687,7 +693,7 @@ export function ReportsPage(): React.JSX.Element {
                 )}
               </SectionCard>
 
-              <SectionCard title={isAr ? 'ملخص ورديات الكاشير (Z-Reports)' : 'POS Shifts Summary'}>
+              <SectionCard title={isAr ? 'ملخص ورديات نقاط البيع' : 'POS Shifts Summary'}>
                 {branchesPos.pos_shifts.length === 0 ? (
                   <EmptyState title={isAr ? 'لا توجد ورديات في هذه الفترة' : 'No POS shifts in this period'} />
                 ) : (
@@ -707,7 +713,17 @@ export function ReportsPage(): React.JSX.Element {
                         {branchesPos.pos_shifts.map((sh) => (
                           <tr key={sh.session_id}>
                             <td className="py-2 font-mono text-xs">{sh.session_number}</td>
-                            <td className="py-2"><Badge variant={sh.status === 'closed' ? 'success' : 'info'}>{sh.status}</Badge></td>
+                            <td className="py-2">
+                              <Badge variant={sh.status === 'closed' ? 'success' : 'info'}>
+                                {sh.status === 'closed'
+                                  ? isAr
+                                    ? 'مغلقة'
+                                    : 'Closed'
+                                  : isAr
+                                    ? 'مفتوحة'
+                                    : 'Open'}
+                              </Badge>
+                            </td>
                             <td className="py-2 text-end"><FinancialAmount amount={sh.net_sales} currency={currency} locale={locale} /></td>
                             <td className="py-2 text-end"><FinancialAmount amount={sh.cash_sales} currency={currency} locale={locale} /></td>
                             <td className="py-2 text-end"><FinancialAmount amount={sh.mada_sales} currency={currency} locale={locale} /></td>
