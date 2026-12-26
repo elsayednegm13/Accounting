@@ -13,6 +13,9 @@ use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\Item;
 use App\Models\JournalEntry;
+use App\Models\PurchaseBill;
+use App\Models\PurchaseOrder;
+use App\Models\PurchaseReturn;
 use App\Models\Quote;
 use App\Models\StockTransfer;
 use App\Models\Stocktake;
@@ -117,6 +120,9 @@ class ChatterController extends Controller
             'item' => Item::query()->whereKey($entityId)->exists(),
             'stock_transfer' => StockTransfer::query()->whereKey($entityId)->exists(),
             'stocktake' => Stocktake::query()->whereKey($entityId)->exists(),
+            'purchase_order' => PurchaseOrder::query()->whereKey($entityId)->exists(),
+            'purchase_bill' => PurchaseBill::query()->whereKey($entityId)->exists(),
+            'purchase_return' => PurchaseReturn::query()->whereKey($entityId)->exists(),
             default => false,
         };
     }

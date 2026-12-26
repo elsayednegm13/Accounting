@@ -11,6 +11,7 @@ use App\Models\Contact;
 use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\Payment;
+use App\Models\PurchaseBill;
 use App\Models\Tenant;
 use App\Models\TreasuryAccount;
 use App\Models\User;
@@ -48,7 +49,7 @@ class PaymentService
         if ($idempotencyKey !== null) {
             $existing = Payment::query()
                 ->where('idempotency_key', $idempotencyKey)
-                ->with(['contact', 'treasuryAccount', 'invoice', 'expense', 'journalEntry'])
+                ->with(['contact', 'treasuryAccount', 'invoice', 'expense', 'purchaseBill', 'journalEntry'])
                 ->first();
 
             if ($existing !== null) {
@@ -72,6 +73,8 @@ class PaymentService
             $invoice = null;
             /** @var Expense|null $expense */
             $expense = null;
+            /** @var PurchaseBill|null $purchaseBill */
+            $purchaseBill = null;
             /** @var Contact $contact */
             $contact = null;
 
@@ -96,7 +99,23 @@ class PaymentService
                     $contact = Contact::query()->findOrFail($payload['contact_id']);
                 }
             } else {
-                if (! empty($payload['expense_id'])) {
+                if (! empty($payload['purchase_bill_id'])) {
+                    $purchaseBill = PurchaseBill::query()->whereKey($payload['purchase_bill_id'])->lockForUpdate()->firstOrFail();
+                    if (! in_array($purchaseBill->status, [PurchaseBill::STATUS_POSTED, PurchaseBill::STATUS_PARTIALLY_PAID], true)) {
+                        throw new HttpResponseException(ApiResponse::error(
+                            'لا يمكن تسجيل سداد إلا على فاتورة مشتريات مرحّلة غير مسددة بالكامل | Payments can only be applied to posted unpaid purchase bills.',
+                            422
+                        ));
+                    }
+                    if (bccomp($amount, (string) $purchaseBill->balance_due, 4) > 0) {
+                        throw new HttpResponseException(ApiResponse::error(
+                            "مبلغ السداد ({$amount}) يتجاوز المتبقي على فاتورة المشتريات ({$purchaseBill->balance_due}) | Payment exceeds purchase bill balance due ({$purchaseBill->balance_due}).",
+                            422,
+                            ['amount' => ['Payment amount exceeds remaining purchase bill balance due.']]
+                        ));
+                    }
+                    $contact = Contact::query()->findOrFail($purchaseBill->contact_id);
+                } elseif (! empty($payload['expense_id'])) {
                     $expense = Expense::query()->whereKey($payload['expense_id'])->lockForUpdate()->firstOrFail();
                     if (! in_array($expense->status, [Expense::STATUS_POSTED, Expense::STATUS_PARTIALLY_PAID], true)) {
                         throw new HttpResponseException(ApiResponse::error(
@@ -187,6 +206,7 @@ class PaymentService
                 'notes' => $payload['notes'] ?? null,
                 'invoice_id' => $invoice?->id,
                 'expense_id' => $expense?->id,
+                'purchase_bill_id' => $purchaseBill?->id,
                 'journal_entry_id' => $journal->id,
                 'idempotency_key' => $idempotencyKey,
                 'created_by' => $actor->id,
@@ -232,6 +252,29 @@ class PaymentService
                 ChatterEntry::query()->create([
                     'entity_type' => 'expense',
                     'entity_id' => $expense->id,
+                    'author_id' => $actor->id,
+                    'entry_type' => 'system_log',
+                    'body' => "تم تسجيل سند صرف ({$paymentNumber}) بمبلغ {$amount} {$treasury->currency} — المتبقي: {$newDue}.",
+                    'meta' => ['payment_id' => $created->id],
+                ]);
+            }
+
+            if ($purchaseBill !== null) {
+                $newPaid = bcadd((string) $purchaseBill->paid_amount, $amount, 4);
+                $newDue = bcsub((string) $purchaseBill->balance_due, $amount, 4);
+                $newStatus = bccomp($newDue, '0.0000', 4) === 0
+                    ? PurchaseBill::STATUS_PAID
+                    : PurchaseBill::STATUS_PARTIALLY_PAID;
+
+                $purchaseBill->update([
+                    'paid_amount' => $newPaid,
+                    'balance_due' => $newDue,
+                    'status' => $newStatus,
+                ]);
+
+                ChatterEntry::query()->create([
+                    'entity_type' => 'purchase_bill',
+                    'entity_id' => $purchaseBill->id,
                     'author_id' => $actor->id,
                     'entry_type' => 'system_log',
                     'body' => "تم تسجيل سند صرف ({$paymentNumber}) بمبلغ {$amount} {$treasury->currency} — المتبقي: {$newDue}.",

@@ -38,6 +38,7 @@ class Payment extends Model
         'notes',
         'invoice_id',
         'expense_id',
+        'purchase_bill_id',
         'journal_entry_id',
         'idempotency_key',
         'created_by',
@@ -76,6 +77,11 @@ class Payment extends Model
     public function expense(): BelongsTo
     {
         return $this->belongsTo(Expense::class, 'expense_id');
+    }
+
+    public function purchaseBill(): BelongsTo
+    {
+        return $this->belongsTo(PurchaseBill::class, 'purchase_bill_id');
     }
 
     public function journalEntry(): BelongsTo

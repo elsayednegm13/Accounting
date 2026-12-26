@@ -161,10 +161,50 @@ export function ShiftReportModal({
                     {Number(xReport.cash_sales_total).toFixed(2)} / {Number(xReport.mada_sales_total).toFixed(2)} / {Number(xReport.card_sales_total).toFixed(2)}
                   </span>
                 </div>
+                <div className="flex justify-between" data-testid="xreport-cash-in-row">
+                  <span className="text-ink-secondary">{isAr ? 'إجمالي الإيداعات النقدية بالدرج (+)' : 'Total Cash In (+)'}</span>
+                  <FinancialAmount
+                    amount={xReport.cash_in_total ?? '0.0000'}
+                    currency={gccCurrency}
+                    locale={locale}
+                    className="font-semibold text-emerald-600"
+                  />
+                </div>
+                <div className="flex justify-between" data-testid="xreport-cash-out-row">
+                  <span className="text-ink-secondary">{isAr ? 'إجمالي السحوبات النقدية من الدرج (−)' : 'Total Cash Out (−)'}</span>
+                  <FinancialAmount
+                    amount={xReport.cash_out_total ?? '0.0000'}
+                    currency={gccCurrency}
+                    locale={locale}
+                    className="font-semibold text-rose-600"
+                  />
+                </div>
                 <div className="flex justify-between border-t border-edge-subtle pt-2 text-sm font-bold">
                   <span>{isAr ? 'النقد المتوقع في الدرج' : 'Expected Cash in Drawer'}</span>
                   <FinancialAmount amount={xReport.expected_cash} currency={gccCurrency} locale={locale} className="text-brand-primary font-bold" />
                 </div>
+
+                {(xReport.cash_movements?.length ?? 0) > 0 && (
+                  <div className="mt-2 space-y-1 border-t border-edge-subtle pt-2">
+                    <p className="text-[11px] font-bold text-ink-secondary">
+                      {isAr ? 'تفاصيل الإيداعات والسحوبات النقدية:' : 'Cash In / Out Details:'}
+                    </p>
+                    {xReport.cash_movements?.map((mv) => (
+                      <div key={mv.id} className="flex items-center justify-between text-[11px]">
+                        <span className="truncate text-ink-secondary">
+                          {mv.movement_type === 'cash_in' ? (isAr ? 'إيداع:' : 'In:') : isAr ? 'سحب:' : 'Out:'}{' '}
+                          {mv.reason}
+                        </span>
+                        <FinancialAmount
+                          amount={mv.amount}
+                          currency={gccCurrency}
+                          locale={locale}
+                          className={mv.movement_type === 'cash_in' ? 'text-emerald-600' : 'text-rose-600'}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             ) : null}
 

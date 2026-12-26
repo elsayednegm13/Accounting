@@ -43,7 +43,8 @@ const IMPORT_DATASETS: Array<{ value: ExcelImportDataset; labelAr: string; label
 
 const EXPORT_CARDS: Array<{ dataset: ExcelExportDataset; labelAr: string; labelEn: string; descAr: string; descEn: string }> = [
   { dataset: 'invoices', labelAr: 'الفواتير الضريبية', labelEn: 'Tax Invoices', descAr: 'الفواتير والإشعارات الدائنة خلال الفترة', descEn: 'Invoices & credit notes in range' },
-  { dataset: 'expenses', labelAr: 'المصروفات والموردون', labelEn: 'Expenses & Bills', descAr: 'المصروفات المباشرة وفواتير الموردين', descEn: 'Direct expenses & supplier bills' },
+  { dataset: 'expenses', labelAr: 'المصروفات التشغيلية', labelEn: 'Operating Expenses', descAr: 'المصروفات المباشرة وفواتير المصاريف', descEn: 'Direct expenses & operating bills' },
+  { dataset: 'purchase_bills', labelAr: 'فواتير المشتريات المخزنية', labelEn: 'Inventory Purchase Bills', descAr: 'فواتير الموردين واستلام البضاعة وضريبة المدخلات', descEn: 'Inventory supplier bills & input tax' },
   { dataset: 'contacts', labelAr: 'العملاء والموردون', labelEn: 'Contacts Directory', descAr: 'الأرقام الضريبية وبيانات التواصل', descEn: 'Tax numbers & contact profiles' },
   { dataset: 'items', labelAr: 'كتالوج الأصناف والمخزون', labelEn: 'Items & Stock', descAr: 'الأسعار والتكاليف والأرصدة المخزنية', descEn: 'Prices, costs & stock levels' },
   { dataset: 'trial_balance', labelAr: 'ميزان المراجعة', labelEn: 'Trial Balance', descAr: 'الحركات والأرصدة المدينة والدائنة', descEn: 'Period debits, credits & balances' },

@@ -38,6 +38,7 @@ class Expense extends Model
 
     protected $fillable = [
         'branch_id',
+        'cost_center_id',
         'contact_id',
         'expense_number',
         'expense_type',
@@ -95,6 +96,11 @@ class Expense extends Model
     public function contact(): BelongsTo
     {
         return $this->belongsTo(Contact::class, 'contact_id');
+    }
+
+    public function costCenter(): BelongsTo
+    {
+        return $this->belongsTo(CostCenter::class, 'cost_center_id');
     }
 
     public function treasuryAccount(): BelongsTo

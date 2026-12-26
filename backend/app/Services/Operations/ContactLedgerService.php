@@ -6,6 +6,8 @@ use App\Models\Contact;
 use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\Payment;
+use App\Models\PurchaseBill;
+use App\Models\PurchaseReturn;
 use Carbon\CarbonImmutable;
 
 class ContactLedgerService
@@ -56,6 +58,48 @@ class ContactLedgerService
                 'description' => $bill->vendor_invoice_number ? "فاتورة مورد {$bill->vendor_invoice_number}" : 'فاتورة مورد',
                 'debit' => '0.0000',
                 'credit' => (string) $bill->total,
+            ];
+        }
+
+        // Posted Inventory Purchase Bills (Payable -> credit supplier AP)
+        $purchaseBills = PurchaseBill::query()
+            ->where('contact_id', $contact->id)
+            ->where('payment_source', PurchaseBill::SOURCE_PAYABLE)
+            ->whereIn('status', [PurchaseBill::STATUS_POSTED, PurchaseBill::STATUS_PARTIALLY_PAID, PurchaseBill::STATUS_PAID])
+            ->orderBy('bill_date')
+            ->get();
+
+        foreach ($purchaseBills as $pb) {
+            $entries[] = [
+                'id' => $pb->id,
+                'date' => $pb->bill_date->format('Y-m-d'),
+                'type' => 'purchase_bill',
+                'number' => $pb->bill_number,
+                'description' => $pb->supplier_invoice_number
+                    ? "فاتورة مشتريات مخزنية ({$pb->supplier_invoice_number})"
+                    : 'فاتورة مشتريات مخزنية',
+                'debit' => '0.0000',
+                'credit' => (string) $pb->total,
+            ];
+        }
+
+        // Posted Purchase Returns settled as payable credit (reduces supplier AP -> debit)
+        $purchaseReturns = PurchaseReturn::query()
+            ->where('contact_id', $contact->id)
+            ->where('settlement_mode', PurchaseReturn::SETTLEMENT_PAYABLE_CREDIT)
+            ->where('status', PurchaseReturn::STATUS_POSTED)
+            ->orderBy('return_date')
+            ->get();
+
+        foreach ($purchaseReturns as $pr) {
+            $entries[] = [
+                'id' => $pr->id,
+                'date' => $pr->return_date->format('Y-m-d'),
+                'type' => 'purchase_return',
+                'number' => $pr->return_number,
+                'description' => $pr->reason ?: 'مرتجع مشتريات',
+                'debit' => (string) $pr->total,
+                'credit' => '0.0000',
             ];
         }
 
@@ -143,6 +187,23 @@ class ContactLedgerService
                 $refDate = CarbonImmutable::parse(($bill->due_date ?? $bill->expense_date)->format('Y-m-d'))->startOfDay();
                 $ageDays = max(0, (int) $refDate->diffInDays($asOf, false));
                 $this->accumulateBucket($bucketsByContact, $bill->contact, $ageDays, (string) $bill->balance_due);
+            }
+
+            // Include open inventory Purchase Bills in Supplier Aging Report
+            $openPurchaseBills = PurchaseBill::query()
+                ->with('contact:id,code,name_ar,name_en,phone')
+                ->where('payment_source', PurchaseBill::SOURCE_PAYABLE)
+                ->whereIn('status', [PurchaseBill::STATUS_POSTED, PurchaseBill::STATUS_PARTIALLY_PAID])
+                ->where('balance_due', '>', 0)
+                ->get();
+
+            foreach ($openPurchaseBills as $pb) {
+                if ($pb->contact === null) {
+                    continue;
+                }
+                $refDate = CarbonImmutable::parse(($pb->due_date ?? $pb->bill_date)->format('Y-m-d'))->startOfDay();
+                $ageDays = max(0, (int) $refDate->diffInDays($asOf, false));
+                $this->accumulateBucket($bucketsByContact, $pb->contact, $ageDays, (string) $pb->balance_due);
             }
         }
 

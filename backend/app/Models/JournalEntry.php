@@ -32,6 +32,9 @@ class JournalEntry extends Model
         'reversal',
         'stock_transfer',
         'stocktake',
+        'purchase_bill',
+        'purchase_return',
+        'pos_cash_movement',
     ];
 
     protected $table = 'journal_entries';

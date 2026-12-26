@@ -69,6 +69,7 @@ class JournalEntryController extends Controller
             'lines' => ['required', 'array', 'min:2'],
             'lines.*.account_id' => ['required', 'uuid'],
             'lines.*.branch_id' => ['nullable', 'uuid'],
+            'lines.*.cost_center_id' => ['nullable', 'uuid'],
             'lines.*.description' => ['nullable', 'string', 'max:500'],
             'lines.*.debit' => ['nullable', 'numeric', 'min:0'],
             'lines.*.credit' => ['nullable', 'numeric', 'min:0'],
@@ -94,6 +95,7 @@ class JournalEntryController extends Controller
     {
         $journal->load([
             'lines.account:id,code,name_ar,name_en,type,normal_balance',
+            'lines.costCenter:id,code,name_ar,name_en',
             'period:id,name_ar,name_en,start_date,end_date,status',
             'branch:id,code,name_ar,name_en',
             'createdBy:id,name,email',
@@ -129,6 +131,7 @@ class JournalEntryController extends Controller
             'lines' => ['sometimes', 'array', 'min:2'],
             'lines.*.account_id' => ['required_with:lines', 'uuid'],
             'lines.*.branch_id' => ['nullable', 'uuid'],
+            'lines.*.cost_center_id' => ['nullable', 'uuid'],
             'lines.*.description' => ['nullable', 'string', 'max:500'],
             'lines.*.debit' => ['nullable', 'numeric', 'min:0'],
             'lines.*.credit' => ['nullable', 'numeric', 'min:0'],

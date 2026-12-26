@@ -348,4 +348,128 @@ describe('Dual POS Offline-First PWA & Live KDS (Phase 7)', () => {
     });
     expect(screen.getByTestId('kds-status-tkt-1')).toHaveTextContent('preparing');
   });
+
+  it('shows branch stock & nearest expiry badges on item cards, requires Manager PIN on Cash Out, and displays Cash In/Out totals in ShiftReportModal', async () => {
+    const user = userEvent.setup();
+    const { bootstrap, register, session } = makePosFixtures();
+    window.localStorage.setItem('pos_tenant_slug', TEST_SLUG);
+
+    const db = getPosDb(TEST_SLUG);
+    await db.items.put({
+      id: 'item-milk',
+      type: 'product',
+      sku: 'MLK-01',
+      name_ar: 'حليب طازج',
+      name_en: 'Fresh Milk',
+      sale_price: '12.0000',
+      cost_price: '6.0000',
+      tax_inclusive: false,
+      track_inventory: true,
+      track_batch_expiry: true,
+      current_stock: '4.0000',
+      branch_stock_qty: '4.0000',
+      nearest_expiry_date: '2027-01-15',
+      active_batches: [
+        { id: 'b-1', batch_number: 'LOT-01', expiry_date: '2027-01-15', quantity_remaining: '4.0000' },
+      ],
+    });
+    await setKvState(db, 'counter_accounts', [
+      { id: 'acc-exp', code: '5200', name_ar: 'مصروفات نثرية', name_en: 'Petty Expenses', type: 'expense', sub_type: 'general' },
+    ]);
+
+    vi.spyOn(posApi, 'listCashMovements').mockResolvedValue({
+      movements: [],
+      cash_in_total: '0.0000',
+      cash_out_total: '0.0000',
+    });
+
+    const createMovementSpy = vi.spyOn(posApi, 'createCashMovement').mockResolvedValue({
+      movement: {
+        id: 'mv-1',
+        session_id: session.id,
+        branch_id: session.branch_id,
+        register_id: session.register_id,
+        movement_type: 'cash_out',
+        amount: '50.0000',
+        reason: 'مصروفات ضيافة',
+        counter_account_id: 'acc-exp',
+        created_by: 'u-1',
+        created_at: new Date().toISOString(),
+      },
+      session: {
+        ...session,
+        cash_in_total: '200.0000',
+        cash_out_total: '50.0000',
+        expected_cash: '350.0000',
+      },
+    });
+
+    vi.spyOn(posApi, 'getXReport').mockResolvedValue({
+      x_report: {
+        session_id: session.id,
+        session_number: session.session_number,
+        status: 'open',
+        opening_cash: '200.0000',
+        cash_in_total: '200.0000',
+        cash_out_total: '50.0000',
+        cash_movements: [],
+        expected_cash: '350.0000',
+        gross_sales: '0.0000',
+        total_refunds: '0.0000',
+        net_sales: '0.0000',
+        total_tax: '0.0000',
+        cash_sales_total: '0.0000',
+        mada_sales_total: '0.0000',
+        card_sales_total: '0.0000',
+        orders_count: 0,
+        refunds_count: 0,
+        held_orders_count: 0,
+      },
+    });
+
+    render(
+      <AccountingUiProvider defaultDirection="rtl" defaultThemeMode="light" disableToaster>
+        <PosAuthProvider initialBootstrap={bootstrap} initialRegister={register} initialSession={session}>
+          <MemoryRouter initialEntries={['/pos']}>
+            <PosTerminalPage />
+          </MemoryRouter>
+        </PosAuthProvider>
+      </AccountingUiProvider>
+    );
+
+    // 1. Branch stock & nearest expiry badges render on catalog card
+    expect(await screen.findByTestId('pos-item-stock-MLK-01')).toHaveTextContent('متاح: 4');
+    expect(screen.getByTestId('pos-item-expiry-MLK-01')).toBeInTheDocument();
+
+    // 2. Open Cash In/Out Modal -> select Cash Out -> Manager PIN input appears -> submit
+    await user.click(screen.getByTestId('pos-cash-movement-btn'));
+    expect(screen.queryByTestId('cash-movement-pin-input')).not.toBeInTheDocument();
+
+    await user.click(await screen.findByTestId('cash-movement-type-out'));
+    expect(await screen.findByTestId('cash-movement-pin-input')).toBeInTheDocument();
+
+    await user.type(screen.getByTestId('cash-movement-amount-input'), '50');
+    await user.selectOptions(screen.getByTestId('cash-movement-account-select'), 'acc-exp');
+    await user.type(screen.getByTestId('cash-movement-reason-input'), 'مصروفات ضيافة');
+    await user.type(screen.getByTestId('cash-movement-pin-input'), '4567');
+    await user.click(screen.getByTestId('cash-movement-submit-btn'));
+
+    await waitFor(() => {
+      expect(createMovementSpy).toHaveBeenCalledWith(
+        session.id,
+        expect.objectContaining({
+          movement_type: 'cash_out',
+          amount: '50',
+          reason: 'مصروفات ضيافة',
+          counter_account_id: 'acc-exp',
+          manager_pin: '4567',
+        })
+      );
+    });
+
+    // 3. Open ShiftReportModal -> verify Cash In / Cash Out rows render cleanly
+    await user.click(screen.getByTestId('open-shift-report-btn'));
+    expect(await screen.findByTestId('xreport-cash-in-row')).toHaveTextContent('200.00');
+    expect(screen.getByTestId('xreport-cash-out-row')).toHaveTextContent('50.00');
+  });
 });

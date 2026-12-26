@@ -50,6 +50,7 @@ import {
   asGccCurrency,
   tenantApi,
   type AccountDto,
+  type CostCenterDto,
   type JournalEntryDto,
   type TrialBalanceDto,
 } from '../../lib/api';
@@ -57,6 +58,7 @@ import {
 interface DraftLine {
   uid: string;
   account_id: string | null;
+  cost_center_id?: string | null;
   description: string;
   debit: string;
   credit: string;
@@ -85,6 +87,7 @@ export function JournalsPage(): React.JSX.Element {
 
   const [journals, setJournals] = React.useState<JournalEntryDto[]>([]);
   const [accounts, setAccounts] = React.useState<AccountDto[]>([]);
+  const [costCenters, setCostCenters] = React.useState<CostCenterDto[]>([]);
   const [trialBalance, setTrialBalance] = React.useState<TrialBalanceDto | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [tbFromDate, setTbFromDate] = React.useState('');
@@ -111,13 +114,15 @@ export function JournalsPage(): React.JSX.Element {
   const loadData = React.useCallback(async () => {
     setLoading(true);
     try {
-      const [jRes, aRes, tbRes] = await Promise.all([
+      const [jRes, aRes, tbRes, ccRes] = await Promise.all([
         tenantApi.listJournals(),
         tenantApi.listAccounts({ postable_only: true }),
         tenantApi.getTrialBalance(),
+        tenantApi.listCostCenters({ is_active: true }).catch(() => ({ cost_centers: [] })),
       ]);
       setJournals(jRes.journals);
       setAccounts(aRes.accounts);
+      setCostCenters(ccRes.cost_centers);
       setTrialBalance(tbRes);
     } catch (err) {
       notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل القيود' : 'Failed to load journals');
@@ -198,6 +203,7 @@ export function JournalsPage(): React.JSX.Element {
         post_immediately: postImmediately,
         lines: lines.map((l) => ({
           account_id: l.account_id!,
+          ...(l.cost_center_id ? { cost_center_id: l.cost_center_id } : {}),
           description: l.description.trim() || undefined,
           debit: l.debit.trim() ? toDecimal(l.debit).toFixed(4) : '0.0000',
           credit: l.credit.trim() ? toDecimal(l.credit).toFixed(4) : '0.0000',
@@ -543,6 +549,23 @@ export function JournalsPage(): React.JSX.Element {
                         aria-label={`Line ${idx + 1} memo`}
                       />
                     </div>
+                    {costCenters.length > 0 && (
+                      <div className="col-span-12 md:col-span-12">
+                        <select
+                          aria-label={`Line ${idx + 1} cost center`}
+                          value={line.cost_center_id ?? ''}
+                          onChange={(e) => updateLine(line.uid, { cost_center_id: e.target.value || null })}
+                          className="h-8 w-full rounded-brand border border-edge-subtle bg-surface-card px-2 text-xs text-ink-secondary"
+                        >
+                          <option value="">{isAr ? 'مركز التكلفة (اختياري)...' : 'Cost center (optional)...'}</option>
+                          {costCenters.map((cc) => (
+                            <option key={cc.id} value={cc.id}>
+                              {cc.code} — {isAr ? cc.name_ar : cc.name_en}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                     <div className="col-span-5 md:col-span-2">
                       <Input
                         type="number"

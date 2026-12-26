@@ -26,6 +26,9 @@ class ChatterEntry extends Model
         'item',
         'stock_transfer',
         'stocktake',
+        'purchase_order',
+        'purchase_bill',
+        'purchase_return',
     ];
 
     protected $table = 'chatter_entries';

@@ -31,6 +31,7 @@ class ExpenseController extends Controller
         $query = Expense::query()
             ->with([
                 'contact:id,code,name_ar,name_en',
+                'costCenter:id,code,name_ar,name_en',
                 'treasuryAccount:id,name_ar,name_en,type',
                 'partner:id,name_ar,name_en',
                 'journalEntry:id,entry_number,status',
@@ -75,6 +76,7 @@ class ExpenseController extends Controller
 
         $validated = $request->validate([
             'branch_id' => ['nullable', 'uuid'],
+            'cost_center_id' => ['nullable', 'uuid'],
             'contact_id' => ['nullable', 'uuid'],
             'expense_type' => ['required', 'string', Rule::in([Expense::TYPE_DIRECT, Expense::TYPE_SUPPLIER_BILL])],
             'vendor_invoice_number' => ['nullable', 'string', 'max:80'],

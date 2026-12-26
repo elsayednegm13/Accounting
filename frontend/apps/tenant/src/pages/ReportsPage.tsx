@@ -39,6 +39,7 @@ import {
   type BalanceSheetDto,
   type BranchesPosReportDto,
   type CashFlowStatementDto,
+  type CostCenterDto,
   type ExcelExportDataset,
   type IncomeStatementDto,
   type TenantBranch,
@@ -66,7 +67,9 @@ export function ReportsPage(): React.JSX.Element {
   const [toDate, setToDate] = React.useState(today);
   const [asOfDate, setAsOfDate] = React.useState(today);
   const [branchId, setBranchId] = React.useState('');
+  const [costCenterId, setCostCenterId] = React.useState('');
   const [branches, setBranches] = React.useState<TenantBranch[]>([]);
+  const [costCenters, setCostCenters] = React.useState<CostCenterDto[]>([]);
 
   const [loading, setLoading] = React.useState(true);
   const [downloadingPdf, setDownloadingPdf] = React.useState(false);
@@ -85,13 +88,24 @@ export function ReportsPage(): React.JSX.Element {
         .then((res) => setBranches(res.branches))
         .catch(() => setBranches([]));
     }
-  }, [hasPermission]);
+    if (hasPermission('accounting.view') && hasFeature('accounting_core')) {
+      tenantApi
+        .listCostCenters({ is_active: true })
+        .then((res) => setCostCenters(res.cost_centers))
+        .catch(() => setCostCenters([]));
+    }
+  }, [hasFeature, hasPermission]);
 
   const loadReports = React.useCallback(async () => {
     setLoading(true);
     try {
       const [isData, bsData, cfData, vatData, bpData] = await Promise.all([
-        tenantApi.getIncomeStatement({ from_date: fromDate, to_date: toDate, branch_id: branchId || undefined }),
+        tenantApi.getIncomeStatement({
+          from_date: fromDate,
+          to_date: toDate,
+          branch_id: branchId || undefined,
+          cost_center_id: costCenterId || undefined,
+        }),
         tenantApi.getBalanceSheet({ as_of_date: asOfDate, branch_id: branchId || undefined }),
         tenantApi.getCashFlow({ from_date: fromDate, to_date: toDate, branch_id: branchId || undefined }),
         tenantApi.getVatReturn({ from_date: fromDate, to_date: toDate, branch_id: branchId || undefined }),
@@ -107,7 +121,7 @@ export function ReportsPage(): React.JSX.Element {
     } finally {
       setLoading(false);
     }
-  }, [asOfDate, branchId, fromDate, isAr, toDate]);
+  }, [asOfDate, branchId, costCenterId, fromDate, isAr, toDate]);
 
   React.useEffect(() => {
     void loadReports();
@@ -217,7 +231,7 @@ export function ReportsPage(): React.JSX.Element {
             </>
           )}
 
-          <div className="space-y-1.5 lg:col-span-2">
+          <div className="space-y-1.5">
             <Label>{isAr ? 'الفرع' : 'Branch'}</Label>
             <select
               value={branchId}
@@ -228,6 +242,23 @@ export function ReportsPage(): React.JSX.Element {
               {branches.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.code} — {isAr ? b.name_ar : b.name_en}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>{isAr ? 'مركز التكلفة (لقائمة الدخل)' : 'Cost Center (Income Statement)'}</Label>
+            <select
+              aria-label={isAr ? 'تصفية بمركز التكلفة' : 'Filter by Cost Center'}
+              value={costCenterId}
+              onChange={(e) => setCostCenterId(e.target.value)}
+              className="flex h-10 w-full rounded-brand border border-edge-default bg-surface-card px-3 text-sm text-ink-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
+            >
+              <option value="">{isAr ? 'جميع مراكز التكلفة' : 'All Cost Centers'}</option>
+              {costCenters.map((cc) => (
+                <option key={cc.id} value={cc.id}>
+                  {cc.code} — {isAr ? cc.name_ar : cc.name_en}
                 </option>
               ))}
             </select>

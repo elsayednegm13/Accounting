@@ -21,6 +21,7 @@ import { TeamPage } from './pages/TeamPage';
 import { AccountingDashboardPage } from './pages/accounting/AccountingDashboardPage';
 import { AccountingSettingsPage } from './pages/accounting/AccountingSettingsPage';
 import { ChartOfAccountsPage } from './pages/accounting/ChartOfAccountsPage';
+import { CostCentersPage } from './pages/accounting/CostCentersPage';
 import { JournalsPage } from './pages/accounting/JournalsPage';
 import { PartnersPage } from './pages/accounting/PartnersPage';
 import { TreasuryPage } from './pages/accounting/TreasuryPage';
@@ -34,6 +35,9 @@ import { InvoicesPage } from './pages/operations/InvoicesPage';
 import { ItemsPage } from './pages/operations/ItemsPage';
 import { PaymentsPage } from './pages/operations/PaymentsPage';
 import { QuotesPage } from './pages/operations/QuotesPage';
+import { PurchaseBillsPage } from './pages/purchasing/PurchaseBillsPage';
+import { PurchaseOrdersPage } from './pages/purchasing/PurchaseOrdersPage';
+import { PurchaseReturnsPage } from './pages/purchasing/PurchaseReturnsPage';
 
 function ProtectedTenantRoutes(): React.JSX.Element {
   const { bootstrap, loading } = useTenantAuth();
@@ -83,9 +87,13 @@ export function App(): React.JSX.Element {
                 <Route path="/inventory/transfers" element={<StockTransfersPage />} />
                 <Route path="/inventory/stocktakes" element={<StocktakesPage />} />
                 <Route path="/inventory/barcodes" element={<BarcodeLabelsPage />} />
+                <Route path="/purchasing/orders" element={<PurchaseOrdersPage />} />
+                <Route path="/purchasing/bills" element={<PurchaseBillsPage />} />
+                <Route path="/purchasing/returns" element={<PurchaseReturnsPage />} />
                 <Route path="/pos/setup" element={<PosSetupPage />} />
                 <Route path="/accounting" element={<AccountingDashboardPage />} />
                 <Route path="/accounting/coa" element={<ChartOfAccountsPage />} />
+                <Route path="/accounting/cost-centers" element={<CostCentersPage />} />
                 <Route path="/accounting/journals" element={<JournalsPage />} />
                 <Route path="/accounting/treasury" element={<TreasuryPage />} />
                 <Route path="/accounting/partners" element={<PartnersPage />} />

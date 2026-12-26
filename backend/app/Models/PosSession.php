@@ -32,6 +32,8 @@ class PosSession extends Model
         'opened_at',
         'closed_at',
         'opening_cash',
+        'cash_in_total',
+        'cash_out_total',
         'expected_cash',
         'counted_cash',
         'cash_difference',
@@ -51,6 +53,8 @@ class PosSession extends Model
     protected $attributes = [
         'status' => self::STATUS_OPEN,
         'opening_cash' => '0.0000',
+        'cash_in_total' => '0.0000',
+        'cash_out_total' => '0.0000',
         'expected_cash' => '0.0000',
         'cash_difference' => '0.0000',
         'gross_sales' => '0.0000',
@@ -70,6 +74,8 @@ class PosSession extends Model
             'opened_at' => 'datetime',
             'closed_at' => 'datetime',
             'opening_cash' => 'decimal:4',
+            'cash_in_total' => 'decimal:4',
+            'cash_out_total' => 'decimal:4',
             'expected_cash' => 'decimal:4',
             'counted_cash' => 'decimal:4',
             'cash_difference' => 'decimal:4',
@@ -113,5 +119,10 @@ class PosSession extends Model
     public function orders(): HasMany
     {
         return $this->hasMany(PosOrder::class, 'session_id');
+    }
+
+    public function cashMovements(): HasMany
+    {
+        return $this->hasMany(PosCashMovement::class, 'session_id')->orderBy('created_at');
     }
 }

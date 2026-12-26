@@ -28,12 +28,16 @@ import {
   MonitorSmartphone,
   Moon,
   Package,
+  PackageCheck,
   Receipt,
   ReceiptText,
+  RotateCcw,
   Scale,
   Settings,
+  ShoppingBag,
   SlidersHorizontal,
   Sun,
+  Tags,
   Truck,
   Users,
 } from 'lucide-react';
@@ -54,7 +58,7 @@ import {
 } from '@accounting/ui';
 import { useTenantAuth } from '../context/TenantAuthContext';
 
-type NavGroupId = 'overview' | 'operations' | 'inventory' | 'accounting' | 'tools' | 'organization';
+type NavGroupId = 'overview' | 'operations' | 'purchasing' | 'inventory' | 'accounting' | 'tools' | 'organization';
 
 interface NavItemDef {
   to: string;
@@ -73,6 +77,7 @@ interface NavItemDef {
 const NAV_GROUPS: ReadonlyArray<{ id: NavGroupId; labelAr: string; labelEn: string }> = [
   { id: 'overview', labelAr: 'الرئيسية', labelEn: 'Overview' },
   { id: 'operations', labelAr: 'المبيعات والعمليات', labelEn: 'Sales & Operations' },
+  { id: 'purchasing', labelAr: 'المشتريات والموردون', labelEn: 'Purchasing & Suppliers' },
   { id: 'inventory', labelAr: 'المخزون والمستودعات', labelEn: 'Inventory & Warehouses' },
   { id: 'accounting', labelAr: 'المالية والمحاسبة', labelEn: 'Finance & Accounting' },
   { id: 'tools', labelAr: 'التقارير والأدوات', labelEn: 'Reports & Tools' },
@@ -98,10 +103,37 @@ const NAV_ITEMS: NavItemDef[] = [
     permission: 'operations.quotes.view',
   },
   {
+    to: '/purchasing/orders',
+    group: 'purchasing',
+    labelAr: 'أوامر الشراء',
+    labelEn: 'Purchase Orders',
+    icon: ShoppingBag,
+    feature: 'inventory',
+    permission: 'purchasing.view',
+  },
+  {
+    to: '/purchasing/bills',
+    group: 'purchasing',
+    labelAr: 'فواتير المشتريات',
+    labelEn: 'Purchase Bills',
+    icon: PackageCheck,
+    feature: 'inventory',
+    permission: 'purchasing.view',
+  },
+  {
+    to: '/purchasing/returns',
+    group: 'purchasing',
+    labelAr: 'مرتجعات المشتريات',
+    labelEn: 'Purchase Returns',
+    icon: RotateCcw,
+    feature: 'inventory',
+    permission: 'purchasing.view',
+  },
+  {
     to: '/operations/expenses',
-    group: 'operations',
-    labelAr: 'المصروفات والموردون',
-    labelEn: 'Expenses & Bills',
+    group: 'purchasing',
+    labelAr: 'المصروفات التشغيلية',
+    labelEn: 'Operating Expenses',
     icon: Receipt,
     permission: 'operations.expenses.view',
   },
@@ -200,6 +232,15 @@ const NAV_ITEMS: NavItemDef[] = [
     labelAr: 'جاري الشركاء',
     labelEn: 'Partners Current',
     icon: Handshake,
+    feature: 'accounting_core',
+    permission: 'accounting.view',
+  },
+  {
+    to: '/accounting/cost-centers',
+    group: 'accounting',
+    labelAr: 'مراكز التكلفة',
+    labelEn: 'Cost Centers',
+    icon: Tags,
     feature: 'accounting_core',
     permission: 'accounting.view',
   },

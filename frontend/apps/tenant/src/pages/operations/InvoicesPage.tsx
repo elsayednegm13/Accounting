@@ -68,6 +68,7 @@ import {
   asGccCurrency,
   tenantApi,
   type ContactDto,
+  type CostCenterDto,
   type InvoiceDto,
   type ItemDto,
   type PaymentDto,
@@ -95,6 +96,7 @@ export function InvoicesPage(): React.JSX.Element {
   const [contacts, setContacts] = React.useState<ContactDto[]>([]);
   const [items, setItems] = React.useState<ItemDto[]>([]);
   const [treasuries, setTreasuries] = React.useState<TreasuryAccountDto[]>([]);
+  const [costCenters, setCostCenters] = React.useState<CostCenterDto[]>([]);
   const [filterDocType, setFilterDocType] = React.useState<'all' | 'invoice' | 'credit_note'>('all');
   const [loading, setLoading] = React.useState(true);
 
@@ -102,6 +104,7 @@ export function InvoicesPage(): React.JSX.Element {
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [invoiceType, setInvoiceType] = React.useState<'b2b' | 'b2c'>('b2b');
   const [contactId, setContactId] = React.useState<string | null>(null);
+  const [costCenterId, setCostCenterId] = React.useState('');
   const [issueDate, setIssueDate] = React.useState(() => new Date().toISOString().slice(0, 10));
   const [dueDate, setDueDate] = React.useState('');
   const [notesAr, setNotesAr] = React.useState('');
@@ -138,8 +141,12 @@ export function InvoicesPage(): React.JSX.Element {
       setItems(itemRes.items);
 
       if (hasPermission('accounting.view') && hasFeature('accounting_core')) {
-        const trRes = await tenantApi.listTreasuries().catch(() => ({ treasuries: [] }));
+        const [trRes, ccRes] = await Promise.all([
+          tenantApi.listTreasuries().catch(() => ({ treasuries: [] })),
+          tenantApi.listCostCenters({ is_active: true }).catch(() => ({ cost_centers: [] })),
+        ]);
         setTreasuries(trRes.treasuries);
+        setCostCenters(ccRes.cost_centers);
         if (trRes.treasuries[0]) {
           setPayTreasuryId((prev) => prev || trRes.treasuries[0]!.id);
         }
@@ -215,6 +222,7 @@ export function InvoicesPage(): React.JSX.Element {
     try {
       const res = await tenantApi.createInvoice({
         contact_id: contactId,
+        ...(costCenterId ? { cost_center_id: costCenterId } : {}),
         invoice_type: invoiceType,
         issue_date: issueDate,
         due_date: dueDate || undefined,
@@ -575,10 +583,25 @@ export function InvoicesPage(): React.JSX.Element {
 
               <SmartLineItemsGrid rows={rows} onChange={setRows} currency={currency} locale={locale} />
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div className="space-y-1.5">
                   <Label>{isAr ? 'تاريخ الاستحقاق' : 'Due Date'}</Label>
                   <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} dir="ltr" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>{isAr ? 'مركز التكلفة (اختياري)' : 'Cost Center (Optional)'}</Label>
+                  <select
+                    value={costCenterId}
+                    onChange={(e) => setCostCenterId(e.target.value)}
+                    className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
+                  >
+                    <option value="">{isAr ? 'بدون مركز تكلفة' : 'None'}</option>
+                    {costCenters.map((cc) => (
+                      <option key={cc.id} value={cc.id}>
+                        {cc.code} — {isAr ? cc.name_ar : cc.name_en}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="space-y-1.5">
                   <Label>{isAr ? 'ملاحظات الفاتورة' : 'Invoice Notes'}</Label>

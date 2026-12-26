@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\V1\SuperAdmin\TenantController as SuperAdminTenantC
 use App\Http\Controllers\Api\V1\Tenant\Accounting\AccountController as TenantAccountController;
 use App\Http\Controllers\Api\V1\Tenant\Accounting\AccountingOverviewController as TenantAccountingOverviewController;
 use App\Http\Controllers\Api\V1\Tenant\Accounting\AccountingPeriodController as TenantAccountingPeriodController;
+use App\Http\Controllers\Api\V1\Tenant\Accounting\CostCenterController as TenantCostCenterController;
 use App\Http\Controllers\Api\V1\Tenant\Accounting\JournalEntryController as TenantJournalEntryController;
 use App\Http\Controllers\Api\V1\Tenant\Accounting\PartnerController as TenantPartnerController;
 use App\Http\Controllers\Api\V1\Tenant\Accounting\TaxRateController as TenantTaxRateController;
@@ -46,6 +47,7 @@ use App\Http\Controllers\Api\V1\Tenant\Operations\ItemController as TenantItemCo
 use App\Http\Controllers\Api\V1\Tenant\Operations\ModifierGroupController as TenantModifierGroupController;
 use App\Http\Controllers\Api\V1\Tenant\Operations\PaymentController as TenantPaymentController;
 use App\Http\Controllers\Api\V1\Tenant\Operations\QuoteController as TenantQuoteController;
+use App\Http\Controllers\Api\V1\Tenant\Pos\PosCashMovementController as TenantPosCashMovementController;
 use App\Http\Controllers\Api\V1\Tenant\Pos\PosDiningController as TenantPosDiningController;
 use App\Http\Controllers\Api\V1\Tenant\Pos\PosKdsController as TenantPosKdsController;
 use App\Http\Controllers\Api\V1\Tenant\Pos\PosOrderController as TenantPosOrderController;
@@ -55,6 +57,9 @@ use App\Http\Controllers\Api\V1\Tenant\Pos\PosSessionController as TenantPosSess
 use App\Http\Controllers\Api\V1\Tenant\Pos\PosSyncController as TenantPosSyncController;
 use App\Http\Controllers\Api\V1\Tenant\Print\DocumentPrintController as TenantDocumentPrintController;
 use App\Http\Controllers\Api\V1\Tenant\Print\PrintTemplateController as TenantPrintTemplateController;
+use App\Http\Controllers\Api\V1\Tenant\Purchasing\PurchaseBillController as TenantPurchaseBillController;
+use App\Http\Controllers\Api\V1\Tenant\Purchasing\PurchaseOrderController as TenantPurchaseOrderController;
+use App\Http\Controllers\Api\V1\Tenant\Purchasing\PurchaseReturnController as TenantPurchaseReturnController;
 use App\Http\Controllers\Api\V1\Tenant\Reports\FinancialReportController as TenantFinancialReportController;
 use App\Http\Controllers\Api\V1\Tenant\RoleController as TenantRoleController;
 use App\Http\Controllers\Api\V1\Tenant\SettingsController as TenantSettingsController;
@@ -424,6 +429,20 @@ Route::prefix('v1')->group(function (): void {
                         Route::post('/periods/{period}/unlock', [TenantAccountingPeriodController::class, 'unlock'])
                             ->middleware('tenant.permission:accounting.periods.lock')
                             ->name('periods.unlock');
+
+                        // Cost Centers (Phase 12B)
+                        Route::get('/cost-centers', [TenantCostCenterController::class, 'index'])
+                            ->middleware('tenant.permission:accounting.view')
+                            ->name('cost-centers.index');
+                        Route::post('/cost-centers', [TenantCostCenterController::class, 'store'])
+                            ->middleware('tenant.permission:accounting.cost_centers.manage')
+                            ->name('cost-centers.store');
+                        Route::put('/cost-centers/{costCenter}', [TenantCostCenterController::class, 'update'])
+                            ->middleware('tenant.permission:accounting.cost_centers.manage')
+                            ->name('cost-centers.update');
+                        Route::delete('/cost-centers/{costCenter}', [TenantCostCenterController::class, 'destroy'])
+                            ->middleware('tenant.permission:accounting.cost_centers.manage')
+                            ->name('cost-centers.destroy');
                     });
 
                 // Daily Operations Engine (Phase 6 — Catalog, Contacts, Quotes, ZATCA Invoices, Expenses, Payments)
@@ -644,6 +663,78 @@ Route::prefix('v1')->group(function (): void {
                             ->name('barcode-labels.pdf');
                     });
 
+                // Purchasing Cycle: Purchase Orders, Inventory Purchase Bills, Purchase Returns (Phase 12B)
+                Route::prefix('purchasing')
+                    ->name('purchasing.')
+                    ->middleware('tenant.feature:inventory')
+                    ->group(function (): void {
+                        // Purchase Orders
+                        Route::get('/orders', [TenantPurchaseOrderController::class, 'index'])
+                            ->middleware('tenant.permission:purchasing.view')
+                            ->name('orders.index');
+                        Route::post('/orders', [TenantPurchaseOrderController::class, 'store'])
+                            ->middleware('tenant.permission:purchasing.manage')
+                            ->name('orders.store');
+                        Route::get('/orders/{order}', [TenantPurchaseOrderController::class, 'show'])
+                            ->middleware('tenant.permission:purchasing.view')
+                            ->name('orders.show');
+                        Route::put('/orders/{order}', [TenantPurchaseOrderController::class, 'update'])
+                            ->middleware('tenant.permission:purchasing.manage')
+                            ->name('orders.update');
+                        Route::delete('/orders/{order}', [TenantPurchaseOrderController::class, 'destroy'])
+                            ->middleware('tenant.permission:purchasing.manage')
+                            ->name('orders.destroy');
+                        Route::post('/orders/{order}/approve', [TenantPurchaseOrderController::class, 'approve'])
+                            ->middleware('tenant.permission:purchasing.manage')
+                            ->name('orders.approve');
+                        Route::post('/orders/{order}/cancel', [TenantPurchaseOrderController::class, 'cancel'])
+                            ->middleware('tenant.permission:purchasing.manage')
+                            ->name('orders.cancel');
+                        Route::post('/orders/{order}/convert-to-bill', [TenantPurchaseOrderController::class, 'convertToBill'])
+                            ->middleware('tenant.permission:purchasing.manage')
+                            ->name('orders.convert-to-bill');
+
+                        // Inventory Purchase Bills
+                        Route::get('/bills', [TenantPurchaseBillController::class, 'index'])
+                            ->middleware('tenant.permission:purchasing.view')
+                            ->name('bills.index');
+                        Route::post('/bills', [TenantPurchaseBillController::class, 'store'])
+                            ->middleware('tenant.permission:purchasing.manage')
+                            ->name('bills.store');
+                        Route::get('/bills/{bill}', [TenantPurchaseBillController::class, 'show'])
+                            ->middleware('tenant.permission:purchasing.view')
+                            ->name('bills.show');
+                        Route::put('/bills/{bill}', [TenantPurchaseBillController::class, 'update'])
+                            ->middleware('tenant.permission:purchasing.manage')
+                            ->name('bills.update');
+                        Route::delete('/bills/{bill}', [TenantPurchaseBillController::class, 'destroy'])
+                            ->middleware('tenant.permission:purchasing.manage')
+                            ->name('bills.destroy');
+                        Route::post('/bills/{bill}/post', [TenantPurchaseBillController::class, 'post'])
+                            ->middleware('tenant.permission:purchasing.post')
+                            ->name('bills.post');
+                        Route::post('/bills/{bill}/cancel', [TenantPurchaseBillController::class, 'cancel'])
+                            ->middleware('tenant.permission:purchasing.manage')
+                            ->name('bills.cancel');
+
+                        // Purchase Returns
+                        Route::get('/returns', [TenantPurchaseReturnController::class, 'index'])
+                            ->middleware('tenant.permission:purchasing.view')
+                            ->name('returns.index');
+                        Route::post('/returns', [TenantPurchaseReturnController::class, 'store'])
+                            ->middleware('tenant.permission:purchasing.return')
+                            ->name('returns.store');
+                        Route::get('/returns/{return}', [TenantPurchaseReturnController::class, 'show'])
+                            ->middleware('tenant.permission:purchasing.view')
+                            ->name('returns.show');
+                        Route::post('/returns/{return}/post', [TenantPurchaseReturnController::class, 'post'])
+                            ->middleware('tenant.permission:purchasing.return')
+                            ->name('returns.post');
+                        Route::post('/returns/{return}/cancel', [TenantPurchaseReturnController::class, 'cancel'])
+                            ->middleware('tenant.permission:purchasing.return')
+                            ->name('returns.cancel');
+                    });
+
                 // Dual POS Engine: Retail + F&B + Offline Sync + KDS (Phase 7)
                 Route::prefix('pos')
                     ->name('pos.')
@@ -695,6 +786,14 @@ Route::prefix('v1')->group(function (): void {
                         Route::post('/sessions/{session}/close', [TenantPosSessionController::class, 'close'])
                             ->middleware('tenant.permission:pos.sessions.manage')
                             ->name('sessions.close');
+
+                        // POS Shift Cash In / Cash Out Movements (Phase 12B)
+                        Route::get('/sessions/{session}/cash-movements', [TenantPosCashMovementController::class, 'index'])
+                            ->middleware('tenant.permission:pos.access')
+                            ->name('sessions.cash-movements.index');
+                        Route::post('/sessions/{session}/cash-movements', [TenantPosCashMovementController::class, 'store'])
+                            ->middleware('tenant.permission:pos.cash_movements.manage')
+                            ->name('sessions.cash-movements.store');
 
                         // POS Orders (Create, Hold, Complete Held, Void Held, Manager PIN Refund)
                         Route::get('/orders', [TenantPosOrderController::class, 'index'])
@@ -812,6 +911,12 @@ Route::prefix('v1')->group(function (): void {
                         Route::get('/reports/{reportType}/pdf', [TenantDocumentPrintController::class, 'reportPdf'])
                             ->middleware(['tenant.permission:reports.export', 'throttle:heavy-io'])
                             ->name('reports.pdf');
+                        Route::get('/purchase-orders/{purchaseOrder}/pdf', [TenantDocumentPrintController::class, 'purchaseOrderPdf'])
+                            ->middleware(['tenant.feature:inventory', 'tenant.permission:purchasing.view', 'throttle:heavy-io'])
+                            ->name('purchase-orders.pdf');
+                        Route::get('/purchase-bills/{purchaseBill}/pdf', [TenantDocumentPrintController::class, 'purchaseBillPdf'])
+                            ->middleware(['tenant.feature:inventory', 'tenant.permission:purchasing.view', 'throttle:heavy-io'])
+                            ->name('purchase-bills.pdf');
                     });
 
                 // Smart Excel Import (Dry-Run Validation + Queue) & Styled RTL Export (Phase 8)

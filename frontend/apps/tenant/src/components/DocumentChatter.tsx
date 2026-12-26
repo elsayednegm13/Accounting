@@ -22,7 +22,10 @@ export interface DocumentChatterProps {
     | 'contact'
     | 'item'
     | 'stock_transfer'
-    | 'stocktake';
+    | 'stocktake'
+    | 'purchase_order'
+    | 'purchase_bill'
+    | 'purchase_return';
   entityId: string;
   isReadOnly?: boolean;
   canUploadFiles?: boolean;

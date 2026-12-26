@@ -66,6 +66,7 @@ class PosOrder extends Model
         'manager_approved_by',
         'override_reason',
         'notes',
+        'offline_stock_warning',
     ];
 
     protected $attributes = [

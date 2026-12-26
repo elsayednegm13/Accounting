@@ -27,9 +27,9 @@ class FinancialReportService
      *
      * @return array<string, mixed>
      */
-    public function getIncomeStatement(string $fromDate, string $toDate, ?string $branchId = null): array
+    public function getIncomeStatement(string $fromDate, string $toDate, ?string $branchId = null, ?string $costCenterId = null): array
     {
-        return $this->rememberReport('income_statement', [$fromDate, $toDate, $branchId], function () use ($fromDate, $toDate, $branchId): array {
+        return $this->rememberReport('income_statement', [$fromDate, $toDate, $branchId, $costCenterId], function () use ($fromDate, $toDate, $branchId, $costCenterId): array {
             /** @var Tenant $tenant */
             $tenant = $this->tenantContext->tenant();
 
@@ -43,6 +43,10 @@ class FinancialReportService
 
             if ($branchId !== null && $branchId !== '') {
                 $query->whereRaw('COALESCE(jel.branch_id, je.branch_id) = ?', [$branchId]);
+            }
+
+            if ($costCenterId !== null && $costCenterId !== '') {
+                $query->where('jel.cost_center_id', $costCenterId);
             }
 
             $rows = $query
@@ -117,6 +121,7 @@ class FinancialReportService
                 'from_date' => $fromDate,
                 'to_date' => $toDate,
                 'branch_id' => $branchId ?: null,
+                'cost_center_id' => $costCenterId ?: null,
                 'revenues' => $revenues,
                 'total_revenue' => $totalRevenue,
                 'cogs_lines' => $cogsLines,
@@ -608,6 +613,65 @@ class FinancialReportService
                 }
             }
 
+            // 4. Posted Inventory Purchase Bills (Input VAT)
+            $purchaseBillLinesQuery = DB::connection('pgsql')
+                ->table('purchase_bill_lines as pbl')
+                ->join('purchase_bills as pb', 'pb.id', '=', 'pbl.purchase_bill_id')
+                ->leftJoin('tax_rates as tr', 'tr.id', '=', 'pbl.tax_rate_id')
+                ->whereIn('pb.status', ['posted', 'partially_paid', 'paid'])
+                ->whereBetween('pb.bill_date', [$fromDate, $toDate]);
+
+            if ($branchId !== null && $branchId !== '') {
+                $purchaseBillLinesQuery->where('pb.branch_id', $branchId);
+            }
+
+            foreach ($purchaseBillLinesQuery->select(['pbl.tax_rate', 'pbl.taxable_amount', 'pbl.tax_amount', 'tr.category as tax_category'])->get() as $line) {
+                $rate = $this->scale((string) $line->tax_rate);
+                $taxable = $this->scale((string) $line->taxable_amount);
+                $vat = $this->scale((string) $line->tax_amount);
+
+                if (bccomp($rate, '0.0000', 4) > 0) {
+                    $standardPurchasesTaxable = bcadd($standardPurchasesTaxable, $taxable, 4);
+                    $standardPurchasesVat = bcadd($standardPurchasesVat, $vat, 4);
+                } elseif ($line->tax_category === 'exempt') {
+                    $exemptPurchasesTaxable = bcadd($exemptPurchasesTaxable, $taxable, 4);
+                } else {
+                    $zeroRatedPurchasesTaxable = bcadd($zeroRatedPurchasesTaxable, $taxable, 4);
+                }
+            }
+
+            // 5. Posted Purchase Returns (Reverses Input VAT)
+            $purchaseReturnLinesQuery = DB::connection('pgsql')
+                ->table('purchase_return_lines as prl')
+                ->join('purchase_returns as pr', 'pr.id', '=', 'prl.purchase_return_id')
+                ->leftJoin('tax_rates as tr', 'tr.id', '=', 'prl.tax_rate_id')
+                ->where('pr.status', 'posted')
+                ->whereBetween('pr.return_date', [$fromDate, $toDate]);
+
+            if ($branchId !== null && $branchId !== '') {
+                $purchaseReturnLinesQuery->where('pr.branch_id', $branchId);
+            }
+
+            $purchaseReturnsTaxable = '0.0000';
+            $purchaseReturnsVat = '0.0000';
+            foreach ($purchaseReturnLinesQuery->select(['prl.tax_rate', 'prl.taxable_amount', 'prl.tax_amount', 'tr.category as tax_category'])->get() as $line) {
+                $rate = $this->scale((string) $line->tax_rate);
+                $taxable = $this->scale((string) $line->taxable_amount);
+                $vat = $this->scale((string) $line->tax_amount);
+
+                $purchaseReturnsTaxable = bcadd($purchaseReturnsTaxable, $taxable, 4);
+                $purchaseReturnsVat = bcadd($purchaseReturnsVat, $vat, 4);
+
+                if (bccomp($rate, '0.0000', 4) > 0) {
+                    $standardPurchasesTaxable = bcsub($standardPurchasesTaxable, $taxable, 4);
+                    $standardPurchasesVat = bcsub($standardPurchasesVat, $vat, 4);
+                } elseif ($line->tax_category === 'exempt') {
+                    $exemptPurchasesTaxable = bcsub($exemptPurchasesTaxable, $taxable, 4);
+                } else {
+                    $zeroRatedPurchasesTaxable = bcsub($zeroRatedPurchasesTaxable, $taxable, 4);
+                }
+            }
+
             $totalPurchasesTaxable = bcadd(
                 bcadd($standardPurchasesTaxable, $zeroRatedPurchasesTaxable, 4),
                 $exemptPurchasesTaxable,
@@ -650,6 +714,10 @@ class FinancialReportService
                     'standard_rated' => [
                         'taxable_amount' => $standardPurchasesTaxable,
                         'vat_amount' => $standardPurchasesVat,
+                    ],
+                    'purchase_returns' => [
+                        'taxable_amount' => $purchaseReturnsTaxable,
+                        'vat_amount' => $purchaseReturnsVat,
                     ],
                     'zero_rated' => [
                         'taxable_amount' => $zeroRatedPurchasesTaxable,
@@ -884,6 +952,9 @@ class FinancialReportService
             'credit_note' => ['ar' => 'إشعارات دائنة ومرتجعات', 'en' => 'Credit Notes & Returns'],
             'expense' => ['ar' => 'مصروفات تشغيلية مباشرة', 'en' => 'Direct Operating Expenses'],
             'pos_session' => ['ar' => 'مبيعات نقاط البيع (الكاشير)', 'en' => 'POS Shift Collections'],
+            'pos_cash_movement' => ['ar' => 'إيداعات وسحوبات درج الكاشير', 'en' => 'POS Drawer Cash In / Out'],
+            'purchase_bill' => ['ar' => 'مشتريات مخزنية نقدية', 'en' => 'Cash Inventory Purchases'],
+            'purchase_return' => ['ar' => 'استردادات مرتجعات المشتريات', 'en' => 'Purchase Return Refunds'],
             'partner_contribution' => ['ar' => 'إيداعات ومساهمات الشركاء', 'en' => 'Partner Contributions'],
             'partner_withdrawal' => ['ar' => 'مسحوبات الشركاء', 'en' => 'Partner Withdrawals'],
             'opening' => ['ar' => 'أرصدة افتتاحية وتمويل تأسيسي', 'en' => 'Opening Capital & Balances'],

@@ -10,6 +10,7 @@ use App\Models\ChatChannel;
 use App\Models\CompanyPartner;
 use App\Models\Contact;
 use App\Models\ContactLead;
+use App\Models\CostCenter;
 use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\Item;
@@ -24,6 +25,8 @@ use App\Models\PlatformSubscription;
 use App\Models\PosDiningArea;
 use App\Models\PosRegister;
 use App\Models\PosTable;
+use App\Models\PurchaseBill;
+use App\Models\PurchaseOrder;
 use App\Models\Quote;
 use App\Models\SuperAdmin;
 use App\Models\SuperAdminNotification;
@@ -49,6 +52,8 @@ use App\Services\Platform\PlatformMailService;
 use App\Services\Platform\SuperAdminNotificationService;
 use App\Services\Platform\SupportTicketService;
 use App\Services\Pos\PosPinService;
+use App\Services\Purchasing\PurchaseBillService;
+use App\Services\Purchasing\PurchaseOrderService;
 use App\Services\TenantHub\ChatService;
 use App\Services\TenantHub\TenantRbacService;
 use Illuminate\Database\Seeder;
@@ -607,6 +612,70 @@ class DatabaseSeeder extends Seeder
                         ['component_item_id' => $sunmi->id, 'quantity' => '1'],
                         ['component_item_id' => $uniform->id, 'quantity' => '2'],
                     ], $ofoqOwner);
+                }
+            }
+
+            // Seed Phase 12B Cost Centers & Purchasing Cycle Demo on ofoq-trading
+            $ccRetail = CostCenter::query()->firstOrCreate(
+                ['code' => 'CC-RETAIL'],
+                [
+                    'name_ar' => 'معارض البيع بالتجزئة',
+                    'name_en' => 'Retail Showrooms',
+                    'branch_id' => $mainBranch?->id,
+                    'description' => 'مركز تكلفة معارض التجزئة ونقاط البيع',
+                    'is_active' => true,
+                ]
+            );
+            CostCenter::query()->firstOrCreate(
+                ['code' => 'CC-ONLINE'],
+                [
+                    'name_ar' => 'المتجر الإلكتروني والتوصيل',
+                    'name_en' => 'E-Commerce & Delivery',
+                    'branch_id' => $jeddahBranch->id,
+                    'description' => 'مركز تكلفة المبيعات الرقمية والتجارة الإلكترونية',
+                    'is_active' => true,
+                ]
+            );
+
+            $demoSupplier = Contact::query()->where('code', 'SUPP-0001')->first();
+            $sunmiItem = Item::query()->where('sku', 'PRD-001')->first();
+            if ($demoSupplier !== null && $sunmiItem !== null && ! PurchaseOrder::query()->exists()) {
+                /** @var PurchaseOrderService $poService */
+                $poService = app(PurchaseOrderService::class);
+                $demoPo = $poService->create([
+                    'branch_id' => $mainBranch?->id,
+                    'contact_id' => $demoSupplier->id,
+                    'cost_center_id' => $ccRetail->id,
+                    'order_date' => now()->toDateString(),
+                    'expected_date' => now()->addDays(5)->toDateString(),
+                    'notes' => 'أمر شراء تجريبي لتعزيز مخزون أجهزة نقاط البيع',
+                    'lines' => [
+                        [
+                            'item_id' => $sunmiItem->id,
+                            'description' => $sunmiItem->name_ar,
+                            'quantity' => '10',
+                            'unit_cost' => '740',
+                            'tax_rate_id' => $vat15?->id,
+                        ],
+                    ],
+                ], $ofoqOwner);
+                $poService->approve($demoPo, $ofoqOwner);
+
+                if (! PurchaseBill::query()->exists()) {
+                    /** @var PurchaseBillService $billService */
+                    $billService = app(PurchaseBillService::class);
+                    $demoBill = $poService->convertToPurchaseBill($demoPo, [
+                        'supplier_invoice_number' => 'SUP-INV-2026-88',
+                        'payment_source' => PurchaseBill::SOURCE_PAYABLE,
+                        'bill_date' => now()->toDateString(),
+                        'lines' => [
+                            [
+                                'purchase_order_line_id' => $demoPo->lines->first()?->id,
+                                'quantity' => '5',
+                            ],
+                        ],
+                    ], $ofoqOwner, $billService);
+                    $billService->post($demoBill, $ofoqOwner);
                 }
             }
         });

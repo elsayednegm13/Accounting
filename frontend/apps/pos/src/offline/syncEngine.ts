@@ -85,6 +85,7 @@ export async function downloadSnapshot(
 
       await setKvState(db, 'tax_profile', snapshot.tenant_tax_profile);
       await setKvState(db, 'thermal_template', snapshot.thermal_template ?? null);
+      await setKvState(db, 'counter_accounts', snapshot.counter_accounts ?? []);
       await setKvState(db, 'registers', snapshot.registers);
       await setKvState(db, 'active_register', snapshot.active_register);
       await setKvState(db, 'open_session', snapshot.open_session);

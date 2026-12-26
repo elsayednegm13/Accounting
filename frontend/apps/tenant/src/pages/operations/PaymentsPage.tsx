@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Plus } from 'lucide-react';
 import { formatHumanDate, normalizeAppLocale } from '@accounting/shared';
 import {
@@ -32,6 +33,7 @@ import {
   type ExpenseDto,
   type InvoiceDto,
   type PaymentDto,
+  type PurchaseBillDto,
   type TreasuryAccountDto,
 } from '../../lib/api';
 
@@ -40,6 +42,8 @@ export function PaymentsPage(): React.JSX.Element {
   const isAr = direction === 'rtl';
   const appLocale = normalizeAppLocale(direction);
   const locale = isAr ? 'ar-SA' : 'en-US';
+  const [searchParams] = useSearchParams();
+  const preselectedPurchaseBillId = searchParams.get('purchase_bill_id') ?? '';
   const { bootstrap, hasPermission, hasFeature, isReadOnly } = useTenantAuth();
   const currency = asGccCurrency(bootstrap?.tenant.currency);
   const canManage = hasPermission('operations.payments.manage') && !isReadOnly;
@@ -50,6 +54,7 @@ export function PaymentsPage(): React.JSX.Element {
   const [contacts, setContacts] = React.useState<ContactDto[]>([]);
   const [openInvoices, setOpenInvoices] = React.useState<InvoiceDto[]>([]);
   const [openBills, setOpenBills] = React.useState<ExpenseDto[]>([]);
+  const [openPurchaseBills, setOpenPurchaseBills] = React.useState<PurchaseBillDto[]>([]);
   const [treasuries, setTreasuries] = React.useState<TreasuryAccountDto[]>([]);
   const [loading, setLoading] = React.useState(true);
 
@@ -58,6 +63,7 @@ export function PaymentsPage(): React.JSX.Element {
   const [payDir, setPayDir] = React.useState<'inbound' | 'outbound'>('inbound');
   const [invoiceId, setInvoiceId] = React.useState('');
   const [expenseId, setExpenseId] = React.useState('');
+  const [purchaseBillId, setPurchaseBillId] = React.useState('');
   const [contactId, setContactId] = React.useState('');
   const [treasuryId, setTreasuryId] = React.useState('');
   const [method, setMethod] = React.useState<PaymentDto['payment_method']>('bank_transfer');
@@ -70,11 +76,14 @@ export function PaymentsPage(): React.JSX.Element {
   const loadAll = React.useCallback(async () => {
     setLoading(true);
     try {
-      const [payRes, contRes, invRes, expRes] = await Promise.all([
+      const [payRes, contRes, invRes, expRes, pbRes] = await Promise.all([
         tenantApi.listPayments(),
         tenantApi.listContacts(),
         tenantApi.listInvoices().catch(() => ({ invoices: [] })),
         tenantApi.listExpenses().catch(() => ({ expenses: [] })),
+        hasFeature('inventory') && hasPermission('purchasing.view')
+          ? tenantApi.listPurchaseBills().catch(() => ({ bills: [] }))
+          : Promise.resolve({ bills: [] }),
       ]);
       setPayments(payRes.payments);
       setSummary(payRes.summary);
@@ -89,6 +98,21 @@ export function PaymentsPage(): React.JSX.Element {
           (e) => e.payment_source === 'payable' && (e.status === 'posted' || e.status === 'partially_paid')
         )
       );
+      const openPbs = pbRes.bills.filter(
+        (b) => b.payment_source === 'payable' && (b.status === 'posted' || b.status === 'partially_paid') && Number(b.balance_due) > 0
+      );
+      setOpenPurchaseBills(openPbs);
+      if (preselectedPurchaseBillId) {
+        const target = openPbs.find((b) => b.id === preselectedPurchaseBillId);
+        if (target) {
+          setPayDir('outbound');
+          setPurchaseBillId(target.id);
+          setExpenseId('');
+          setContactId(target.contact_id);
+          setAmount(target.balance_due);
+          setDialogOpen(true);
+        }
+      }
 
       if (hasPermission('accounting.view') && hasFeature('accounting_core')) {
         const trRes = await tenantApi.listTreasuries().catch(() => ({ treasuries: [] }));
@@ -116,6 +140,7 @@ export function PaymentsPage(): React.JSX.Element {
         direction: payDir,
         invoice_id: payDir === 'inbound' && invoiceId ? invoiceId : null,
         expense_id: payDir === 'outbound' && expenseId ? expenseId : null,
+        purchase_bill_id: payDir === 'outbound' && purchaseBillId ? purchaseBillId : null,
         contact_id: contactId || null,
         treasury_account_id: treasuryId,
         payment_method: method,
@@ -128,6 +153,7 @@ export function PaymentsPage(): React.JSX.Element {
       setDialogOpen(false);
       setInvoiceId('');
       setExpenseId('');
+      setPurchaseBillId('');
       setAmount('');
       setReference('');
       setNotes('');
@@ -175,7 +201,7 @@ export function PaymentsPage(): React.JSX.Element {
       header: isAr ? 'المستند المرتبط' : 'Linked Doc',
       cell: (r) => (
         <span className="font-mono text-xs text-ink-secondary">
-          {r.invoice?.invoice_number ?? r.expense?.expense_number ?? '—'}
+          {r.invoice?.invoice_number ?? r.purchase_bill?.bill_number ?? r.expense?.expense_number ?? '—'}
         </span>
       ),
     },
@@ -282,6 +308,7 @@ export function PaymentsPage(): React.JSX.Element {
                       setPayDir(e.target.value as 'inbound' | 'outbound');
                       setInvoiceId('');
                       setExpenseId('');
+                      setPurchaseBillId('');
                     }}
                     className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
                   >
@@ -330,32 +357,61 @@ export function PaymentsPage(): React.JSX.Element {
                   </select>
                 </div>
               ) : (
-                <div className="space-y-1.5">
-                  <Label>{isAr ? 'ربط بفاتورة مورد مفتوحة (اختياري)' : 'Link Open Supplier Bill (Optional)'}</Label>
-                  <select
-                    value={expenseId}
-                    onChange={(e) => {
-                      const id = e.target.value;
-                      setExpenseId(id);
-                      const bill = openBills.find((b) => b.id === id);
-                      if (bill) {
-                        if (bill.contact_id) setContactId(bill.contact_id);
-                        setAmount(bill.balance_due);
-                      }
-                    }}
-                    className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
-                  >
-                    <option value="">{isAr ? 'سداد عام على حساب المورد' : 'General supplier payment'}</option>
-                    {openBills.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.expense_number} — {b.contact?.name_ar} ({isAr ? 'متبقي' : 'Due'}: {b.balance_due})
-                      </option>
-                    ))}
-                  </select>
+                <div className="space-y-3">
+                  {openPurchaseBills.length > 0 && (
+                    <div className="space-y-1.5">
+                      <Label>{isAr ? 'ربط بفاتورة مشتريات مخزنية مفتوحة (اختياري)' : 'Link Open Inventory Purchase Bill (Optional)'}</Label>
+                      <select
+                        value={purchaseBillId}
+                        onChange={(e) => {
+                          const id = e.target.value;
+                          setPurchaseBillId(id);
+                          if (id) setExpenseId('');
+                          const pb = openPurchaseBills.find((b) => b.id === id);
+                          if (pb) {
+                            setContactId(pb.contact_id);
+                            setAmount(pb.balance_due);
+                          }
+                        }}
+                        className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
+                      >
+                        <option value="">{isAr ? '— بدون ربط بفاتورة مشتريات —' : '— None —'}</option>
+                        {openPurchaseBills.map((pb) => (
+                          <option key={pb.id} value={pb.id}>
+                            {pb.bill_number} — {pb.contact?.name_ar} ({isAr ? 'متبقي' : 'Due'}: {pb.balance_due})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  <div className="space-y-1.5">
+                    <Label>{isAr ? 'ربط بفاتورة مصروفات مفتوحة (اختياري)' : 'Link Open Expense Bill (Optional)'}</Label>
+                    <select
+                      value={expenseId}
+                      onChange={(e) => {
+                        const id = e.target.value;
+                        setExpenseId(id);
+                        if (id) setPurchaseBillId('');
+                        const bill = openBills.find((b) => b.id === id);
+                        if (bill) {
+                          if (bill.contact_id) setContactId(bill.contact_id);
+                          setAmount(bill.balance_due);
+                        }
+                      }}
+                      className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
+                    >
+                      <option value="">{isAr ? 'سداد عام على حساب المورد' : 'General supplier payment'}</option>
+                      {openBills.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.expense_number} — {b.contact?.name_ar} ({isAr ? 'متبقي' : 'Due'}: {b.balance_due})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               )}
 
-              {!invoiceId && !expenseId && (
+              {!invoiceId && !expenseId && !purchaseBillId && (
                 <div className="space-y-1.5">
                   <Label>{isAr ? 'العميل / المورد *' : 'Contact *'}</Label>
                   <select

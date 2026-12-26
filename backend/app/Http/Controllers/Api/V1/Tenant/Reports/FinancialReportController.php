@@ -20,6 +20,7 @@ class FinancialReportController extends Controller
             'from_date' => ['nullable', 'date_format:Y-m-d'],
             'to_date' => ['nullable', 'date_format:Y-m-d'],
             'branch_id' => ['nullable', 'uuid'],
+            'cost_center_id' => ['nullable', 'uuid'],
         ]);
 
         $fromDate = $validated['from_date'] ?? now()->startOfYear()->toDateString();
@@ -29,6 +30,7 @@ class FinancialReportController extends Controller
             fromDate: $fromDate,
             toDate: $toDate,
             branchId: $validated['branch_id'] ?? null,
+            costCenterId: $validated['cost_center_id'] ?? null,
         );
 
         return ApiResponse::success($report, 'Income statement generated.');

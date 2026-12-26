@@ -7,6 +7,7 @@ use App\Models\Contact;
 use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\Item;
+use App\Models\PurchaseBill;
 use App\Models\Tenant;
 use App\Services\Accounting\AccountingMetricsService;
 use App\Services\Reports\FinancialReportService;
@@ -22,6 +23,7 @@ class ExcelExportService
     public const DATASETS = [
         'invoices',
         'expenses',
+        'purchase_bills',
         'contacts',
         'items',
         'trial_balance',
@@ -58,6 +60,7 @@ class ExcelExportService
         [$title, $headers, $rows, $numericColumns] = match ($dataset) {
             'invoices' => $this->buildInvoicesExport($fromDate, $toDate, $branchId, $locale),
             'expenses' => $this->buildExpensesExport($fromDate, $toDate, $branchId, $locale),
+            'purchase_bills' => $this->buildPurchaseBillsExport($fromDate, $toDate, $branchId, $locale),
             'contacts' => $this->buildContactsExport($locale),
             'items' => $this->buildItemsExport($locale),
             'trial_balance' => $this->buildTrialBalanceExport($fromDate, $toDate, $locale),
@@ -159,6 +162,46 @@ class ExcelExportService
         }
 
         return [$locale === 'ar' ? 'الفواتير' : 'Invoices', $headers, $rows, [7, 8, 9, 10, 11]];
+    }
+
+    /**
+     * @return array{0: string, 1: list<string>, 2: list<list<mixed>>, 3: list<int>}
+     */
+    private function buildPurchaseBillsExport(string $fromDate, string $toDate, ?string $branchId, string $locale): array
+    {
+        $query = PurchaseBill::query()
+            ->with(['contact:id,name_ar,name_en,vat_number', 'branch:id,name_ar,name_en'])
+            ->whereBetween('bill_date', [$fromDate, $toDate])
+            ->orderByDesc('bill_date');
+
+        if ($branchId !== null) {
+            $query->where('branch_id', $branchId);
+        }
+
+        $headers = $locale === 'ar'
+            ? ['رقم الفاتورة', 'رقم فاتورة المورد', 'التاريخ', 'الفرع', 'المورد', 'مصدر السداد', 'الحالة', 'الصافي الخاضع للضريبة', 'ضريبة المدخلات', 'الإجمالي', 'المدفوع', 'المرتجع', 'المتبقي']
+            : ['Bill No', 'Supplier Ref', 'Bill Date', 'Branch', 'Supplier', 'Payment Source', 'Status', 'Taxable Amount', 'Input VAT', 'Total', 'Paid', 'Returned', 'Balance Due'];
+
+        $rows = [];
+        foreach ($query->get() as $bill) {
+            $rows[] = [
+                $bill->bill_number,
+                $bill->supplier_invoice_number ?? '',
+                $bill->bill_date?->format('Y-m-d'),
+                $locale === 'ar' ? ($bill->branch?->name_ar ?? '') : ($bill->branch?->name_en ?? ''),
+                $locale === 'ar' ? ($bill->contact?->name_ar ?? '') : ($bill->contact?->name_en ?? ''),
+                $bill->payment_source,
+                $bill->status,
+                bcadd((string) $bill->taxable_amount, '0', 2),
+                bcadd((string) $bill->tax_total, '0', 2),
+                bcadd((string) $bill->total, '0', 2),
+                bcadd((string) $bill->paid_amount, '0', 2),
+                bcadd((string) $bill->returned_amount, '0', 2),
+                bcadd((string) $bill->balance_due, '0', 2),
+            ];
+        }
+
+        return [$locale === 'ar' ? 'فواتير المشتريات' : 'Purchase Bills', $headers, $rows, [8, 9, 10, 11, 12, 13]];
     }
 
     /**

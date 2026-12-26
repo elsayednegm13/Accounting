@@ -31,6 +31,7 @@ class InvoiceController extends Controller
         $query = Invoice::query()
             ->with([
                 'contact:id,code,name_ar,name_en,vat_number',
+                'costCenter:id,code,name_ar,name_en',
                 'journalEntry:id,entry_number,status',
                 'originalInvoice:id,invoice_number',
             ])
@@ -73,6 +74,7 @@ class InvoiceController extends Controller
 
         $validated = $request->validate([
             'branch_id' => ['nullable', 'uuid'],
+            'cost_center_id' => ['nullable', 'uuid'],
             'contact_id' => ['required', 'uuid'],
             'invoice_type' => ['required', 'string', Rule::in([Invoice::TYPE_B2B, Invoice::TYPE_B2C])],
             'issue_date' => ['required', 'date'],
@@ -138,6 +140,7 @@ class InvoiceController extends Controller
             'branch_id' => ['nullable', 'uuid'],
             'contact_id' => ['sometimes', 'uuid'],
             'invoice_type' => ['sometimes', 'string', Rule::in([Invoice::TYPE_B2B, Invoice::TYPE_B2C])],
+            'cost_center_id' => ['nullable', 'uuid'],
             'issue_date' => ['sometimes', 'date'],
             'due_date' => ['nullable', 'date'],
             'notes_ar' => ['nullable', 'string', 'max:2000'],

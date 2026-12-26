@@ -6,6 +6,7 @@ use App\Core\Audit\AuditLogger;
 use App\Core\Http\ApiResponse;
 use App\Core\Tenancy\TenantContext;
 use App\Models\Account;
+use App\Models\PosCashMovement;
 use App\Models\PosOrder;
 use App\Models\PosRegister;
 use App\Models\PosSession;
@@ -150,10 +151,31 @@ class PosSessionService
             }
         }
 
+        $movements = PosCashMovement::query()
+            ->where('session_id', $session->id)
+            ->with(['counterAccount:id,code,name_ar,name_en', 'creator:id,name', 'approver:id,name'])
+            ->orderBy('created_at')
+            ->get();
+
+        $cashInTotal = '0.0000';
+        $cashOutTotal = '0.0000';
+        foreach ($movements as $mv) {
+            if ($mv->movement_type === PosCashMovement::TYPE_CASH_IN) {
+                $cashInTotal = bcadd($cashInTotal, (string) $mv->amount, 4);
+            } else {
+                $cashOutTotal = bcadd($cashOutTotal, (string) $mv->amount, 4);
+            }
+        }
+
         $netSales = bcsub($grossSales, $totalRefunds, 4);
         $netTax = bcsub($salesTax, $refundsTax, 4);
         $netCogs = bcsub($salesCogs, $refundsCogs, 4);
-        $expectedCash = bcadd((string) $session->opening_cash, $cashNet, 4);
+        // Expected cash in drawer = opening + net_cash_sales + cash_in - cash_out
+        $expectedCash = bcsub(
+            bcadd(bcadd((string) $session->opening_cash, $cashNet, 4), $cashInTotal, 4),
+            $cashOutTotal,
+            4
+        );
 
         return [
             'session_id' => $session->id,
@@ -161,6 +183,9 @@ class PosSessionService
             'status' => $session->status,
             'opened_at' => $session->opened_at?->toIso8601String(),
             'opening_cash' => (string) $session->opening_cash,
+            'cash_in_total' => $cashInTotal,
+            'cash_out_total' => $cashOutTotal,
+            'cash_movements' => $movements,
             'expected_cash' => $expectedCash,
             'gross_sales' => $grossSales,
             'sales_taxable' => $salesTaxable,
@@ -229,8 +254,16 @@ class PosSessionService
 
             $xReport = $this->buildXReport($locked);
             $expectedCash = (string) $xReport['expected_cash'];
+            $cashInTotal = (string) $xReport['cash_in_total'];
+            $cashOutTotal = (string) $xReport['cash_out_total'];
             $cashDifference = bcsub($cleanCounted, $expectedCash, 4);
-            $actualNetCash = bcsub($cleanCounted, (string) $locked->opening_cash, 4);
+            // Zero-double-count formula: net sales cash to post in Z-Report = counted - opening - cash_in + cash_out
+            // (= net_cash_sales + cash_difference), because cash_in & cash_out were already posted live to GL!
+            $actualNetCash = bcadd(
+                bcsub(bcsub($cleanCounted, (string) $locked->opening_cash, 4), $cashInTotal, 4),
+                $cashOutTotal,
+                4
+            );
 
             $journalId = null;
             $journalLines = $this->buildClosingJournalLines($locked->register, $xReport, $actualNetCash, $cashDifference, $locked->session_number);
@@ -255,6 +288,8 @@ class PosSessionService
                 'status' => PosSession::STATUS_CLOSED,
                 'closed_by' => $actor->id,
                 'closed_at' => now(),
+                'cash_in_total' => $cashInTotal,
+                'cash_out_total' => $cashOutTotal,
                 'expected_cash' => $expectedCash,
                 'counted_cash' => $cleanCounted,
                 'cash_difference' => $cashDifference,

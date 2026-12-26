@@ -45,6 +45,8 @@ final class TenantPermissions
 
     public const ACCOUNTING_PERIODS_LOCK = 'accounting.periods.lock';
 
+    public const ACCOUNTING_COST_CENTERS_MANAGE = 'accounting.cost_centers.manage';
+
     // Daily Operations permissions (Phase 6)
     public const OPERATIONS_ITEMS_VIEW = 'operations.items.view';
 
@@ -95,6 +97,8 @@ final class TenantPermissions
 
     public const POS_SUPERVISE = 'pos.supervise';
 
+    public const POS_CASH_MOVEMENTS_MANAGE = 'pos.cash_movements.manage';
+
     // Reports, Print Templates & Excel I/O permissions (Phase 8)
     public const REPORTS_VIEW = 'reports.view';
 
@@ -118,6 +122,15 @@ final class TenantPermissions
     public const INVENTORY_STOCKTAKE_MANAGE = 'inventory.stocktake.manage';
 
     public const INVENTORY_STOCKTAKE_POST = 'inventory.stocktake.post';
+
+    // Purchasing Cycle permissions (Phase 12B)
+    public const PURCHASING_VIEW = 'purchasing.view';
+
+    public const PURCHASING_MANAGE = 'purchasing.manage';
+
+    public const PURCHASING_POST = 'purchasing.post';
+
+    public const PURCHASING_RETURN = 'purchasing.return';
 
     /**
      * Structured permission registry grouped by module for UI matrices & validation.
@@ -233,6 +246,19 @@ final class TenantPermissions
                 ],
             ],
             [
+                'group' => 'purchasing',
+                'label_ar' => 'المشتريات المخزنية وأوامر الشراء',
+                'label_en' => 'Purchasing & Inventory Procurement',
+                'permissions' => [
+                    ['code' => self::PURCHASING_VIEW, 'label_ar' => 'عرض أوامر وفواتير ومرتجعات المشتريات', 'label_en' => 'View Purchase Orders, Bills & Returns'],
+                    ['code' => self::PURCHASING_MANAGE, 'label_ar' => 'إنشاء وتعديل واعتماد أوامر وفواتير المشتريات', 'label_en' => 'Create, Edit & Approve Purchasing Documents'],
+                    ['code' => self::PURCHASING_POST, 'label_ar' => 'ترحيل فواتير المشتريات واستلام المخزون', 'label_en' => 'Post Purchase Bills & Receive Inventory'],
+                    ['code' => self::PURCHASING_RETURN, 'label_ar' => 'إصدار وترحيل مرتجعات المشتريات', 'label_en' => 'Issue & Post Purchase Returns'],
+                    ['code' => self::ACCOUNTING_COST_CENTERS_MANAGE, 'label_ar' => 'إدارة مراكز التكلفة', 'label_en' => 'Manage Cost Centers'],
+                    ['code' => self::POS_CASH_MOVEMENTS_MANAGE, 'label_ar' => 'إيداع وسحب نقدي في درج الكاشير', 'label_en' => 'POS Drawer Cash In / Cash Out'],
+                ],
+            ],
+            [
                 'group' => 'reports_io',
                 'label_ar' => 'التقارير المالية وقوالب الطباعة و Excel',
                 'label_en' => 'Financial Reports, Print Studio & Excel I/O',
@@ -325,6 +351,11 @@ final class TenantPermissions
                     self::INVENTORY_TRANSFERS_MANAGE,
                     self::INVENTORY_STOCKTAKE_MANAGE,
                     self::INVENTORY_STOCKTAKE_POST,
+                    self::PURCHASING_VIEW,
+                    self::PURCHASING_MANAGE,
+                    self::PURCHASING_POST,
+                    self::PURCHASING_RETURN,
+                    self::ACCOUNTING_COST_CENTERS_MANAGE,
                 ],
             ],
             [
@@ -367,6 +398,10 @@ final class TenantPermissions
                     self::INVENTORY_MANAGE,
                     self::INVENTORY_TRANSFERS_MANAGE,
                     self::INVENTORY_STOCKTAKE_MANAGE,
+                    self::PURCHASING_VIEW,
+                    self::PURCHASING_MANAGE,
+                    self::PURCHASING_RETURN,
+                    self::POS_CASH_MOVEMENTS_MANAGE,
                 ],
             ],
             [
@@ -384,6 +419,7 @@ final class TenantPermissions
                     self::POS_SESSIONS_MANAGE,
                     self::POS_KDS_ACCESS,
                     self::POS_SELL,
+                    self::POS_CASH_MOVEMENTS_MANAGE,
                 ],
             ],
         ];

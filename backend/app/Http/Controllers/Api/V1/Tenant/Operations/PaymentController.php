@@ -25,6 +25,7 @@ class PaymentController extends Controller
                 'treasuryAccount:id,name_ar,name_en,type',
                 'invoice:id,invoice_number,status',
                 'expense:id,expense_number,status',
+                'purchaseBill:id,bill_number,status',
                 'journalEntry:id,entry_number,status',
             ])
             ->orderByDesc('payment_date')
@@ -90,11 +91,12 @@ class PaymentController extends Controller
             'notes' => ['nullable', 'string', 'max:1000'],
             'invoice_id' => ['nullable', 'uuid'],
             'expense_id' => ['nullable', 'uuid'],
+            'purchase_bill_id' => ['nullable', 'uuid'],
             'idempotency_key' => ['nullable', 'string', 'max:100'],
         ]);
 
-        if (empty($validated['invoice_id']) && empty($validated['expense_id']) && empty($validated['contact_id'])) {
-            return ApiResponse::error('contact_id, invoice_id, or expense_id is required.', 422);
+        if (empty($validated['invoice_id']) && empty($validated['expense_id']) && empty($validated['purchase_bill_id']) && empty($validated['contact_id'])) {
+            return ApiResponse::error('contact_id, invoice_id, expense_id, or purchase_bill_id is required.', 422);
         }
 
         $payment = $this->paymentService->recordPayment($validated, $actor, $request);

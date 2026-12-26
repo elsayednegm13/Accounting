@@ -22,6 +22,7 @@ class JournalEntryLine extends Model
         'line_number',
         'account_id',
         'branch_id',
+        'cost_center_id',
         'description',
         'debit',
         'credit',
@@ -68,5 +69,10 @@ class JournalEntryLine extends Model
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class, 'branch_id');
+    }
+
+    public function costCenter(): BelongsTo
+    {
+        return $this->belongsTo(CostCenter::class, 'cost_center_id');
     }
 }

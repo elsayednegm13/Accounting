@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  ArrowLeftRight,
   ChefHat,
   Clock,
   CreditCard,
@@ -20,7 +21,7 @@ import {
   WifiOff,
   FileBarChart2,
 } from 'lucide-react';
-import { calculateDocumentTotals, toDecimal } from '@accounting/shared';
+import { calculateDocumentTotals, formatHumanDate, toDecimal } from '@accounting/shared';
 import {
   Badge,
   Button,
@@ -35,6 +36,7 @@ import {
   notify,
   useAccountingUi,
 } from '@accounting/ui';
+import { CashMovementModal } from '../components/CashMovementModal';
 import { CheckoutModal } from '../components/CheckoutModal';
 import { ManagerPinModal } from '../components/ManagerPinModal';
 import { ModifiersModal } from '../components/ModifiersModal';
@@ -47,6 +49,7 @@ import {
   asGccCurrency,
   type PosCategoryDto,
   type PosContactDto,
+  type PosCounterAccountDto,
   type PosDiningAreaDto,
   type PosItemDto,
   type PosModifierOptionDto,
@@ -54,6 +57,7 @@ import {
   type PosTableDto,
 } from '../lib/api';
 import {
+  getKvState,
   getPosDb,
   type LocalHeldOrderRecord,
   type LocalReceiptRecord,
@@ -99,6 +103,7 @@ export function PosTerminalPage(): React.JSX.Element {
   const [diningAreas, setDiningAreas] = React.useState<PosDiningAreaDto[]>([]);
   const [tables, setTables] = React.useState<PosTableDto[]>([]);
   const [heldOrders, setHeldOrders] = React.useState<LocalHeldOrderRecord[]>([]);
+  const [counterAccounts, setCounterAccounts] = React.useState<PosCounterAccountDto[]>([]);
 
   // Search & Filter
   const [search, setSearch] = React.useState('');
@@ -120,6 +125,7 @@ export function PosTerminalPage(): React.JSX.Element {
   const [tablesModalOpen, setTablesModalOpen] = React.useState(false);
   const [heldModalOpen, setHeldModalOpen] = React.useState(false);
   const [shiftModalOpen, setShiftModalOpen] = React.useState(false);
+  const [cashMovementOpen, setCashMovementOpen] = React.useState(false);
   const [refundModalOpen, setRefundModalOpen] = React.useState(false);
   const [activeReceipt, setActiveReceipt] = React.useState<LocalReceiptRecord | null>(null);
   const [receiptOpen, setReceiptOpen] = React.useState(false);
@@ -127,13 +133,14 @@ export function PosTerminalPage(): React.JSX.Element {
 
   const loadFromIndexedDb = React.useCallback(async () => {
     const db = getPosDb(tenantSlug);
-    const [dbItems, dbCats, dbContacts, dbAreas, dbTables, dbHeld] = await Promise.all([
+    const [dbItems, dbCats, dbContacts, dbAreas, dbTables, dbHeld, dbCounterAccounts] = await Promise.all([
       db.items.toArray(),
       db.categories.orderBy('sort_order').toArray(),
       db.contacts.toArray(),
       db.diningAreas.orderBy('sort_order').toArray(),
       db.diningTables.toArray(),
       db.heldOrders.toArray(),
+      getKvState<PosCounterAccountDto[]>(db, 'counter_accounts'),
     ]);
     setItems(dbItems);
     setCategories(dbCats);
@@ -141,6 +148,7 @@ export function PosTerminalPage(): React.JSX.Element {
     setDiningAreas(dbAreas);
     setTables(dbTables);
     setHeldOrders(dbHeld);
+    setCounterAccounts(dbCounterAccounts ?? []);
 
     const walkIn = dbContacts.find((c) => c.is_walk_in) ?? dbContacts[0];
     if (walkIn) {
@@ -208,7 +216,7 @@ export function PosTerminalPage(): React.JSX.Element {
 
   useBarcodeScanner(
     handleBarcodeScan,
-    !checkoutOpen && !pinModalOpen && !shiftModalOpen && !refundModalOpen && !modifierItem
+    !checkoutOpen && !pinModalOpen && !shiftModalOpen && !cashMovementOpen && !refundModalOpen && !modifierItem
   );
 
   // Live exact decimal.js cart calculation
@@ -471,11 +479,22 @@ export function PosTerminalPage(): React.JSX.Element {
           <Button
             size="sm"
             variant="outline"
+            disabled={!isOnline}
+            data-testid="pos-cash-movement-btn"
+            onClick={() => setCashMovementOpen(true)}
+          >
+            <ArrowLeftRight className="h-3.5 w-3.5" />
+            <span>{isAr ? 'إيداع / سحب نقدي' : 'Cash In / Out'}</span>
+          </Button>
+
+          <Button
+            size="sm"
+            variant="outline"
             data-testid="open-shift-report-btn"
             onClick={() => setShiftModalOpen(true)}
           >
             <FileBarChart2 className="h-3.5 w-3.5" />
-            <span>{isAr ? 'تقرير X / إغلاق Z' : 'X / Z Report'}</span>
+            <span>{isAr ? 'تقرير الوردية والإغلاق' : 'X / Z Report'}</span>
           </Button>
 
           {fnbEnabled && (
@@ -581,17 +600,43 @@ export function PosTerminalPage(): React.JSX.Element {
                       {isAr ? item.name_ar : item.name_en}
                     </p>
                   </div>
-                  <div className="flex items-center justify-between pt-1 border-t border-edge-subtle/60">
-                    <FinancialAmount
-                      amount={item.sale_price}
-                      currency={currency}
-                      locale={locale}
-                      className="text-sm font-bold text-brand-primary"
-                    />
-                    {item.track_inventory && (
-                      <span className="text-[10px] text-ink-muted tabular-nums">
-                        {Number(item.current_stock).toFixed(0)}
-                      </span>
+                  <div className="space-y-1.5 pt-1 border-t border-edge-subtle/60">
+                    <div className="flex items-center justify-between gap-1">
+                      <FinancialAmount
+                        amount={item.sale_price}
+                        currency={currency}
+                        locale={locale}
+                        className="text-sm font-bold text-brand-primary"
+                      />
+                      {(item.branch_stock_qty !== undefined && item.branch_stock_qty !== null) || item.track_inventory ? (() => {
+                        const qtyNum = Number(item.branch_stock_qty ?? item.current_stock ?? 0);
+                        const stockClass =
+                          qtyNum <= 0
+                            ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'
+                            : qtyNum <= 5
+                              ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
+                              : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300';
+                        return (
+                          <span
+                            data-testid={`pos-item-stock-${item.sku}`}
+                            className={cn(
+                              'rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums',
+                              stockClass
+                            )}
+                          >
+                            {isAr ? `متاح: ${qtyNum.toFixed(0)}` : `Qty: ${qtyNum.toFixed(0)}`}
+                          </span>
+                        );
+                      })() : null}
+                    </div>
+                    {item.track_batch_expiry && item.nearest_expiry_date && (
+                      <div
+                        data-testid={`pos-item-expiry-${item.sku}`}
+                        className="inline-flex items-center rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+                      >
+                        {isAr ? 'أقرب انتهاء: ' : 'Exp: '}
+                        {formatHumanDate(item.nearest_expiry_date, isAr ? 'ar' : 'en')}
+                      </div>
                     )}
                   </div>
                 </button>
@@ -843,6 +888,18 @@ export function PosTerminalPage(): React.JSX.Element {
         onClosed={async () => {
           await setOpenSessionState(null);
           navigate('/shift');
+        }}
+      />
+
+      <CashMovementModal
+        open={cashMovementOpen}
+        onOpenChange={setCashMovementOpen}
+        session={openSession}
+        counterAccounts={counterAccounts}
+        currency={currency}
+        isOnline={isOnline}
+        onRecorded={async (updatedSession) => {
+          await setOpenSessionState(updatedSession);
         }}
       />
 

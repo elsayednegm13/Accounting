@@ -38,6 +38,7 @@ class Invoice extends Model
 
     protected $fillable = [
         'branch_id',
+        'cost_center_id',
         'contact_id',
         'document_type',
         'invoice_type',
@@ -115,6 +116,11 @@ class Invoice extends Model
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class, 'branch_id');
+    }
+
+    public function costCenter(): BelongsTo
+    {
+        return $this->belongsTo(CostCenter::class, 'cost_center_id');
     }
 
     public function lines(): HasMany

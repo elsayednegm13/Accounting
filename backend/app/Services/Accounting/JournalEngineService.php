@@ -8,6 +8,7 @@ use App\Core\Tenancy\TenantContext;
 use App\Models\Account;
 use App\Models\AccountingPeriod;
 use App\Models\ChatterEntry;
+use App\Models\CostCenter;
 use App\Models\JournalEntry;
 use App\Models\JournalEntryLine;
 use App\Models\Tenant;
@@ -83,6 +84,15 @@ class JournalEngineService
             ->get()
             ->keyBy('id');
 
+        $costCenterIds = array_values(array_unique(array_filter(array_map(
+            static fn (array $l): ?string => ! empty($l['cost_center_id']) ? (string) $l['cost_center_id'] : null,
+            $rawLines
+        ))));
+        $validCostCenters = $costCenterIds !== []
+            ? CostCenter::query()->whereIn('id', $costCenterIds)->pluck('id')->all()
+            : [];
+        $validCostCenterMap = array_flip($validCostCenters);
+
         $normalized = [];
         $totalDebit = '0.0000';
         $totalCredit = '0.0000';
@@ -144,10 +154,20 @@ class JournalEngineService
             $totalDebit = bcadd($totalDebit, $baseDebit, 4);
             $totalCredit = bcadd($totalCredit, $baseCredit, 4);
 
+            $lineCostCenterId = ! empty($line['cost_center_id']) ? (string) $line['cost_center_id'] : null;
+            if ($lineCostCenterId !== null && ! isset($validCostCenterMap[$lineCostCenterId])) {
+                throw new HttpResponseException(ApiResponse::error(
+                    'مركز التكلفة المحدد غير موجود في هذه الشركة | Selected cost center does not exist in this company.',
+                    422,
+                    ['lines' => ['Line '.($idx + 1).': cost center not found.']]
+                ));
+            }
+
             $normalized[] = [
                 'line_number' => $idx + 1,
                 'account_id' => $account->id,
                 'branch_id' => $line['branch_id'] ?? null,
+                'cost_center_id' => $lineCostCenterId,
                 'description' => isset($line['description']) ? trim((string) $line['description']) : null,
                 'debit' => $debit,
                 'credit' => $credit,

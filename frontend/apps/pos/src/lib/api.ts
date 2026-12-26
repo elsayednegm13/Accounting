@@ -87,6 +87,8 @@ export interface PosSessionDto {
   opened_at: string;
   closed_at?: string | null;
   opening_cash: string;
+  cash_in_total?: string;
+  cash_out_total?: string;
   expected_cash: string;
   counted_cash?: string | null;
   cash_difference: string;
@@ -102,11 +104,41 @@ export interface PosSessionDto {
   closing_journal_entry_id?: string | null;
 }
 
+export interface PosCounterAccountDto {
+  id: string;
+  code: string;
+  name_ar: string;
+  name_en: string;
+  type: string;
+  sub_type: string;
+}
+
+export interface PosCashMovementDto {
+  id: string;
+  session_id: string;
+  branch_id: string;
+  register_id: string;
+  movement_type: 'cash_in' | 'cash_out';
+  amount: string;
+  reason: string;
+  counter_account_id: string;
+  journal_entry_id?: string | null;
+  created_by: string;
+  approved_by?: string | null;
+  created_at: string;
+  counter_account?: { id: string; code: string; name_ar: string; name_en: string } | null;
+  creator?: { id: string; name: string } | null;
+  approver?: { id: string; name: string } | null;
+}
+
 export interface PosXReportDto {
   session_id: string;
   session_number: string;
   status: 'open' | 'closed';
   opening_cash: string;
+  cash_in_total?: string;
+  cash_out_total?: string;
+  cash_movements?: PosCashMovementDto[];
   expected_cash: string;
   gross_sales: string;
   total_refunds: string;
@@ -155,6 +187,13 @@ export interface PosTaxRateDto {
   is_default: boolean;
 }
 
+export interface PosItemBatchSnapshotDto {
+  id: string;
+  batch_number: string;
+  expiry_date?: string | null;
+  quantity_remaining: string;
+}
+
 export interface PosItemDto {
   id: string;
   category_id?: string | null;
@@ -168,7 +207,11 @@ export interface PosItemDto {
   tax_rate_id?: string | null;
   tax_inclusive: boolean;
   track_inventory: boolean;
+  track_batch_expiry?: boolean;
   current_stock: string;
+  branch_stock_qty?: string | null;
+  nearest_expiry_date?: string | null;
+  active_batches?: PosItemBatchSnapshotDto[];
   kitchen_station?: string | null;
   tax_rate?: PosTaxRateDto | null;
   modifier_groups?: PosModifierGroupDto[];
@@ -248,6 +291,7 @@ export interface PosOrderDto {
   client_uuid?: string | null;
   idempotency_key?: string | null;
   is_offline_synced?: boolean;
+  offline_stock_warning?: string | null;
   created_at?: string;
   contact?: PosContactDto | null;
   table?: PosTableDto | null;
@@ -337,6 +381,7 @@ export interface PosBootstrapSnapshotDto {
   open_session: PosSessionDto | null;
   categories: PosCategoryDto[];
   items: PosItemDto[];
+  counter_accounts?: PosCounterAccountDto[];
   modifier_groups: PosModifierGroupDto[];
   tax_rates: PosTaxRateDto[];
   contacts: PosContactDto[];
@@ -415,6 +460,31 @@ export const posApi = {
 
   getXReport: (sessionId: string) =>
     posRequest<{ x_report: PosXReportDto }>(`/api/v1/tenant/pos/sessions/${sessionId}/x-report`),
+
+  listCashMovements: (sessionId: string) =>
+    posRequest<{
+      movements: PosCashMovementDto[];
+      cash_in_total: string;
+      cash_out_total: string;
+    }>(`/api/v1/tenant/pos/sessions/${sessionId}/cash-movements`),
+
+  createCashMovement: (
+    sessionId: string,
+    payload: {
+      movement_type: 'cash_in' | 'cash_out';
+      amount: string;
+      reason: string;
+      counter_account_id: string;
+      manager_pin?: string;
+    }
+  ) =>
+    posRequest<{ movement: PosCashMovementDto; session: PosSessionDto }>(
+      `/api/v1/tenant/pos/sessions/${sessionId}/cash-movements`,
+      {
+        method: 'POST',
+        body: payload,
+      }
+    ),
 
   closeSession: (
     sessionId: string,

@@ -220,8 +220,9 @@ class PosOrderService
                 ]));
             }
 
-            // Deduct optional inventory & calculate COGS
-            $cogsTotal = $this->applyInventoryMovements($tenant, $order, $createdLines, false, $cashier);
+            // Deduct optional inventory & calculate COGS (with offline stock/FEFO warning capture)
+            $warnings = [];
+            $cogsTotal = $this->applyInventoryMovements($tenant, $order, $createdLines, false, $cashier, $warnings);
 
             // Generate ZATCA Phase 1 & 2 B2C chain fields
             $zatcaData = $this->generateZatcaFields($tenant, $order, $orderNumber, $nowUtc);
@@ -229,6 +230,7 @@ class PosOrderService
             // Step 2: Transition to `completed` (activates PostgreSQL immutability trigger)
             $order->update(array_merge($zatcaData, [
                 'cogs_total' => $cogsTotal,
+                'offline_stock_warning' => $warnings !== [] ? implode(' | ', $warnings) : null,
                 'status' => PosOrder::STATUS_COMPLETED,
             ]));
 
@@ -723,7 +725,8 @@ class PosOrderService
         PosOrder $order,
         array $lines,
         bool $isRefund,
-        User $actor
+        User $actor,
+        array &$warnings = []
     ): string {
         if (! $tenant->hasFeature('inventory')) {
             return '0.0000';
@@ -750,6 +753,39 @@ class PosOrderService
                 ? (string) $line->cost_unit_price
                 : (string) $item->cost_price;
 
+            if (! $isRefund && $order->is_offline_synced) {
+                $availBefore = $this->inventoryService->getAvailableQuantity($item, $order->branch_id);
+                if (bccomp($availBefore, $qty, 4) < 0) {
+                    $warnings[] = "انحراف مخزون Offline للصنف {$item->name_ar} ({$item->sku}): المتاح {$availBefore} مقابل مبيعات {$qty}";
+                }
+
+                $deduction = $this->inventoryService->deductStock(
+                    item: $item,
+                    quantity: $qty,
+                    branchId: $order->branch_id,
+                    movementType: 'pos_sale',
+                    referenceType: 'pos_order',
+                    referenceId: $order->id,
+                    notes: $order->order_number,
+                    actor: $actor,
+                    forceAllowNegative: true,
+                );
+
+                // Warn if FEFO batch deduction had unbatched negative remainder
+                if ($item->track_batch_expiry) {
+                    foreach ($deduction['batch_allocations'] as $alloc) {
+                        if ($alloc['batch_id'] === null) {
+                            $warnings[] = "نقص تشغيلات صالحة للصنف {$item->name_ar} ({$item->sku}) بكمية {$alloc['quantity']} أثناء مزامنة Offline";
+                            break;
+                        }
+                    }
+                }
+
+                $line->update(['cogs_amount' => $deduction['total_cost']]);
+                $cogsTotal = bcadd($cogsTotal, $deduction['total_cost'], 4);
+                continue;
+            }
+
             $movement = $this->inventoryService->recordMovement(
                 item: $item,
                 movementType: $isRefund ? 'credit_note_return' : 'pos_sale',
@@ -760,7 +796,7 @@ class PosOrderService
                 referenceId: $order->id,
                 notes: $order->order_number,
                 actor: $actor,
-                allowNegativeStock: $order->is_offline_synced, // Never reject offline-synced sales if stock dipped slightly while offline
+                allowNegativeStock: $order->is_offline_synced,
             );
 
             $line->update(['cogs_amount' => (string) $movement->total_cost]);

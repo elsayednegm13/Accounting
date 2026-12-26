@@ -913,6 +913,7 @@ export interface ExpenseLineDto {
 export interface ExpenseDto {
   id: string;
   branch_id?: string | null;
+  cost_center_id?: string | null;
   contact_id?: string | null;
   expense_number: string;
   expense_type: 'direct_expense' | 'supplier_bill';
@@ -956,11 +957,13 @@ export interface PaymentDto {
   notes?: string | null;
   invoice_id?: string | null;
   expense_id?: string | null;
+  purchase_bill_id?: string | null;
   journal_entry_id?: string | null;
   contact?: { id: string; code: string; name_ar: string; name_en: string } | null;
   treasury_account?: { id: string; name_ar: string; name_en: string; type: string } | null;
   invoice?: { id: string; invoice_number: string; status: string; paid_amount?: string; balance_due?: string } | null;
   expense?: { id: string; expense_number: string; status: string; paid_amount?: string; balance_due?: string } | null;
+  purchase_bill?: { id: string; bill_number: string; status: string } | null;
   journal_entry?: { id: string; entry_number: string; status: string } | null;
 }
 
@@ -1166,6 +1169,7 @@ export interface IncomeStatementDto {
   from_date: string;
   to_date: string;
   branch_id: string | null;
+  cost_center_id?: string | null;
   revenues: FinancialReportAccountLineDto[];
   total_revenue: string;
   cogs_lines: FinancialReportAccountLineDto[];
@@ -1366,6 +1370,7 @@ export type ExcelImportDataset = 'accounts' | 'items' | 'contacts';
 export type ExcelExportDataset =
   | 'invoices'
   | 'expenses'
+  | 'purchase_bills'
   | 'contacts'
   | 'items'
   | 'trial_balance'
@@ -1373,6 +1378,207 @@ export type ExcelExportDataset =
   | 'balance_sheet'
   | 'vat_return'
   | 'pos_shifts';
+
+// Phase 12B — Cost Centers & Purchasing Cycle DTOs
+export interface CostCenterDto {
+  id: string;
+  code: string;
+  name_ar: string;
+  name_en: string;
+  parent_id?: string | null;
+  branch_id?: string | null;
+  description?: string | null;
+  is_active: boolean;
+  parent?: { id: string; code: string; name_ar: string; name_en: string } | null;
+  branch?: { id: string; code: string; name_ar: string; name_en: string } | null;
+}
+
+export interface PurchaseOrderLineDto {
+  id: string;
+  purchase_order_id: string;
+  line_number: number;
+  item_id: string;
+  description: string;
+  quantity: string;
+  received_quantity: string;
+  unit_cost: string;
+  discount_type: 'none' | 'percent' | 'fixed';
+  discount_value: string;
+  tax_rate_id?: string | null;
+  tax_rate: string;
+  tax_inclusive: boolean;
+  subtotal: string;
+  discount_amount: string;
+  taxable_amount: string;
+  tax_amount: string;
+  total: string;
+  item?: {
+    id: string;
+    sku: string;
+    barcode?: string | null;
+    name_ar: string;
+    name_en: string;
+    unit?: string;
+    track_batch_expiry?: boolean;
+  } | null;
+}
+
+export interface PurchaseOrderDto {
+  id: string;
+  branch_id: string;
+  contact_id: string;
+  cost_center_id?: string | null;
+  po_number: string;
+  status: 'draft' | 'approved' | 'partially_received' | 'received' | 'cancelled';
+  order_date: string;
+  expected_date?: string | null;
+  currency: string;
+  subtotal: string;
+  discount_total: string;
+  taxable_amount: string;
+  tax_total: string;
+  total: string;
+  notes?: string | null;
+  approved_at?: string | null;
+  lines_count?: number;
+  branch?: { id: string; code: string; name_ar: string; name_en: string } | null;
+  contact?: { id: string; code: string; name_ar: string; name_en: string; vat_number?: string | null; phone?: string | null } | null;
+  cost_center?: { id: string; code: string; name_ar: string; name_en: string } | null;
+  lines?: PurchaseOrderLineDto[];
+  purchase_bills?: Array<{ id: string; bill_number: string; status: string; total: string; bill_date: string }>;
+  creator?: { id: string; name: string } | null;
+  approver?: { id: string; name: string } | null;
+}
+
+export interface PurchaseBillLineDto {
+  id: string;
+  purchase_bill_id: string;
+  purchase_order_line_id?: string | null;
+  line_number: number;
+  item_id: string;
+  description: string;
+  quantity: string;
+  returned_quantity: string;
+  unit_cost: string;
+  discount_type: 'none' | 'percent' | 'fixed';
+  discount_value: string;
+  tax_rate_id?: string | null;
+  tax_rate: string;
+  tax_inclusive: boolean;
+  subtotal: string;
+  discount_amount: string;
+  taxable_amount: string;
+  tax_amount: string;
+  total: string;
+  batch_number?: string | null;
+  manufacture_date?: string | null;
+  expiry_date?: string | null;
+  batch_id?: string | null;
+  item?: {
+    id: string;
+    sku: string;
+    barcode?: string | null;
+    name_ar: string;
+    name_en: string;
+    unit?: string;
+    track_batch_expiry?: boolean;
+    cost_price?: string;
+  } | null;
+  batch?: { id: string; batch_number: string; expiry_date?: string | null; quantity_remaining: string } | null;
+}
+
+export interface PurchaseBillDto {
+  id: string;
+  branch_id: string;
+  contact_id: string;
+  purchase_order_id?: string | null;
+  cost_center_id?: string | null;
+  bill_number: string;
+  supplier_invoice_number?: string | null;
+  status: 'draft' | 'posted' | 'partially_paid' | 'paid' | 'cancelled';
+  payment_source: 'payable' | 'treasury' | 'partner';
+  treasury_account_id?: string | null;
+  partner_id?: string | null;
+  bill_date: string;
+  due_date?: string | null;
+  currency: string;
+  subtotal: string;
+  discount_total: string;
+  taxable_amount: string;
+  tax_total: string;
+  total: string;
+  paid_amount: string;
+  returned_amount: string;
+  balance_due: string;
+  journal_entry_id?: string | null;
+  notes?: string | null;
+  posted_at?: string | null;
+  lines_count?: number;
+  branch?: { id: string; code: string; name_ar: string; name_en: string } | null;
+  contact?: { id: string; code: string; name_ar: string; name_en: string; vat_number?: string | null; phone?: string | null } | null;
+  cost_center?: { id: string; code: string; name_ar: string; name_en: string } | null;
+  purchase_order?: { id: string; po_number: string; status: string } | null;
+  treasury_account?: { id: string; name_ar: string; name_en: string; type: string } | null;
+  partner?: { id: string; name_ar: string; name_en: string } | null;
+  journal_entry?: { id: string; entry_number: string; status: string } | null;
+  lines?: PurchaseBillLineDto[];
+  payments?: Array<{ id: string; payment_number: string; payment_date: string; amount: string; payment_method: string }>;
+  returns?: Array<{ id: string; return_number: string; return_date: string; status: string; total: string }>;
+}
+
+export interface PurchaseReturnLineDto {
+  id: string;
+  purchase_return_id: string;
+  purchase_bill_line_id?: string | null;
+  line_number: number;
+  item_id: string;
+  batch_id?: string | null;
+  description: string;
+  quantity: string;
+  unit_cost: string;
+  tax_rate_id?: string | null;
+  tax_rate: string;
+  tax_inclusive: boolean;
+  taxable_amount: string;
+  tax_amount: string;
+  total: string;
+  wac_unit_cost: string;
+  wac_total: string;
+  item?: { id: string; sku: string; name_ar: string; name_en: string; cost_price?: string } | null;
+  batch?: { id: string; batch_number: string; expiry_date?: string | null } | null;
+}
+
+export interface PurchaseReturnDto {
+  id: string;
+  branch_id: string;
+  contact_id: string;
+  purchase_bill_id?: string | null;
+  cost_center_id?: string | null;
+  return_number: string;
+  status: 'draft' | 'posted' | 'cancelled';
+  settlement_mode: 'payable_credit' | 'treasury_refund';
+  treasury_account_id?: string | null;
+  return_date: string;
+  currency: string;
+  subtotal: string;
+  taxable_amount: string;
+  tax_total: string;
+  total: string;
+  wac_cost_total: string;
+  cost_variance_amount: string;
+  journal_entry_id?: string | null;
+  reason?: string | null;
+  notes?: string | null;
+  posted_at?: string | null;
+  lines_count?: number;
+  branch?: { id: string; code: string; name_ar: string; name_en: string } | null;
+  contact?: { id: string; code: string; name_ar: string; name_en: string; vat_number?: string | null } | null;
+  purchase_bill?: { id: string; bill_number: string; status: string; total?: string; balance_due?: string } | null;
+  cost_center?: { id: string; code: string; name_ar: string; name_en: string } | null;
+  treasury_account?: { id: string; name_ar: string; name_en: string; type: string } | null;
+  journal_entry?: { id: string; entry_number: string; status: string } | null;
+  lines?: PurchaseReturnLineDto[];
+}
 
 export interface ExcelImportRowErrorDto {
   row: number;
@@ -1693,6 +1899,7 @@ export const tenantApi = {
     idempotency_key?: string;
     lines: Array<{
       account_id: string;
+      cost_center_id?: string | null;
       description?: string;
       debit: string;
       credit: string;
@@ -2003,6 +2210,7 @@ export const tenantApi = {
     apiRequest<{ invoice: InvoiceDto }>(`/api/v1/tenant/operations/invoices/${id}`),
   createInvoice: (payload: {
     contact_id: string;
+    cost_center_id?: string | null;
     invoice_type: 'b2b' | 'b2c';
     issue_date: string;
     due_date?: string;
@@ -2046,6 +2254,7 @@ export const tenantApi = {
     apiRequest<{ expense: ExpenseDto }>(`/api/v1/tenant/operations/expenses/${id}`),
   createExpense: (payload: {
     contact_id?: string | null;
+    cost_center_id?: string | null;
     expense_type: 'direct_expense' | 'supplier_bill';
     vendor_invoice_number?: string;
     expense_date: string;
@@ -2088,6 +2297,7 @@ export const tenantApi = {
     contact_id?: string | null;
     invoice_id?: string | null;
     expense_id?: string | null;
+    purchase_bill_id?: string | null;
     treasury_account_id: string;
     payment_method: PaymentDto['payment_method'];
     payment_date: string;
@@ -2142,9 +2352,10 @@ export const tenantApi = {
     }),
 
   // Phase 8 — Financial & ZATCA VAT Reports
-  getIncomeStatement: (params: { from_date: string; to_date: string; branch_id?: string }) => {
+  getIncomeStatement: (params: { from_date: string; to_date: string; branch_id?: string; cost_center_id?: string }) => {
     const qs = new URLSearchParams({ from_date: params.from_date, to_date: params.to_date });
     if (params.branch_id) qs.set('branch_id', params.branch_id);
+    if (params.cost_center_id) qs.set('cost_center_id', params.cost_center_id);
     return apiRequest<IncomeStatementDto>(`/api/v1/tenant/reports/income-statement?${qs.toString()}`);
   },
   getBalanceSheet: (params: { as_of_date: string; branch_id?: string }) => {
@@ -2444,4 +2655,92 @@ export const tenantApi = {
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   },
+
+  // Phase 12B — Cost Centers & Purchasing Cycle
+  listCostCenters: (params?: { is_active?: boolean; branch_id?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.is_active !== undefined) qs.set('is_active', params.is_active ? '1' : '0');
+    if (params?.branch_id) qs.set('branch_id', params.branch_id);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ cost_centers: CostCenterDto[] }>(`/api/v1/tenant/accounting/cost-centers${suffix}`);
+  },
+  createCostCenter: (payload: {
+    code: string;
+    name_ar: string;
+    name_en?: string;
+    parent_id?: string | null;
+    branch_id?: string | null;
+    description?: string | null;
+    is_active?: boolean;
+  }) =>
+    apiRequest<{ cost_center: CostCenterDto }>('/api/v1/tenant/accounting/cost-centers', {
+      method: 'POST',
+      body: payload,
+    }),
+  updateCostCenter: (id: string, payload: Partial<CostCenterDto>) =>
+    apiRequest<{ cost_center: CostCenterDto }>(`/api/v1/tenant/accounting/cost-centers/${id}`, {
+      method: 'PUT',
+      body: payload,
+    }),
+  deleteCostCenter: (id: string) =>
+    apiRequest<null>(`/api/v1/tenant/accounting/cost-centers/${id}`, { method: 'DELETE' }),
+
+  listPurchaseOrders: (params?: { status?: string; branch_id?: string; contact_id?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.branch_id) qs.set('branch_id', params.branch_id);
+    if (params?.contact_id) qs.set('contact_id', params.contact_id);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ orders: PurchaseOrderDto[] }>(`/api/v1/tenant/purchasing/orders${suffix}`);
+  },
+  getPurchaseOrder: (id: string) =>
+    apiRequest<{ order: PurchaseOrderDto }>(`/api/v1/tenant/purchasing/orders/${id}`),
+  createPurchaseOrder: (payload: Record<string, unknown>) =>
+    apiRequest<{ order: PurchaseOrderDto }>('/api/v1/tenant/purchasing/orders', { method: 'POST', body: payload }),
+  approvePurchaseOrder: (id: string) =>
+    apiRequest<{ order: PurchaseOrderDto }>(`/api/v1/tenant/purchasing/orders/${id}/approve`, { method: 'POST' }),
+  cancelPurchaseOrder: (id: string) =>
+    apiRequest<{ order: PurchaseOrderDto }>(`/api/v1/tenant/purchasing/orders/${id}/cancel`, { method: 'POST' }),
+  convertPurchaseOrderToBill: (id: string, payload?: Record<string, unknown>) =>
+    apiRequest<{ bill: PurchaseBillDto }>(`/api/v1/tenant/purchasing/orders/${id}/convert-to-bill`, {
+      method: 'POST',
+      body: payload ?? {},
+    }),
+  downloadPurchaseOrderPdf: (id: string, poNumber: string) =>
+    downloadAuthenticatedBinary(`/api/v1/tenant/print/purchase-orders/${id}/pdf`, `${poNumber}.pdf`),
+
+  listPurchaseBills: (params?: { status?: string; branch_id?: string; contact_id?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.branch_id) qs.set('branch_id', params.branch_id);
+    if (params?.contact_id) qs.set('contact_id', params.contact_id);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ bills: PurchaseBillDto[] }>(`/api/v1/tenant/purchasing/bills${suffix}`);
+  },
+  getPurchaseBill: (id: string) =>
+    apiRequest<{ bill: PurchaseBillDto }>(`/api/v1/tenant/purchasing/bills/${id}`),
+  createPurchaseBill: (payload: Record<string, unknown>) =>
+    apiRequest<{ bill: PurchaseBillDto }>('/api/v1/tenant/purchasing/bills', { method: 'POST', body: payload }),
+  postPurchaseBill: (id: string) =>
+    apiRequest<{ bill: PurchaseBillDto }>(`/api/v1/tenant/purchasing/bills/${id}/post`, { method: 'POST' }),
+  cancelPurchaseBill: (id: string) =>
+    apiRequest<{ bill: PurchaseBillDto }>(`/api/v1/tenant/purchasing/bills/${id}/cancel`, { method: 'POST' }),
+  downloadPurchaseBillPdf: (id: string, billNumber: string) =>
+    downloadAuthenticatedBinary(`/api/v1/tenant/print/purchase-bills/${id}/pdf`, `${billNumber}.pdf`),
+
+  listPurchaseReturns: (params?: { status?: string; branch_id?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.branch_id) qs.set('branch_id', params.branch_id);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ returns: PurchaseReturnDto[] }>(`/api/v1/tenant/purchasing/returns${suffix}`);
+  },
+  getPurchaseReturn: (id: string) =>
+    apiRequest<{ return: PurchaseReturnDto }>(`/api/v1/tenant/purchasing/returns/${id}`),
+  createPurchaseReturn: (payload: Record<string, unknown>) =>
+    apiRequest<{ return: PurchaseReturnDto }>('/api/v1/tenant/purchasing/returns', { method: 'POST', body: payload }),
+  postPurchaseReturn: (id: string) =>
+    apiRequest<{ return: PurchaseReturnDto }>(`/api/v1/tenant/purchasing/returns/${id}/post`, { method: 'POST' }),
+  cancelPurchaseReturn: (id: string) =>
+    apiRequest<{ return: PurchaseReturnDto }>(`/api/v1/tenant/purchasing/returns/${id}/cancel`, { method: 'POST' }),
 };

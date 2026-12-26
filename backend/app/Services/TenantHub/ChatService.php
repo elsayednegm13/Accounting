@@ -123,6 +123,9 @@ class ChatService
                     'PAY' => 'payment',
                     'REC' => 'receipt',
                     'JE' => 'journal_entry',
+                    'PO' => 'purchase_order',
+                    'PB' => 'purchase_bill',
+                    'PR' => 'purchase_return',
                     default => 'document',
                 };
                 $mentions[] = ['type' => $docType, 'ref' => $tag];

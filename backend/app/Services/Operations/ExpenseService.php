@@ -9,6 +9,7 @@ use App\Models\Account;
 use App\Models\ChatterEntry;
 use App\Models\CompanyPartner;
 use App\Models\Contact;
+use App\Models\CostCenter;
 use App\Models\Expense;
 use App\Models\ExpenseLine;
 use App\Models\TaxRate;
@@ -48,6 +49,10 @@ class ExpenseService
             throw new HttpResponseException(ApiResponse::error('Receipt file not found in this company.', 422));
         }
 
+        if (! empty($payload['cost_center_id']) && ! CostCenter::query()->whereKey($payload['cost_center_id'])->exists()) {
+            throw new HttpResponseException(ApiResponse::error('Cost center not found in this company.', 422));
+        }
+
         $expenseDate = (string) $payload['expense_date'];
         $currency = strtoupper((string) ($payload['currency'] ?? $tenant->currency ?? 'SAR'));
         $exchangeRate = $this->calc->roundHalfUp((string) ($payload['exchange_rate'] ?? '1'), 6);
@@ -67,6 +72,7 @@ class ExpenseService
             /** @var Expense $expense */
             $expense = Expense::query()->create([
                 'branch_id' => $payload['branch_id'] ?? null,
+                'cost_center_id' => $payload['cost_center_id'] ?? null,
                 'contact_id' => $payload['contact_id'] ?? null,
                 'expense_number' => $draftNumber,
                 'expense_type' => (string) ($payload['expense_type'] ?? Expense::TYPE_DIRECT),
@@ -157,6 +163,7 @@ class ExpenseService
                     $journalLines[] = [
                         'account_id' => $line->account_id,
                         'branch_id' => $locked->branch_id,
+                        'cost_center_id' => $locked->cost_center_id,
                         'description' => "{$line->description} — {$expNumber}",
                         'debit' => (string) $line->taxable_amount,
                         'credit' => '0.0000',
@@ -169,6 +176,7 @@ class ExpenseService
                 $journalLines[] = [
                     'account_id' => $vatInputAccountId,
                     'branch_id' => $locked->branch_id,
+                    'cost_center_id' => $locked->cost_center_id,
                     'description' => "ضريبة القيمة المضافة مدخلات — {$expNumber}",
                     'debit' => (string) $locked->tax_total,
                     'credit' => '0.0000',
@@ -178,6 +186,7 @@ class ExpenseService
             $journalLines[] = [
                 'account_id' => $creditAccountId,
                 'branch_id' => $locked->branch_id,
+                'cost_center_id' => $locked->cost_center_id,
                 'description' => $creditLabel,
                 'debit' => '0.0000',
                 'credit' => (string) $locked->total,

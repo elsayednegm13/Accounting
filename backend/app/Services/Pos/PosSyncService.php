@@ -3,8 +3,11 @@
 namespace App\Services\Pos;
 
 use App\Core\Tenancy\TenantContext;
+use App\Models\Account;
+use App\Models\BranchItemStock;
 use App\Models\Contact;
 use App\Models\Item;
+use App\Models\ItemBatch;
 use App\Models\ItemCategory;
 use App\Models\ItemModifierGroup;
 use App\Models\PosDiningArea;
@@ -16,6 +19,7 @@ use App\Models\PrintTemplate;
 use App\Models\TaxRate;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Operations\InventoryService;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 
@@ -24,6 +28,7 @@ class PosSyncService
     public function __construct(
         private readonly TenantContext $tenantContext,
         private readonly PosOrderService $orderService,
+        private readonly InventoryService $inventoryService,
     ) {}
 
     /**
@@ -61,9 +66,66 @@ class PosSyncService
         $items = Item::query()
             ->where('is_active', true)
             ->where('show_in_pos', true)
-            ->with(['taxRate:id,code,name_ar,name_en,rate,category', 'modifierGroups.modifiers'])
+            ->where('is_sellable', true)
+            ->with(['taxRate:id,code,name_ar,name_en,rate,category', 'modifierGroups.modifiers', 'bundleComponents.componentItem'])
             ->orderBy('sku')
             ->get();
+
+        // Attach branch-specific stock & FEFO active batches to every POS snapshot item
+        $branchId = $selectedRegister?->branch_id;
+        $branchStocksByItem = $branchId !== null
+            ? BranchItemStock::query()->where('branch_id', $branchId)->get()->keyBy('item_id')
+            : collect();
+
+        $today = now()->toDateString();
+        $activeBatchesByItem = $branchId !== null
+            ? ItemBatch::query()
+                ->where('branch_id', $branchId)
+                ->where('status', ItemBatch::STATUS_ACTIVE)
+                ->where('quantity_remaining', '>', 0)
+                ->where(static function ($q) use ($today): void {
+                    $q->whereNull('expiry_date')->orWhereDate('expiry_date', '>=', $today);
+                })
+                ->orderByRaw('expiry_date ASC NULLS LAST')
+                ->orderBy('created_at')
+                ->get(['id', 'item_id', 'batch_number', 'expiry_date', 'quantity_remaining'])
+                ->groupBy('item_id')
+            : collect();
+
+        $enrichedItems = $items->map(function (Item $item) use ($branchId, $branchStocksByItem, $activeBatchesByItem): array {
+            $arr = $item->toArray();
+            if ($item->track_inventory && $item->type === Item::TYPE_PRODUCT) {
+                if ($item->item_structure === Item::STRUCTURE_COMPOSITE) {
+                    $branchQty = $this->inventoryService->getAvailableQuantity($item, $branchId);
+                } else {
+                    $stockRow = $branchStocksByItem->get($item->id);
+                    $branchQty = $stockRow !== null ? (string) $stockRow->quantity : (string) $item->current_stock;
+                }
+            } else {
+                $branchQty = null;
+            }
+
+            $batches = collect($activeBatchesByItem->get($item->id, []))->map(static fn (ItemBatch $b): array => [
+                'id' => $b->id,
+                'batch_number' => $b->batch_number,
+                'expiry_date' => $b->expiry_date?->format('Y-m-d'),
+                'quantity_remaining' => (string) $b->quantity_remaining,
+            ])->values()->all();
+
+            $arr['branch_stock_qty'] = $branchQty;
+            $arr['track_batch_expiry'] = (bool) $item->track_batch_expiry;
+            $arr['active_batches'] = $batches;
+            $arr['nearest_expiry_date'] = $batches[0]['expiry_date'] ?? null;
+
+            return $arr;
+        })->values();
+
+        $counterAccounts = Account::query()
+            ->where('is_group', false)
+            ->where('is_active', true)
+            ->whereIn('type', ['asset', 'expense', 'liability', 'equity'])
+            ->orderBy('code')
+            ->get(['id', 'code', 'name_ar', 'name_en', 'type', 'sub_type']);
 
         $modifierGroups = ItemModifierGroup::query()
             ->where('is_active', true)
@@ -132,7 +194,8 @@ class PosSyncService
             'active_register' => $selectedRegister,
             'open_session' => $openSession,
             'categories' => $categories,
-            'items' => $items,
+            'items' => $enrichedItems,
+            'counter_accounts' => $counterAccounts,
             'modifier_groups' => $modifierGroups,
             'tax_rates' => $taxRates,
             'contacts' => $contacts,

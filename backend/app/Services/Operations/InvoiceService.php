@@ -8,6 +8,7 @@ use App\Core\Tenancy\TenantContext;
 use App\Models\Account;
 use App\Models\ChatterEntry;
 use App\Models\Contact;
+use App\Models\CostCenter;
 use App\Models\Invoice;
 use App\Models\InvoiceLine;
 use App\Models\Item;
@@ -44,6 +45,10 @@ class InvoiceService
         /** @var Contact $contact */
         $contact = Contact::query()->findOrFail($payload['contact_id']);
 
+        if (! empty($payload['cost_center_id']) && ! CostCenter::query()->whereKey($payload['cost_center_id'])->exists()) {
+            throw new HttpResponseException(ApiResponse::error('Selected cost center not found.', 422));
+        }
+
         $documentType = (string) ($payload['document_type'] ?? Invoice::DOC_INVOICE);
         $invoiceType = (string) ($payload['invoice_type'] ?? Invoice::TYPE_B2B);
         $issueDate = (string) $payload['issue_date'];
@@ -73,6 +78,7 @@ class InvoiceService
             /** @var Invoice $invoice */
             $invoice = Invoice::query()->create([
                 'branch_id' => $payload['branch_id'] ?? null,
+                'cost_center_id' => $payload['cost_center_id'] ?? null,
                 'contact_id' => $contact->id,
                 'document_type' => $documentType,
                 'invoice_type' => $invoiceType,
@@ -123,6 +129,7 @@ class InvoiceService
             $update = [
                 'contact_id' => $payload['contact_id'] ?? $invoice->contact_id,
                 'branch_id' => array_key_exists('branch_id', $payload) ? $payload['branch_id'] : $invoice->branch_id,
+                'cost_center_id' => array_key_exists('cost_center_id', $payload) ? $payload['cost_center_id'] : $invoice->cost_center_id,
                 'invoice_type' => $payload['invoice_type'] ?? $invoice->invoice_type,
                 'issue_date' => $payload['issue_date'] ?? $invoice->issue_date->format('Y-m-d'),
                 'due_date' => array_key_exists('due_date', $payload) ? $payload['due_date'] : $invoice->due_date?->format('Y-m-d'),
@@ -418,6 +425,7 @@ class InvoiceService
             'document_type' => Invoice::DOC_CREDIT_NOTE,
             'invoice_type' => $original->invoice_type,
             'original_invoice_id' => $original->id,
+            'cost_center_id' => $payload['cost_center_id'] ?? $original->cost_center_id,
             'issue_date' => (string) ($payload['issue_date'] ?? now()->toDateString()),
             'due_date' => (string) ($payload['issue_date'] ?? now()->toDateString()),
             'currency' => $original->currency,
@@ -461,6 +469,7 @@ class InvoiceService
             $journalLines[] = [
                 'account_id' => $arAccountId,
                 'branch_id' => $invoice->branch_id,
+                'cost_center_id' => $invoice->cost_center_id,
                 'description' => "ذمم العميل — {$docNumber}",
                 'debit' => (string) $invoice->total,
                 'credit' => '0.0000',
@@ -478,6 +487,7 @@ class InvoiceService
                     $journalLines[] = [
                         'account_id' => $accId,
                         'branch_id' => $invoice->branch_id,
+                        'cost_center_id' => $invoice->cost_center_id,
                         'description' => "إيراد مبيعات — {$docNumber}",
                         'debit' => '0.0000',
                         'credit' => $amt,
@@ -489,6 +499,7 @@ class InvoiceService
                 $journalLines[] = [
                     'account_id' => $vatOutputAccountId,
                     'branch_id' => $invoice->branch_id,
+                    'cost_center_id' => $invoice->cost_center_id,
                     'description' => "ضريبة القيمة المضافة مخرجات — {$docNumber}",
                     'debit' => '0.0000',
                     'credit' => (string) $invoice->tax_total,
@@ -500,6 +511,7 @@ class InvoiceService
                 $journalLines[] = [
                     'account_id' => $salesReturnsAccountId,
                     'branch_id' => $invoice->branch_id,
+                    'cost_center_id' => $invoice->cost_center_id,
                     'description' => "مردودات ومسموحات مبيعات — {$docNumber}",
                     'debit' => (string) $invoice->taxable_amount,
                     'credit' => '0.0000',
@@ -510,6 +522,7 @@ class InvoiceService
                 $journalLines[] = [
                     'account_id' => $vatOutputAccountId,
                     'branch_id' => $invoice->branch_id,
+                    'cost_center_id' => $invoice->cost_center_id,
                     'description' => "تسوية ضريبة القيمة المضافة (إشعار دائن) — {$docNumber}",
                     'debit' => (string) $invoice->tax_total,
                     'credit' => '0.0000',
@@ -519,6 +532,7 @@ class InvoiceService
             $journalLines[] = [
                 'account_id' => $arAccountId,
                 'branch_id' => $invoice->branch_id,
+                'cost_center_id' => $invoice->cost_center_id,
                 'description' => "تخفيض ذمم العميل (إشعار دائن) — {$docNumber}",
                 'debit' => '0.0000',
                 'credit' => (string) $invoice->total,

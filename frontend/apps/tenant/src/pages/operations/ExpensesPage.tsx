@@ -57,6 +57,7 @@ import {
   type AccountDto,
   type CompanyPartnerDto,
   type ContactDto,
+  type CostCenterDto,
   type ExpenseDto,
   type TenantFileDto,
   type TreasuryAccountDto,
@@ -86,6 +87,7 @@ export function ExpensesPage(): React.JSX.Element {
   const [accounts, setAccounts] = React.useState<AccountDto[]>([]);
   const [treasuries, setTreasuries] = React.useState<TreasuryAccountDto[]>([]);
   const [partners, setPartners] = React.useState<CompanyPartnerDto[]>([]);
+  const [costCenters, setCostCenters] = React.useState<CostCenterDto[]>([]);
   const [loading, setLoading] = React.useState(true);
 
   // Create Dialog
@@ -93,6 +95,7 @@ export function ExpensesPage(): React.JSX.Element {
   const [expenseType, setExpenseType] = React.useState<'direct_expense' | 'supplier_bill'>('direct_expense');
   const [paymentSource, setPaymentSource] = React.useState<'payable' | 'treasury' | 'partner'>('treasury');
   const [contactId, setContactId] = React.useState('');
+  const [costCenterId, setCostCenterId] = React.useState('');
   const [treasuryId, setTreasuryId] = React.useState('');
   const [partnerId, setPartnerId] = React.useState('');
   const [vendorInvNo, setVendorInvNo] = React.useState('');
@@ -121,15 +124,17 @@ export function ExpensesPage(): React.JSX.Element {
       setSuppliers(suppRes.contacts);
 
       if (hasPermission('accounting.view') && hasFeature('accounting_core')) {
-        const [accRes, trRes, partRes] = await Promise.all([
+        const [accRes, trRes, partRes, ccRes] = await Promise.all([
           tenantApi.listAccounts({ postable_only: true }).catch(() => ({ accounts: [] })),
           tenantApi.listTreasuries().catch(() => ({ treasuries: [] })),
           tenantApi.listPartners().catch(() => ({ partners: [] })),
+          tenantApi.listCostCenters({ is_active: true }).catch(() => ({ cost_centers: [] })),
         ]);
         const expAccounts = accRes.accounts.filter((a) => a.type === 'expense' || a.type === 'asset');
         setAccounts(expAccounts);
         setTreasuries(trRes.treasuries);
         setPartners(partRes.partners);
+        setCostCenters(ccRes.cost_centers);
         if (expAccounts[0]) {
           setLines((prev) => prev.map((l) => (l.account_id ? l : { ...l, account_id: expAccounts[0]!.id })));
         }
@@ -192,6 +197,7 @@ export function ExpensesPage(): React.JSX.Element {
     try {
       const res = await tenantApi.createExpense({
         contact_id: contactId || null,
+        ...(costCenterId ? { cost_center_id: costCenterId } : {}),
         expense_type: expenseType,
         vendor_invoice_number: vendorInvNo.trim() || undefined,
         expense_date: expenseDate,
@@ -542,9 +548,26 @@ export function ExpensesPage(): React.JSX.Element {
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <Label>{isAr ? 'ملاحظات' : 'Notes'}</Label>
-                <Input value={notes} onChange={(e) => setNotes(e.target.value)} />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label>{isAr ? 'مركز التكلفة (اختياري)' : 'Cost Center (Optional)'}</Label>
+                  <select
+                    value={costCenterId}
+                    onChange={(e) => setCostCenterId(e.target.value)}
+                    className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
+                  >
+                    <option value="">{isAr ? 'بدون مركز تكلفة' : 'None'}</option>
+                    {costCenters.map((cc) => (
+                      <option key={cc.id} value={cc.id}>
+                        {cc.code} — {isAr ? cc.name_ar : cc.name_en}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>{isAr ? 'ملاحظات' : 'Notes'}</Label>
+                  <Input value={notes} onChange={(e) => setNotes(e.target.value)} />
+                </div>
               </div>
             </DialogBody>
             <DialogFooter>
