@@ -48,6 +48,7 @@ use App\Services\Operations\QuoteService;
 use App\Services\Platform\ContactLeadService;
 use App\Services\Platform\Payments\PaymentGatewayManager;
 use App\Services\Platform\PlatformBillingService;
+use App\Services\Platform\PlatformCacheService;
 use App\Services\Platform\PlatformMailService;
 use App\Services\Platform\SuperAdminNotificationService;
 use App\Services\Platform\SupportTicketService;
@@ -694,8 +695,8 @@ class DatabaseSeeder extends Seeder
                 'code' => 'startup-services',
                 'name_ar' => 'باقة الشركات الناشئة والخدمات',
                 'name_en' => 'Startup & Services',
-                'description_ar' => 'مثالية للشركات الناشئة، المكاتب الاستشارية، وشركات الخدمات الباحثة عن محاسبة ذكية وفوترة متوافقة مع ZATCA.',
-                'description_en' => 'Ideal for startups, agencies, and service businesses needing automated double-entry accounting and ZATCA invoicing.',
+                'description_ar' => 'مثالية للشركات الناشئة، المكاتب الاستشارية، وشركات الخدمات الباحثة عن محاسبة ذكية وفوترة إلكترونية معتمدة.',
+                'description_en' => 'Ideal for startups, agencies, and service businesses needing automated accounting and compliant e-invoicing.',
                 'price_monthly' => '199.0000',
                 'price_yearly' => '1990.0000',
                 'currency' => 'SAR',
@@ -721,10 +722,10 @@ class DatabaseSeeder extends Seeder
             ],
             [
                 'code' => 'business-pos',
-                'name_ar' => 'باقة الأعمال وكاشير التجزئة',
-                'name_en' => 'Business & Retail POS',
-                'description_ar' => 'تجمع بين المحاسبة الكاملة وإدارة المخزون وتطبيق الكاشير Offline-First لمتاجر التجزئة والعمل بدون إنترنت.',
-                'description_en' => 'Combines full accounting, inventory & COGS tracking, and Offline-First Retail POS for uninterrupted store operations.',
+                'name_ar' => 'باقة الأعمال ونقاط البيع للتجزئة',
+                'name_en' => 'Business & Retail Point of Sale',
+                'description_ar' => 'تجمع بين المحاسبة الكاملة وإدارة المخزون ونقاط البيع السريعة لمتاجر التجزئة والعمل المتواصل حتى دون اتصال بالإنترنت.',
+                'description_en' => 'Combines complete accounting, multi-branch inventory costing, and uninterrupted Retail Point of Sale.',
                 'price_monthly' => '449.0000',
                 'price_yearly' => '4490.0000',
                 'currency' => 'SAR',
@@ -751,9 +752,9 @@ class DatabaseSeeder extends Seeder
             [
                 'code' => 'fnb-enterprise',
                 'name_ar' => 'باقة المطاعم والفروع المتكاملة',
-                'name_en' => 'F&B & Multi-Branch Enterprise',
-                'description_ar' => 'الحل الشامل للمطاعم والكافيهات وسلاسل الفروع: صالات وطاولات، إضافات، شاشة مطبخ KDS لحظية، وكاشير Offline-First.',
-                'description_en' => 'Complete platform for restaurants, cafes, and chains: dining tables, modifiers, real-time KDS, and Offline-First POS.',
+                'name_en' => 'Restaurants & Multi-Branch Enterprise',
+                'description_ar' => 'الحل الشامل للمطاعم والكافيهات وسلاسل الفروع: الصالات والطاولات، إضافات الوجبات، شاشة المطبخ اللحظية، والبيع دون انقطاع.',
+                'description_en' => 'Complete suite for restaurants, cafes, and branch chains: dining tables, meal add-ons, live kitchen display, and uninterrupted checkout.',
                 'price_monthly' => '799.0000',
                 'price_yearly' => '7990.0000',
                 'currency' => 'SAR',
@@ -790,183 +791,20 @@ class DatabaseSeeder extends Seeder
 
     private function seedPlatformSettings(SuperAdmin $admin): void
     {
-        $settings = [
-            [
-                'key' => 'branding',
-                'group' => 'branding',
-                'value_ar' => [
-                    'platform_name' => 'Accounting',
-                    'tagline' => 'نظام المحاسبة السحابي ونقاط البيع الذكية للسوق السعودي والخليجي',
-                ],
-                'value_en' => [
-                    'platform_name' => 'Accounting',
-                    'tagline' => 'Cloud Accounting & Offline-First Dual POS Built for Saudi & GCC Businesses',
-                ],
-                'meta' => [
-                    'primary_color' => '#0F766E',
-                    'accent_color' => '#0284C7',
-                    'logo_url' => null,
-                    'radius' => '0.5rem',
-                ],
-            ],
-            [
-                'key' => 'cms_hero',
-                'group' => 'cms_hero',
-                'value_ar' => [
-                    'badge' => 'متوافق مع الفوترة الإلكترونية ZATCA المرحلة 1 و 2',
-                    'title' => 'محاسبة سحابية دقيقة وكاشير يعمل بدون إنترنت في منصة واحدة',
-                    'subtitle' => 'أدر فواتيرك الضريبية، القيود المزدوجة التلقائية، مخزونك، وكاشير التجزئة والمطاعم مع شاشة مطبخ KDS لحظية وعزل بيانات مطلق لكل شركة.',
-                    'primary_cta' => 'اطلب تجربة مجانية 14 يوماً',
-                    'secondary_cta' => 'استعرض الباقات',
-                    'highlights' => [
-                        'جاهزية ZATCA TLV QR و B2B/B2C',
-                        'عمل متواصل Offline-First للكاشير',
-                        'عزل بيانات ثلاثي بـ PostgreSQL RLS',
-                    ],
-                ],
-                'value_en' => [
-                    'badge' => 'ZATCA Phase 1 & 2 E-Invoicing Ready',
-                    'title' => 'Precision Cloud Accounting & Offline-First Dual POS in One Platform',
-                    'subtitle' => 'Automate double-entry accounting, Saudi VAT compliance, inventory COGS, and Retail/F&B POS with real-time KDS and zero-trust tenant isolation.',
-                    'primary_cta' => 'Request 14-Day Free Trial',
-                    'secondary_cta' => 'View Pricing Plans',
-                    'highlights' => [
-                        'ZATCA TLV QR & B2B/B2C Compliant',
-                        'Uninterrupted Offline-First POS',
-                        'Zero-Trust PostgreSQL RLS Isolation',
-                    ],
-                ],
-                'meta' => [],
-            ],
-            [
-                'key' => 'cms_features',
-                'group' => 'cms_features',
-                'value_ar' => [
-                    'title' => 'مبني بمعايير محاسبية وهندسية لا تقبل المساومة',
-                    'items' => [
-                        ['title' => 'دقة مالية مطلقة', 'description' => 'حسابات عشرية بدقة 4 خانات NUMERIC(18,4) بدون أي أخطاء تقريب، وقيد مزدوج متوازن آلياً.'],
-                        ['title' => 'امتثال ZATCA الكامل', 'description' => 'تسلسل ICV وربط PIH ورمز TLV QR وتقارير ضريبة القيمة المضافة للخليج (15%، 5%، 0%، معفى).'],
-                        ['title' => 'مؤشرات السيولة وجاري الشركاء', 'description' => 'تتبّع التدفق النقدي ومعدل الحرق الشهري ومدة البقاء النقدي (Runway) وحسابات الشركاء لحظياً.'],
-                        ['title' => 'تجربة مستخدم فائقة السرعة', 'description' => 'حقول ذكية بإنشاء فوري وتنقل بلوحة المفاتيح ودعم أصيل للعربية RTL والإنجليزية LTR والوضع الليلي.'],
-                    ],
-                ],
-                'value_en' => [
-                    'title' => 'Engineered with Zero-Compromise Accounting & Security Standards',
-                    'items' => [
-                        ['title' => 'Exact Financial Precision', 'description' => '4-decimal NUMERIC(18,4) math with zero floating-point drift and automated balanced double-entry journals.'],
-                        ['title' => 'Saudi & GCC ZATCA Compliance', 'description' => 'Sequential ICV, PIH hash chaining, TLV QR codes, and flexible GCC VAT presets (15%, 5%, 0%, Exempt).'],
-                        ['title' => 'Startup Cash & Partner Accounts', 'description' => 'Monitor real-time Cash Flow, Burn Rate, Cash Runway, and Partner Current Accounts effortlessly.'],
-                        ['title' => 'Odoo-Style Productivity UX', 'description' => 'Smart instant-create pickers, keyboard-first invoice grids, native RTL/LTR, and dark/light themes.'],
-                    ],
-                ],
-                'meta' => [],
-            ],
-            [
-                'key' => 'cms_modules',
-                'group' => 'cms_modules',
-                'value_ar' => [
-                    'title' => 'وحدات متكاملة تنمو مع نشاطك التجاري',
-                    'items' => [
-                        ['key' => 'accounting_core', 'title' => 'المحاسبة الذكية والفوترة', 'description' => 'دليل حسابات سعودي SOCPA، فواتير B2B/B2C، إشعارات دائن ومدين، إغلاق فترات، وتقارير مالية فورية.'],
-                        ['key' => 'pos_retail', 'title' => 'كاشير التجزئة والمخزون', 'description' => 'فروع ونقاط بيع، ورديات X/Z-Report مع العجز والزيادة، قارئ باركود، دفع مقسم، وPIN المشرف.'],
-                        ['key' => 'pos_fnb', 'title' => 'كاشير المطاعم وشاشة KDS', 'description' => 'إدارة الصالات والطاولات، الإضافات والتعديلات (Modifiers)، محلي/سفري/توصيل، وشاشة مطبخ لحظية.'],
-                        ['key' => 'offline_first', 'title' => 'محرك العمل بدون إنترنت Offline-First', 'description' => 'بيع وطباعة إيصال حراري بـ ZATCA QR حتى عند انقطاع الإنترنت، مع مزامنة آمنة بلا تكرار (Idempotency).'],
-                    ],
-                ],
-                'value_en' => [
-                    'title' => 'Modular Architecture Built to Scale with Your Business',
-                    'items' => [
-                        ['key' => 'accounting_core', 'title' => 'Smart Accounting & E-Invoicing', 'description' => 'SOCPA chart of accounts, B2B/B2C invoices, credit/debit notes, period locking, and instant financial statements.'],
-                        ['key' => 'pos_retail', 'title' => 'Retail POS & Inventory', 'description' => 'Multi-branch registers, X/Z-Report shifts with variance tracking, barcode scanning, split payments, and supervisor PIN.'],
-                        ['key' => 'pos_fnb', 'title' => 'Restaurant POS & Live KDS', 'description' => 'Interactive dining halls & tables, paid/free modifiers, dine-in/takeaway/delivery, and real-time kitchen display.'],
-                        ['key' => 'offline_first', 'title' => 'Offline-First Sync Engine', 'description' => 'Keep selling and printing ZATCA QR thermal receipts offline with idempotent background sync and Z-Report gating.'],
-                    ],
-                ],
-                'meta' => [],
-            ],
-            [
-                'key' => 'cms_faq',
-                'group' => 'cms_faq',
-                'value_ar' => [
-                    'title' => 'الأسئلة الشائعة',
-                    'items' => [
-                        ['question' => 'هل يعمل الكاشير فعلياً عند انقطاع الإنترنت؟', 'answer' => 'نعم، يعمل تطبيق الكاشير PWA بالكامل عبر قاعدة IndexedDB محلية ويولّد رمز ZATCA QR ويطبع الإيصالات الحرارية فوراً، ثم يزامن الفواتير تلقائياً دون تكرار عند عودة الاتصال.'],
-                        ['question' => 'كيف تضمن المنصة عزل بيانات شركتي عن باقي الشركات؟', 'answer' => 'نطبق عزلاً ثلاثياً: نطاق فرعي مخصص لكل شركة، عزل على مستوى التطبيق، وتفعيل Row-Level Security (RLS) الإلزامي داخل PostgreSQL 16 نفسه.'],
-                        ['question' => 'هل يمكنني تفعيل وحدة المطاعم أو المخزون لاحقاً؟', 'answer' => 'بالتأكيد، النظام يعتمد على Feature Flags مرنة تتيح تفعيل أو ترقية أي وحدة في أي وقت دون فقدان أي بيانات.'],
-                    ],
-                ],
-                'value_en' => [
-                    'title' => 'Frequently Asked Questions',
-                    'items' => [
-                        ['question' => 'Does the POS truly continue operating when the internet drops?', 'answer' => 'Yes. The standalone POS PWA stores catalog data locally in IndexedDB, generates valid ZATCA TLV QR codes for thermal receipts offline, and syncs idempotently once connectivity returns.'],
-                        ['question' => 'How is our company data isolated from other tenants?', 'answer' => 'We enforce zero-trust triple-layer isolation: dedicated company subdomains, application middleware + global scopes, and forced PostgreSQL 16 Row-Level Security (RLS).'],
-                        ['question' => 'Can we enable F&B POS or Inventory modules later?', 'answer' => 'Absolutely. Modular feature flags let you upgrade plans or enable individual modules instantly without migrating data.'],
-                    ],
-                ],
-                'meta' => [],
-            ],
-            [
-                'key' => 'cms_footer',
-                'group' => 'cms_footer',
-                'value_ar' => [
-                    'copyright' => 'جميع الحقوق محفوظة © 2026 منصة Accounting للمحاسبة ونقاط البيع.',
-                    'address' => 'الرياض، المملكة العربية السعودية',
-                    'email' => 'support@accounting.local',
-                    'phone' => '+966 11 000 0000',
-                ],
-                'value_en' => [
-                    'copyright' => '© 2026 Accounting Cloud Platform. All rights reserved.',
-                    'address' => 'Riyadh, Kingdom of Saudi Arabia',
-                    'email' => 'support@accounting.local',
-                    'phone' => '+966 11 000 0000',
-                ],
-                'meta' => [],
-            ],
-            [
-                'key' => 'cms_seo',
-                'group' => 'cms_seo',
-                'value_ar' => [
-                    'title' => 'Accounting | نظام المحاسبة السحابي ونقاط البيع المتوافق مع ZATCA',
-                    'description' => 'منصة محاسبة سحابية متعددة الشركات ونظام كاشير للتجزئة والمطاعم يعمل بدون إنترنت ومتوافق مع هيئة الزكاة والضريبة والجمارك.',
-                ],
-                'value_en' => [
-                    'title' => 'Accounting | Cloud Accounting & Offline-First Dual POS for GCC',
-                    'description' => 'Multi-tenant SaaS accounting and Offline-First Retail & F&B POS platform built for Saudi Arabia and GCC compliance.',
-                ],
-                'meta' => [],
-            ],
-            [
-                'key' => 'contact_form_config',
-                'group' => 'contact_form',
-                'value_ar' => [
-                    'auto_reply' => 'شكراً لتواصلك معنا! تم استلام طلبك بنجاح وسيتواصل معك فريق المبيعات خلال ساعات العمل الرسمية.',
-                ],
-                'value_en' => [
-                    'auto_reply' => 'Thank you for contacting us! We have received your inquiry and our sales team will reply shortly.',
-                ],
-                'meta' => [
-                    'show_company_field' => true,
-                    'show_phone_field' => true,
-                    'show_branches_field' => true,
-                    'show_employees_field' => true,
-                    'show_plan_selector' => true,
-                    'notification_email' => 'sales@accounting.local',
-                ],
-            ],
-        ];
-
-        foreach ($settings as $item) {
+        foreach (PlatformCacheService::defaultPlatformSettings() as $key => $item) {
             PlatformSetting::query()->updateOrCreate(
-                ['key' => $item['key']],
+                ['key' => $key],
                 [
                     'group' => $item['group'],
-                    'value_ar' => $item['value_ar'],
-                    'value_en' => $item['value_en'],
+                    'value_ar' => $item['ar'],
+                    'value_en' => $item['en'],
                     'meta' => $item['meta'],
                     'updated_by' => $admin->id,
                 ]
             );
         }
+
+        app(PlatformCacheService::class)->forgetPublicSite();
     }
 
     private function seedDemoTickets(TenantContext $tenantContext, Tenant $tenant, User $user): void

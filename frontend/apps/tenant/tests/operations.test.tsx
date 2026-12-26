@@ -265,7 +265,9 @@ describe('Daily Operations Engine UI (Phase 6)', () => {
     await user.click(await screen.findByTestId('new-expense-btn'));
     await user.click(screen.getByTestId('source-btn-partner'));
 
-    expect(screen.getByTestId('expense-partner-select')).toHaveValue('partner-99');
+    await waitFor(() => {
+      expect(screen.getByTestId('expense-partner-select')).toHaveValue('partner-99');
+    });
 
     await user.type(screen.getByLabelText('وصف المصروف'), 'رسوم سجل تجاري من جيب الشريك');
     const amtInput = screen.getByLabelText('مبلغ المصروف');

@@ -1,35 +1,38 @@
-# Accounting — نظام محاسبة سحابي متعدد الشركات ونقاط بيع مزدوج (Multi-Tenant SaaS + Dual POS)
+# Accounting — منظومة المبيعات والمخزون ونقاط البيع والمحاسبة السحابية (`v2.0-flagship-launch`)
 
-> **الإصدار الرسمي:** `v1.0-launch` (جميع المراحل 0–9 مكتملة ومختبرة بالكامل بدون تراجع)
-> **الاسم المؤقت للمشروع:** `Accounting` (قابل للتخصيص بالكامل من لوحة السوبر أدمن).
+> **الإصدار الرسمي:** **`v2.0-flagship-launch`** (جميع المراحل 0–14 مكتملة ومختبرة بنسبة 100% دون أي تراجع)
+> **الاسم المؤقت للمشروع:** `Accounting` (قابل للتخصيص بالكامل من لوحة السوبر أدمن بما في ذلك الاسم والشعار والألوان والمحتوى التسويقي).
 
-نظام سحابي متعدد الشركات (Multi-Tenant SaaS) يجمع بين **المحاسبة المتوافقة مع معايير السعودية والخليج (ZATCA Phase 1 & 2 Ready)** و**نظام نقاط البيع المزدوج (التجزئة + المطاعم والكافيهات KDS) بتقنية Offline-First PWA**، مصمّم للشركات الناشئة، شركات الخدمات، متاجر التجزئة، والمطاعم والكافيهات، ومجهّز للنشر الإنتاجي المباشر على **Hostinger KVM 4**.
-
----
-
-## المزايا والركائز المعمارية المكتملة
-
-- **عزل مطلق بنمط Zero-Trust:** فصل عبر النطاقات (`domain.com`, `superadmin.domain.com`, `api.domain.com`, `ws.domain.com`, `{slug}.domain.com`, `{slug}.domain.com/pos`) مع حماية ثلاثية (`ResolveTenantMiddleware` + `BelongsToTenant` Global Scope + `PostgreSQL 16 FORCE RLS` عبر دور `accounting_app` المقيّد بـ `NOBYPASSRLS`)، وحراس مصادقة مفصولين (`super_admin` و`tenant`)، وتخزين ملفات معزول عبر `Signed Temporary URLs`، وتحقق Caddy On-Demand TLS (`/api/v1/internal/caddy/ask`).
-- **محاسبة دقيقة ومتوافقة مع ZATCA:** دقة مالية مطلقة بـ `NUMERIC(18,4)` و`bcmath` و`decimal.js`، محرك قيد مزدوج تلقائي محمي بـ PostgreSQL Triggers للتوازن (`Debit === Credit`) ومنع التعديل/الحذف للمستندات المرحّلة وإقفال الفترات المحاسبية، جاهزية ZATCA (`uuid`, `icv`, `pih`, `TLV QR`, `B2B/B2C`، الهجري والميلادي)، جاري الشركاء، مؤشرات السيولة (`Cash Flow`, `Burn Rate`, `Runway`)، والإقرار الضريبي ZATCA VAT Return.
-- **نظام كاشير مزدوج يعمل بدون إنترنت (`apps/pos` PWA):**
-  - **التجزئة (`pos_retail`):** فروع، أجهزة كاشير، ورديات (`X-Report` / `Z-Report` مع القيد المجمّع وحساب العجز/الزيادة)، قارئ باركود، دفع مقسم (نقدي/مدى/بطاقة)، تعليق الطلبات، وPIN المشرف المحمي بـ Rate Limiting.
-  - **المطاعم والكافيهات (`pos_fnb`):** صالات وطاولات، إضافات وتعديلات (`Modifiers`)، وشاشة مطبخ لحظية (`KDS`) عبر `Laravel Reverb`.
-  - **Offline-First:** تخزين محلي بـ `Dexie.js` (IndexedDB)، `client_uuid` + `idempotency_key`، توليد `ZATCA TLV QR` محلياً للطباعة الحرارية (`80mm`/`58mm`)، وقفل صارم يمنع `Z-Report` قبل مزامنة جميع الفواتير المعلقة.
-- **تجربة مستخدم على نمط Odoo واستوديو طباعة + Excel الذكي:** نظام تصميم موحد بـ CSS Grid (`@accounting/ui`)، دعم أصيل لـ RTL/LTR والوضع الليلي والنهاري، ثيم ديناميكي بحارس تباين WCAG، حقول ذكية (`SmartSelect` + `SmartLineItemsGrid`)، `tabular-nums`، إشعارات Sonner، استوديو قوالب طباعة بالسحب والإفلات (`@dnd-kit`) مع محرك `Gotenberg 8` PDF عربي (خطوط `Noto Sans Arabic` المدمجة + SVG QR)، واستيراد/تصدير Excel بـ `PhpSpreadsheet` مع فحص مسبق (`Dry-Run Validation`).
-- **التحصين الإنتاجي والبنية التحتية (Hostinger KVM 4):** ترويسات أمان API (`SecurityHeadersMiddleware`)، حدود طلبات مخصصة (`auth-login`, `auth-password-reset`, `public-contact`, `pos-pin-verify`, `heavy-io`)، فحوصات الجاهزية `/health/live` و`/health/ready`، حزمة Docker إنتاجية من 12 حاوية مع `Caddy 2` ونسخ احتياطي مشفر (`AES-256-CBC` + SHA-256 + R2/S3).
+منظومة سحابية متعددة الشركات (Multi-Tenant SaaS) مصمّمة بمعيار **Calm Retail-FinTech** (`docs/DESIGN_SYSTEM.md`) لخدمة **متاجر التجزئة والسوبرماركت، الصيدليات والأغذية، المطاعم والكافيهات، والشركات الناشئة والخدمات** في المملكة العربية السعودية والخليج، وتجمع بين المحاسبة المتوافقة مع الفوترة الإلكترونية السعودية (ZATCA Phase 1 & 2 Ready)، ومحرك المخزون المتقدم متعدد الفروع، ودورة المشتريات الكاملة، ونظام نقاط البيع المزدوج (Offline-First PWA + KDS)، والمحرك التجاري للاشتراك الذاتي المباشر.
 
 ---
 
-## سجل الإصدارات والاختبارات (Release & Quality Gate Summary)
+## المزايا والركائز المكتملة في الإصدار `v2.0-flagship-launch`
 
-| البوابة (Verification Gate) | النتيجة |
+- **عزل مطلق بنمط Zero-Trust:** فصل كامل عبر النطاقات (`domain.com`, `superadmin.domain.com`, `api.domain.com`, `ws.domain.com`, `{slug}.domain.com`, `{slug}.domain.com/pos`) مع حماية ثلاثية (`ResolveTenantMiddleware` + `BelongsToTenant` Global Scope + `PostgreSQL 16 FORCE RLS` بحساب `accounting_app` المقيّد بـ `NOBYPASSRLS`)، وحراس مصادقة مفصولين (`super_admin` و`tenant`)، وتخزين ملفات معزول عبر `Signed Temporary URLs`، وتحقق Caddy On-Demand TLS (`/api/v1/internal/caddy/ask`).
+- **محاسبة دقيقة ومتوافقة مع ZATCA ومراكز التكلفة:** دقة مالية مطلقة بـ `NUMERIC(18,4)` و`bcmath` و`decimal.js`، محرك قيد مزدوج تلقائي محمي بـ PostgreSQL Triggers للتوازن (`Debit === Credit`) ومنع التعديل/الحذف للمستندات المرحّلة وإقفال الفترات، جاهزية ZATCA (`uuid`, `icv`, `pih`, `TLV QR`, `B2B/B2C`، الهجري والميلادي)، جاري الشركاء، مؤشرات السيولة، الإقرار الضريبي، ومراكز التكلفة مع فلترة قائمة الدخل.
+- **محرك المخزون المتقدم متعدد الفروع ودورة المشتريات الكاملة:** متوسط التكلفة المرجح (`WAC`) مع تعافي آمن من الرصيد السالب، أنواع المنتجات الأربعة (بسيط، متغيرات بالمقاسات والألوان، باقات ومجمّعة، تشغيلات وصلاحية بـ `FEFO` ورادار 30/60/90 يوماً)، التحويلات المخزنية بخطوتين عبر حساب بضاعة في الطريق `1132` أو التحويل الفوري، الجرد المخزني الحي بالباركود مع تسوية تلقائية (`4210`/`5120`)، طباعة ملصقات الباركود (`50×25`، `40×30`، `A4`)، وأوامر الشراء وفواتير ومرتجعات المشتريات المرتبطة بكشف المورد والإقرار الضريبي.
+- **نظام نقاط البيع المزدوج والعمل دون إنترنت (`apps/pos` PWA):**
+  - **التجزئة (`pos_retail`):** فروع، أجهزة كاشير، ورديات مع السحب والإيداع النقدي (`Cash In/Out`) وقيد إغلاق خالٍ من الازدواجية وحساب العجز/الزيادة، قارئ باركود، دفع مقسم، تعليق الطلبات، وتفويض المشرف.
+  - **المطاعم والكافيهات (`pos_fnb`):** صالات وطاولات، إضافات وتعديلات، وشاشة مطبخ لحظية (`KDS`) عبر `Laravel Reverb`.
+  - **العمل دون إنترنت:** قاعدة محلية بـ `Dexie.js` (محدّثة بأرصدة الفرع وتشغيلات `FEFO`)، `client_uuid` + `idempotency_key`، توليد رمز الاستجابة الضريبي محلياً للطباعة الحرارية (`80mm`/`58mm`)، وقفل إغلاق الوردية حتى تكتمل المزامنة.
+- **المحرك التجاري للسوبر أدمن وبوابات الدفع والبروفايلات:** اشتراكات الشركات وفواتير المنصة بـ Gotenberg PDF والبريد التلقائي، بوابات الدفع (مدى/مُيسّر/تاب/سترايب/باي تابس/التحويل البنكي مع مراجعة الإيصالات/الدفع التجريبي) بمفاتيح مشفرة، مركز إعدادات وسجل Resend، صندوق طلبات عروض الأسعار والتواصل، نظام إشعارات السوبر أدمن، والملفات الشخصية المتكاملة بالصور الموقّعة وإدارة الجلسات النشطة وشاشة اشتراك وفواتير الشركة (`/billing`).
+- **الموقع التسويقي الفاخر والاشتراك الذاتي الفوري (`apps/web`):** واجهة Retail-FinTech حديثة بـ `Framer Motion` و`Bento Grid` وعرض القطاعات الأربعة التفاعلي بلغة تسويق وأعمال صافية (`100% AR / 100% EN` بدون مصطلحات تقنية دخيلة)، مربوطة حياً بإعدادات الـ CMS والباقات وطلبات عروض الأسعار، ورحلة اشتراك مباشر (`/checkout` ← `/onboarding` ← الدخول الفوري `/auth/handoff`) خلال دقائق.
+
+---
+
+## سجل الإصدارات وبوابات الجودة (Final Verification Gate — `v2.0-flagship-launch`)
+
+| البوابة (Verification Gate) | النتيجة الموثّقة |
 | :--- | :--- |
-| **اختبارات الباك-إند (`php artisan test` — Pest PHP)** | **48/48 اختباراً ناجحاً** (المراحل 1–9، شاملةً العزل RLS، المحاسبة، ZATCA، الكاشير Offline، Gotenberg PDF، Excel Dry-Run، الأمان، وGolden-Path E2E) |
-| **اختبارات الفرونت-إند (`pnpm test` — Vitest)** | **42/42 اختباراً ناجحاً** عبر الـ 6 حزم وتطبيقات |
-| **فحص الأنواع والبناء (`pnpm typecheck` & `pnpm build`)** | **6/6 حزم وتطبيقات بدون أي أخطاء** (`shared`, `ui`, `web`, `super-admin`, `tenant`, `pos`) |
-| **التحقق الإنتاجي (`docker compose config`, `caddy validate`, Encrypted Backup)** | **100% ناجح** (`Valid configuration` + تحقق AES-256-CBC + SHA-256 + `pg_restore --list`) |
+| **اختبارات الباك-إند (`php artisan test` — Pest PHP)** | **70/70 اختباراً ناجحاً (1,405 assertions)** — المراحل 1–14 كاملة دون أي فشل |
+| **اختبارات الفرونت-إند (`pnpm -r test` — Vitest)** | **74/74 اختباراً ناجحاً** عبر الـ 6 حزم وتطبيقات (`15` shared · `10` ui · `6` web · `9` super-admin · `30` tenant · `4` pos) |
+| **فحص الأنواع والبناء (`pnpm -r typecheck` & `pnpm -r build`)** | **6/6 حزم وتطبيقات بدون أي أخطاء** (`shared`, `ui`, `web` مع `/`, `/checkout`, `/onboarding`, `super-admin`, `tenant`, `pos`) |
+| **التطهير اللغوي الصارم (`100% AR / 100% EN`)** | **100% ناجح آلياً** في اختبارات الموقع التسويقي وبوابة الشركات والسوبر أدمن والكاشير |
+| **التحقق الإنتاجي (`docker compose config`, `caddy validate`, Encrypted Backup)** | **100% ناجح** وجاهز للنشر على Hostinger KVM 4 |
 
-**خريطة وسوم Git:** `v0.0-init` → `v0.1-core` → `v0.2-ui-kit` → `v0.3-platform` → `v0.4-tenant-hub` → `v0.5-accounting-core` → `v0.6-operations` → `v0.7-pos-offline` → `v0.8-reports-io` → **`v1.0-launch`**.
+**خريطة وسوم Git الكاملة:**
+`v0.0-init` → `v0.1-core` → `v0.2-ui-kit` → `v0.3-platform` → `v0.4-tenant-hub` → `v0.5-accounting-core` → `v0.6-operations` → `v0.7-pos-offline` → `v0.8-reports-io` → `v1.0-launch` → `v1.1-design-i18n` → `v1.2-superadmin-commerce` → `v1.3a-inventory-engine` → `v1.3b-purchasing-retail` → `v1.4-profiles-polish` → **`v2.0-flagship-launch`**.
 
 ---
 
@@ -39,20 +42,23 @@
 Accounting/
 ├── docs/
 │   ├── PROJECT_RULES.md           # الدستور الهندسي الصارم
+│   ├── DESIGN_SYSTEM.md           # دستور التصميم التنافسي Calm Retail-FinTech واللغة الصافية
 │   ├── ARCHITECTURE.md            # المعمارية وتوزيع الموارد والنطاقات
-│   ├── ROADMAP.md                 # خارطة المراحل الـ 10 المكتملة
+│   ├── ROADMAP.md                 # خارطة المراحل الـ 14 المكتملة
 │   ├── LESSONS_LEARNED.md         # سجل الدروس المستفادة الوقائي
-│   └── DEPLOYMENT_HOSTINGER.md    # دليل النشر الإنتاجي خطوة بخطوة على Hostinger KVM 4
+│   ├── DEMO_GUIDE.md              # دليل الاستعراض المحلي السريع
+│   └── DEPLOYMENT_HOSTINGER.md    # دليل النشر الإنتاجي على Hostinger KVM 4
+├── scripts/                       # start-demo.ps1, stop-demo.ps1
 ├── backend/                       # Laravel 12 Central API + Reverb WebSockets + Redis Queues
 ├── frontend/
 │   ├── apps/
-│   │   ├── web/                   # الموقع التعريفي + CMS (Next.js 15.5 Standalone)
-│   │   ├── super-admin/           # بوابة السوبر أدمن (React 19 + Vite 7)
-│   │   ├── tenant/                # بوابة الشركات المحاسبية (React 19 + Vite 7)
-│   │   └── pos/                   # تطبيق الكاشير PWA Offline-First (React 19 + Dexie.js)
+│   │   ├── web/                   # الموقع التسويقي الفاخر + /checkout + /onboarding (Next.js 15)
+│   │   ├── super-admin/           # بوابة السوبر أدمن والتجارة والبروفايل (React 19 + Vite 7)
+│   │   ├── tenant/                # بوابة الشركات: المحاسبة، المخزون، المشتريات، البروفايل والفواتير
+│   │   └── pos/                   # تطبيق الكاشير PWA Offline-First + KDS (React 19 + Dexie.js)
 │   └── packages/
-│       ├── shared/                # محرك المال الدقيق (decimal.js)، ثيم WCAG، وZATCA TLV
-│       └── ui/                    # نظام التصميم الموحد + المكونات الذكية بنمط Odoo
+│       ├── shared/                # محرك المال (decimal.js)، ثيم WCAG، ZATCA TLV، ومعجم i18n
+│       └── ui/                    # نظام التصميم الموحد + المكونات الذكية + Recharts & Motion
 └── docker/
     ├── docker-compose.yml         # بيئة التطوير المحلية (Postgres, Redis, Gotenberg, Mailpit)
     ├── docker-compose.prod.yml    # حزمة الإنتاج الكاملة (12 خدمة لـ Hostinger KVM 4)
@@ -66,19 +72,29 @@ Accounting/
 
 ## أوامر التشغيل المحلي (Local Development)
 
+```powershell
+# تشغيل استعراض محلي كامل بضغطة زر على Windows PowerShell (Docker + API + Reverb + 4 Frontend Apps)
+.\scripts\start-demo.ps1
+
+# إيقاف جميع الخدمات المحلية بنظافة
+.\scripts\stop-demo.ps1
+```
+
+أو يدوياً للتحقق والاختبارات:
+
 ```bash
 # 1. تشغيل البنية التحتية المحلية (PostgreSQL 16, Redis 7, Gotenberg 8, Mailpit)
 docker compose -f docker/docker-compose.yml up -d
 
-# 2. ترحيل وبذر قاعدة البيانات وتشغيل اختبارات الباك-إند
+# 2. ترحيل وبذر قاعدة البيانات وتشغيل اختبارات الباك-إند (70 اختباراً)
 cd backend
 php artisan migrate --database=pgsql_migrator --force
 php artisan db:seed --force
 php artisan test
 
-# 3. فحص واختبار وبناء الفرونت-إند بالكامل
+# 3. فحص واختبار وبناء الفرونت-إند بالكامل (74 اختباراً + 6 تطبيقات وحزم)
 cd ../frontend
-pnpm typecheck && pnpm test && pnpm build
+pnpm -r typecheck && pnpm -r test && pnpm -r build
 ```
 
 ## النشر الإنتاجي على Hostinger KVM 4
