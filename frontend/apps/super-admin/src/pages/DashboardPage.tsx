@@ -1,26 +1,58 @@
 import * as React from 'react';
-import { Building2, CheckCircle2, LifeBuoy, RefreshCw, TrendingUp } from 'lucide-react';
-import type { GccCurrency } from '@accounting/shared';
+import {
+  Building2,
+  CheckCircle2,
+  Inbox,
+  Landmark,
+  LifeBuoy,
+  RefreshCw,
+  TrendingUp,
+} from 'lucide-react';
 import {
   Badge,
   Button,
   DataTable,
   FinancialAmount,
+  FinancialDonutChart,
   Grid,
   GridItem,
   KpiCard,
   notify,
   PageHeader,
   SectionCard,
+  StaggerGrid,
   useAccountingUi,
   type DataTableColumn,
 } from '@accounting/ui';
 import {
+  asGccCurrency,
   superAdminApi,
   type DashboardResponse,
   type SupportTicketRecord,
   type TenantRecord,
 } from '../lib/api';
+
+function translateTenantStatus(status: string, isAr: boolean): string {
+  const map: Record<string, [string, string]> = {
+    active: ['نشطة', 'Active'],
+    trial: ['فترة تجريبية', 'Trial'],
+    grace: ['فترة سماح', 'Grace Period'],
+    readonly: ['قراءة فقط', 'Read Only'],
+    suspended: ['موقوفة', 'Suspended'],
+  };
+  return (map[status] ?? [status, status])[isAr ? 0 : 1];
+}
+
+function translateTicketStatus(status: string, isAr: boolean): string {
+  const map: Record<string, [string, string]> = {
+    open: ['مفتوحة', 'Open'],
+    in_progress: ['قيد المعالجة', 'In Progress'],
+    waiting_customer: ['بانتظار العميل', 'Waiting Customer'],
+    resolved: ['محلولة', 'Resolved'],
+    closed: ['مغلقة', 'Closed'],
+  };
+  return (map[status] ?? [status, status])[isAr ? 0 : 1];
+}
 
 export function DashboardPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
@@ -36,15 +68,24 @@ export function DashboardPage(): React.JSX.Element {
       const res = await superAdminApi.dashboard();
       setData(res);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : 'Failed to load dashboard');
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل لوحة المؤشرات' : 'Failed to load dashboard');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isAr]);
 
   React.useEffect(() => {
     void load();
   }, [load]);
+
+  const statusDonutData = React.useMemo(() => {
+    const map = data?.tenants_by_status ?? {};
+    return [
+      { name: isAr ? 'شركات نشطة' : 'Active', value: Number(map.active ?? 0), color: '#10b981' },
+      { name: isAr ? 'فترة تجريبية' : 'Trial', value: Number(map.trial ?? 0), color: '#0284c7' },
+      { name: isAr ? 'موقوفة' : 'Suspended', value: Number(map.suspended ?? 0), color: '#ef4444' },
+    ].filter((entry) => entry.value > 0);
+  }, [data?.tenants_by_status, isAr]);
 
   const tenantColumns: DataTableColumn<TenantRecord>[] = [
     { key: 'name', header: isAr ? 'الشركة' : 'Company', sortable: true },
@@ -58,6 +99,7 @@ export function DashboardPage(): React.JSX.Element {
       header: isAr ? 'الحالة' : 'Status',
       cell: (row) => (
         <Badge
+          dot
           variant={
             row.status === 'active'
               ? 'success'
@@ -68,7 +110,7 @@ export function DashboardPage(): React.JSX.Element {
                   : 'warning'
           }
         >
-          {row.status}
+          {translateTenantStatus(row.status, isAr)}
         </Badge>
       ),
     },
@@ -84,25 +126,35 @@ export function DashboardPage(): React.JSX.Element {
     {
       key: 'source',
       header: isAr ? 'المصدر' : 'Source',
-      cell: (row) => <Badge variant={row.source === 'website' ? 'info' : 'brand'}>{row.source}</Badge>,
+      cell: (row) => (
+        <Badge variant={row.source === 'website' ? 'info' : 'brand'}>
+          {row.source === 'website'
+            ? isAr
+              ? 'الموقع العام'
+              : 'Website'
+            : isAr
+              ? 'شركة مشتركة'
+              : 'Company'}
+        </Badge>
+      ),
     },
     {
       key: 'status',
       header: isAr ? 'الحالة' : 'Status',
-      cell: (row) => <Badge variant="outline">{row.status}</Badge>,
+      cell: (row) => <Badge variant="outline">{translateTicketStatus(row.status, isAr)}</Badge>,
     },
   ];
 
   const m = data?.metrics;
 
   return (
-    <div>
+    <div className="space-y-6">
       <PageHeader
         title={isAr ? 'لوحة مؤشرات المنصة' : 'Platform Overview'}
         subtitle={
           isAr
-            ? 'ملخص الشركات المشتركة، الإيرادات الشهرية المتكررة (MRR)، وتذاكر الدعم الفني.'
-            : 'Live overview of subscribed tenants, estimated MRR, and open support tickets.'
+            ? 'ملخص الشركات المشتركة، الإيرادات الشهرية المتكررة، التحصيل، وطلبات الدعم وعروض الأسعار.'
+            : 'Live overview of subscribed companies, recurring revenue, collections, and support inquiries.'
         }
         actions={
           <Button variant="outline" size="sm" onClick={() => void load()} loading={loading}>
@@ -112,58 +164,104 @@ export function DashboardPage(): React.JSX.Element {
         }
       />
 
+      <StaggerGrid className="grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <KpiCard
+          title={isAr ? 'إجمالي الشركات' : 'Total Companies'}
+          value={m?.total_tenants ?? 0}
+          subtitle={isAr ? `${m?.plans_active ?? 0} باقات نشطة` : `${m?.plans_active ?? 0} active plans`}
+          icon={<Building2 className="h-4 w-4" />}
+          accentTone="brand"
+        />
+
+        <KpiCard
+          title={isAr ? 'النشطة / التجريبية' : 'Active / Trial'}
+          value={`${m?.active_tenants ?? 0} / ${m?.trial_tenants ?? 0}`}
+          subtitle={isAr ? `${m?.suspended_tenants ?? 0} موقوفة` : `${m?.suspended_tenants ?? 0} suspended`}
+          icon={<CheckCircle2 className="h-4 w-4" />}
+          accentTone="emerald"
+        />
+
+        <KpiCard
+          title={isAr ? 'الإيراد الشهري المتوقع' : 'Monthly Recurring Revenue'}
+          value={
+            <FinancialAmount
+              amount={m?.mrr ?? '0'}
+              currency={asGccCurrency(m?.mrr_currency)}
+              locale={locale}
+            />
+          }
+          subtitle={isAr ? 'من الاشتراكات النشطة' : 'From active subscriptions'}
+          icon={<TrendingUp className="h-4 w-4" />}
+          accentTone="sky"
+        />
+
+        <KpiCard
+          title={isAr ? 'الإيرادات المحصّلة' : 'Collected Revenue'}
+          value={
+            <FinancialAmount
+              amount={m?.collected_revenue ?? '0'}
+              currency={asGccCurrency(m?.mrr_currency)}
+              locale={locale}
+            />
+          }
+          subtitle={
+            isAr
+              ? `${m?.pending_bank_transfers ?? 0} تحويلات بانتظار الاعتماد`
+              : `${m?.pending_bank_transfers ?? 0} pending bank transfers`
+          }
+          icon={<Landmark className="h-4 w-4" />}
+          accentTone="amber"
+        />
+      </StaggerGrid>
+
       <Grid cols={12} gap="lg">
-        <GridItem colSpan={12} smColSpan={6} lgColSpan={3}>
-          <KpiCard
-            title={isAr ? 'إجمالي الشركات' : 'Total Tenants'}
-            value={m?.total_tenants ?? 0}
-            subtitle={isAr ? `${m?.plans_active ?? 0} باقات نشطة` : `${m?.plans_active ?? 0} active plans`}
-            icon={<Building2 className="h-4 w-4" />}
-          />
-        </GridItem>
-
-        <GridItem colSpan={12} smColSpan={6} lgColSpan={3}>
-          <KpiCard
-            title={isAr ? 'النشطة / التجريبية' : 'Active / Trial'}
-            value={`${m?.active_tenants ?? 0} / ${m?.trial_tenants ?? 0}`}
-            subtitle={isAr ? `${m?.suspended_tenants ?? 0} موقوفة` : `${m?.suspended_tenants ?? 0} suspended`}
-            icon={<CheckCircle2 className="h-4 w-4" />}
-          />
-        </GridItem>
-
-        <GridItem colSpan={12} smColSpan={6} lgColSpan={3}>
-          <KpiCard
-            title={isAr ? 'التذاكر المفتوحة' : 'Open Tickets'}
-            value={m?.open_tickets ?? 0}
-            subtitle={isAr ? 'الموقع + الشركات' : 'Website + Tenants'}
-            icon={<LifeBuoy className="h-4 w-4" />}
-          />
-        </GridItem>
-
-        <GridItem colSpan={12} smColSpan={6} lgColSpan={3}>
-          <KpiCard
-            title={isAr ? 'الإيراد الشهري المتوقع (MRR)' : 'Estimated MRR'}
-            value={
-              <FinancialAmount
-                amount={m?.mrr ?? '0'}
-                currency={(m?.mrr_currency as GccCurrency) ?? 'SAR'}
-                locale={locale}
-              />
+        <GridItem colSpan={12} lgColSpan={4}>
+          <SectionCard
+            title={isAr ? 'توزيع حالات الشركات' : 'Company Status Breakdown'}
+            description={
+              isAr
+                ? 'نسب الشركات النشطة والتجريبية والموقوفة'
+                : 'Share of active, trial, and suspended companies'
             }
-            subtitle={isAr ? 'من الشركات النشطة' : 'Active subscriptions'}
-            icon={<TrendingUp className="h-4 w-4" />}
+          >
+            <FinancialDonutChart
+              data={statusDonutData.length > 0 ? statusDonutData : [{ name: isAr ? 'لا بيانات' : 'No Data', value: 1, color: '#cbd5e1' }]}
+              height={220}
+              centerLabel={isAr ? 'إجمالي الشركات' : 'Total Companies'}
+              centerValue={String(m?.total_tenants ?? 0)}
+            />
+          </SectionCard>
+        </GridItem>
+
+        <GridItem colSpan={12} lgColSpan={4}>
+          <KpiCard
+            title={isAr ? 'التذاكر المفتوحة' : 'Open Support Tickets'}
+            value={m?.open_tickets ?? 0}
+            subtitle={isAr ? 'الموقع العام + الشركات' : 'Website + Companies'}
+            icon={<LifeBuoy className="h-4 w-4" />}
+            accentTone="sky"
+          />
+        </GridItem>
+
+        <GridItem colSpan={12} lgColSpan={4}>
+          <KpiCard
+            title={isAr ? 'طلبات تواصل وعروض أسعار جديدة' : 'New Inquiries & Quotes'}
+            value={m?.new_leads_count ?? 0}
+            subtitle={isAr ? 'بانتظار الرد أو التحويل لفاتورة' : 'Awaiting follow-up or conversion'}
+            icon={<Inbox className="h-4 w-4" />}
+            accentTone="brand"
           />
         </GridItem>
 
         <GridItem colSpan={12} lgColSpan={6}>
-          <SectionCard title={isAr ? 'أحدث الشركات المسجلة' : 'Recent Tenants'}>
+          <SectionCard title={isAr ? 'أحدث الشركات المسجلة' : 'Recent Companies'}>
             <DataTable
               columns={tenantColumns}
               data={data?.recent_tenants ?? []}
               getRowKey={(r) => r.id}
               searchable={false}
               loading={loading}
-              emptyTitle={isAr ? 'لا توجد شركات بعد' : 'No tenants yet'}
+              emptyTitle={isAr ? 'لا توجد شركات بعد' : 'No companies yet'}
             />
           </SectionCard>
         </GridItem>

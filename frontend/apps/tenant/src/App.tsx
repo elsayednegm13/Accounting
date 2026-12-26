@@ -9,6 +9,7 @@ import { ChatPage } from './pages/ChatPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ExcelHubPage } from './pages/ExcelHubPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
+import { HandoffLoginPage } from './pages/HandoffLoginPage';
 import { LoginPage } from './pages/LoginPage';
 import { PosSetupPage } from './pages/PosSetupPage';
 import { PrintTemplatesPage } from './pages/PrintTemplatesPage';
@@ -63,6 +64,7 @@ export function App(): React.JSX.Element {
           <BrowserRouter>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
+              <Route path="/auth/handoff" element={<HandoffLoginPage />} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
               <Route path="/reset-password" element={<ResetPasswordPage />} />
               <Route element={<ProtectedTenantRoutes />}>

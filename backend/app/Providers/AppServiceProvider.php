@@ -45,6 +45,10 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(5)->by((string) $request->ip());
         });
 
+        RateLimiter::for('public-checkout', static function (Request $request): Limit {
+            return Limit::perMinute(30)->by((string) $request->ip());
+        });
+
         RateLimiter::for('pos-pin-verify', static function (Request $request): Limit {
             $actorKey = $request->user('tenant')?->id ?? 'guest';
 

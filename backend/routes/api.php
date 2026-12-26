@@ -2,13 +2,20 @@
 
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\Internal\CaddyTlsAskController;
+use App\Http\Controllers\Api\V1\PublicSite\CheckoutController as PublicCheckoutController;
 use App\Http\Controllers\Api\V1\PublicSite\ContactController as PublicContactController;
 use App\Http\Controllers\Api\V1\PublicSite\SiteController as PublicSiteController;
 use App\Http\Controllers\Api\V1\SuperAdmin\AuthController as SuperAdminAuthController;
 use App\Http\Controllers\Api\V1\SuperAdmin\CmsController as SuperAdminCmsController;
+use App\Http\Controllers\Api\V1\SuperAdmin\ContactLeadController as SuperAdminContactLeadController;
 use App\Http\Controllers\Api\V1\SuperAdmin\DashboardController as SuperAdminDashboardController;
 use App\Http\Controllers\Api\V1\SuperAdmin\EmailCampaignController as SuperAdminEmailCampaignController;
+use App\Http\Controllers\Api\V1\SuperAdmin\MailIntegrationController as SuperAdminMailIntegrationController;
+use App\Http\Controllers\Api\V1\SuperAdmin\NotificationController as SuperAdminNotificationController;
+use App\Http\Controllers\Api\V1\SuperAdmin\PaymentGatewayController as SuperAdminPaymentGatewayController;
 use App\Http\Controllers\Api\V1\SuperAdmin\PlanController as SuperAdminPlanController;
+use App\Http\Controllers\Api\V1\SuperAdmin\PlatformInvoiceController as SuperAdminPlatformInvoiceController;
+use App\Http\Controllers\Api\V1\SuperAdmin\SubscriptionController as SuperAdminSubscriptionController;
 use App\Http\Controllers\Api\V1\SuperAdmin\SupportTicketController as SuperAdminSupportTicketController;
 use App\Http\Controllers\Api\V1\SuperAdmin\TenantController as SuperAdminTenantController;
 use App\Http\Controllers\Api\V1\Tenant\Accounting\AccountController as TenantAccountController;
@@ -19,6 +26,7 @@ use App\Http\Controllers\Api\V1\Tenant\Accounting\PartnerController as TenantPar
 use App\Http\Controllers\Api\V1\Tenant\Accounting\TaxRateController as TenantTaxRateController;
 use App\Http\Controllers\Api\V1\Tenant\Accounting\TreasuryController as TenantTreasuryController;
 use App\Http\Controllers\Api\V1\Tenant\AuthController as TenantAuthController;
+use App\Http\Controllers\Api\V1\Tenant\BillingInvoiceController as TenantBillingInvoiceController;
 use App\Http\Controllers\Api\V1\Tenant\BootstrapController as TenantBootstrapController;
 use App\Http\Controllers\Api\V1\Tenant\BranchController as TenantBranchController;
 use App\Http\Controllers\Api\V1\Tenant\ChatController as TenantChatController;
@@ -61,12 +69,39 @@ Route::prefix('v1')->group(function (): void {
     // Internal Infrastructure Hook for Caddy On-Demand TLS (not exposed externally by Caddy)
     Route::get('/internal/caddy/ask', CaddyTlsAskController::class)->name('api.v1.internal.caddy.ask');
 
-    // Public Marketing Website & CMS Endpoints (Redis-cached GET + Rate-limited Contact POST)
+    // Public Marketing Website, CMS, Self-Serve Checkout & Onboarding Endpoints
     Route::prefix('public')->name('public.')->group(function (): void {
         Route::get('/site', [PublicSiteController::class, 'show'])->name('site');
         Route::post('/contact', [PublicContactController::class, 'store'])
             ->middleware('throttle:public-contact')
             ->name('contact');
+        Route::post('/quote-requests', [PublicContactController::class, 'storeQuoteRequest'])
+            ->middleware('throttle:public-checkout')
+            ->name('quote-requests');
+
+        Route::prefix('checkout')->name('checkout.')->group(function (): void {
+            Route::get('/options', [PublicCheckoutController::class, 'options'])->name('options');
+            Route::post('/sessions', [PublicCheckoutController::class, 'createSession'])
+                ->middleware('throttle:public-checkout')
+                ->name('sessions.create');
+            Route::get('/sessions/{token}', [PublicCheckoutController::class, 'showSession'])->name('sessions.show');
+            Route::post('/sessions/{token}/confirm', [PublicCheckoutController::class, 'confirmSession'])
+                ->middleware('throttle:public-checkout')
+                ->name('sessions.confirm');
+            Route::post('/sessions/{token}/bank-receipt', [PublicCheckoutController::class, 'uploadBankReceipt'])
+                ->middleware('throttle:public-checkout')
+                ->name('sessions.bank-receipt');
+        });
+
+        Route::post('/payments/webhooks/{provider}', [PublicCheckoutController::class, 'webhook'])
+            ->name('payments.webhook');
+
+        Route::prefix('onboarding')->name('onboarding.')->group(function (): void {
+            Route::get('/check-slug', [PublicCheckoutController::class, 'checkSlug'])->name('check-slug');
+            Route::post('/complete', [PublicCheckoutController::class, 'completeOnboarding'])
+                ->middleware('throttle:public-checkout')
+                ->name('complete');
+        });
     });
 
     // Platform Super Admin Portal (Isolated `super_admin` Guard)
@@ -101,6 +136,49 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/campaigns', [SuperAdminEmailCampaignController::class, 'store'])->name('campaigns.store');
             Route::get('/campaigns/{campaign}', [SuperAdminEmailCampaignController::class, 'show'])->name('campaigns.show');
             Route::post('/campaigns/{campaign}/send', [SuperAdminEmailCampaignController::class, 'send'])->name('campaigns.send');
+
+            // Phase 11 — Platform Subscriptions & Bank Transfer Reviews
+            Route::get('/subscriptions', [SuperAdminSubscriptionController::class, 'index'])->name('subscriptions.index');
+            Route::post('/subscriptions', [SuperAdminSubscriptionController::class, 'store'])->name('subscriptions.store');
+            Route::put('/subscriptions/{subscription}', [SuperAdminSubscriptionController::class, 'update'])->name('subscriptions.update');
+            Route::get('/checkout-sessions', [SuperAdminSubscriptionController::class, 'checkoutSessions'])->name('checkout-sessions.index');
+            Route::post('/checkout-sessions/{session}/approve-bank', [SuperAdminSubscriptionController::class, 'approveBank'])->name('checkout-sessions.approve-bank');
+            Route::post('/checkout-sessions/{session}/reject-bank', [SuperAdminSubscriptionController::class, 'rejectBank'])->name('checkout-sessions.reject-bank');
+            Route::get('/checkout-sessions/{session}/receipt', [SuperAdminSubscriptionController::class, 'receipt'])->name('checkout-sessions.receipt');
+
+            // Phase 11 — Platform Billing Invoices (Gotenberg PDF + Auto Email)
+            Route::get('/invoices', [SuperAdminPlatformInvoiceController::class, 'index'])->name('invoices.index');
+            Route::post('/invoices', [SuperAdminPlatformInvoiceController::class, 'store'])->name('invoices.store');
+            Route::get('/invoices/{invoice}', [SuperAdminPlatformInvoiceController::class, 'show'])->name('invoices.show');
+            Route::get('/invoices/{invoice}/pdf', [SuperAdminPlatformInvoiceController::class, 'pdf'])
+                ->middleware('throttle:heavy-io')
+                ->name('invoices.pdf');
+            Route::post('/invoices/{invoice}/send-email', [SuperAdminPlatformInvoiceController::class, 'sendEmail'])->name('invoices.send-email');
+            Route::post('/invoices/{invoice}/mark-paid', [SuperAdminPlatformInvoiceController::class, 'markPaid'])->name('invoices.mark-paid');
+            Route::post('/invoices/{invoice}/void', [SuperAdminPlatformInvoiceController::class, 'void'])->name('invoices.void');
+
+            // Phase 11 — Payment Gateways Control Center
+            Route::get('/payment-gateways', [SuperAdminPaymentGatewayController::class, 'index'])->name('payment-gateways.index');
+            Route::put('/payment-gateways/{code}', [SuperAdminPaymentGatewayController::class, 'update'])->name('payment-gateways.update');
+
+            // Phase 11 — Mail Integration (Resend / SMTP) & Delivery Logs
+            Route::get('/integrations/mail', [SuperAdminMailIntegrationController::class, 'show'])->name('integrations.mail.show');
+            Route::put('/integrations/mail', [SuperAdminMailIntegrationController::class, 'update'])->name('integrations.mail.update');
+            Route::post('/integrations/mail/test', [SuperAdminMailIntegrationController::class, 'test'])->name('integrations.mail.test');
+            Route::get('/integrations/mail/logs', [SuperAdminMailIntegrationController::class, 'logs'])->name('integrations.mail.logs');
+
+            // Phase 11 — Contact Leads, Quote Requests & Website Form Config
+            Route::get('/leads', [SuperAdminContactLeadController::class, 'index'])->name('leads.index');
+            Route::patch('/leads/{lead}', [SuperAdminContactLeadController::class, 'update'])->name('leads.update');
+            Route::post('/leads/{lead}/reply', [SuperAdminContactLeadController::class, 'reply'])->name('leads.reply');
+            Route::post('/leads/{lead}/convert-to-invoice', [SuperAdminContactLeadController::class, 'convertToInvoice'])->name('leads.convert');
+            Route::get('/contact-form-config', [SuperAdminContactLeadController::class, 'showFormConfig'])->name('contact-form-config.show');
+            Route::put('/contact-form-config', [SuperAdminContactLeadController::class, 'updateFormConfig'])->name('contact-form-config.update');
+
+            // Phase 11 — Super Admin Notifications Bell
+            Route::get('/notifications', [SuperAdminNotificationController::class, 'index'])->name('notifications.index');
+            Route::post('/notifications/read-all', [SuperAdminNotificationController::class, 'markAllRead'])->name('notifications.read-all');
+            Route::post('/notifications/{notification}/read', [SuperAdminNotificationController::class, 'markRead'])->name('notifications.read');
         });
     });
 
@@ -113,6 +191,10 @@ Route::prefix('v1')->group(function (): void {
                 Route::post('/login', [TenantAuthController::class, 'login'])
                     ->middleware('throttle:auth-login')
                     ->name('login');
+
+                Route::post('/handoff-exchange', [TenantAuthController::class, 'handoffExchange'])
+                    ->middleware('throttle:auth-login')
+                    ->name('handoff-exchange');
 
                 Route::post('/forgot-password', [TenantAuthController::class, 'forgotPassword'])
                     ->middleware('throttle:auth-password-reset')
@@ -687,6 +769,12 @@ Route::prefix('v1')->group(function (): void {
                 Route::post('/tickets', [TenantSupportTicketController::class, 'store'])->name('tickets.store');
                 Route::get('/tickets/{ticketId}', [TenantSupportTicketController::class, 'show'])->name('tickets.show');
                 Route::post('/tickets/{ticketId}/replies', [TenantSupportTicketController::class, 'reply'])->name('tickets.reply');
+
+                // Tenant Platform Subscription Invoices (Phase 11 — strictly scoped to current tenant)
+                Route::get('/billing/invoices', [TenantBillingInvoiceController::class, 'index'])->name('billing.invoices.index');
+                Route::get('/billing/invoices/{invoice}/pdf', [TenantBillingInvoiceController::class, 'pdf'])
+                    ->middleware('throttle:heavy-io')
+                    ->name('billing.invoices.pdf');
             });
         });
 

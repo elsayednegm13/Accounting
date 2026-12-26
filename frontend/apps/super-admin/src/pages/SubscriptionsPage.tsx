@@ -1,0 +1,797 @@
+import * as React from 'react';
+import { useSearchParams } from 'react-router-dom';
+import {
+  CheckCircle2,
+  Eye,
+  Landmark,
+  Plus,
+  RefreshCw,
+  Repeat,
+  XCircle,
+} from 'lucide-react';
+import { formatHumanDate, formatHumanDateTime } from '@accounting/shared';
+import {
+  Badge,
+  Button,
+  DataTable,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  FinancialAmount,
+  Grid,
+  GridItem,
+  Input,
+  Label,
+  notify,
+  PageHeader,
+  SectionCard,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  Textarea,
+  useAccountingUi,
+  type DataTableColumn,
+} from '@accounting/ui';
+import {
+  asGccCurrency,
+  superAdminApi,
+  type CheckoutSessionRecord,
+  type PlanRecord,
+  type PlatformSubscriptionRecord,
+  type SubscriptionStatus,
+  type TenantRecord,
+} from '../lib/api';
+
+function subStatusLabel(status: SubscriptionStatus, isAr: boolean): string {
+  const map: Record<SubscriptionStatus, [string, string]> = {
+    trial: ['فترة تجريبية', 'Trial'],
+    active: ['نشط', 'Active'],
+    past_due: ['متأخر السداد', 'Past Due'],
+    cancelled: ['ملغى', 'Cancelled'],
+    expired: ['منتهي', 'Expired'],
+  };
+  return (map[status] ?? [status, status])[isAr ? 0 : 1];
+}
+
+function sessionStatusLabel(status: CheckoutSessionRecord['status'], isAr: boolean): string {
+  const map: Record<CheckoutSessionRecord['status'], [string, string]> = {
+    pending: ['بانتظار الدفع', 'Pending'],
+    awaiting_bank_approval: ['بانتظار اعتماد التحويل', 'Awaiting Approval'],
+    paid: ['مدفوع — بانتظار التأسيس', 'Paid — Ready for Setup'],
+    completed: ['مكتمل ومؤسّس', 'Completed'],
+    failed: ['مرفوض / فشل', 'Failed / Rejected'],
+    expired: ['منتهي الصلاحية', 'Expired'],
+  };
+  return (map[status] ?? [status, status])[isAr ? 0 : 1];
+}
+
+export function SubscriptionsPage(): React.JSX.Element {
+  const { direction } = useAccountingUi();
+  const isAr = direction === 'rtl';
+  const locale = isAr ? 'ar' : 'en';
+  const amountLocale = isAr ? 'ar-SA' : 'en-US';
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const initialTab = searchParams.get('tab') === 'bank_transfers' ? 'bank_transfers' : 'subscriptions';
+  const [activeTab, setActiveTab] = React.useState(initialTab);
+  const [loading, setLoading] = React.useState(true);
+  const [subscriptions, setSubscriptions] = React.useState<PlatformSubscriptionRecord[]>([]);
+  const [sessions, setSessions] = React.useState<CheckoutSessionRecord[]>([]);
+  const [tenants, setTenants] = React.useState<TenantRecord[]>([]);
+  const [plans, setPlans] = React.useState<PlanRecord[]>([]);
+
+  // Create / Edit Subscription Dialog
+  const [subDialogOpen, setSubDialogOpen] = React.useState(false);
+  const [editingSub, setEditingSub] = React.useState<PlatformSubscriptionRecord | null>(null);
+  const [savingSub, setSavingSub] = React.useState(false);
+  const [subForm, setSubForm] = React.useState({
+    tenant_id: '',
+    plan_id: '',
+    billing_cycle: 'monthly' as 'monthly' | 'yearly',
+    status: 'active' as SubscriptionStatus,
+    price_amount: '',
+    ends_at: '',
+    auto_renew: true,
+    notes: '',
+  });
+
+  // Bank Receipt Preview & Reject Dialog
+  const [receiptPreview, setReceiptPreview] = React.useState<{
+    session: CheckoutSessionRecord;
+    blobUrl: string;
+    mimeType: string;
+  } | null>(null);
+  const [rejectTarget, setRejectTarget] = React.useState<CheckoutSessionRecord | null>(null);
+  const [rejectReason, setRejectReason] = React.useState('');
+  const [actionBusyId, setActionBusyId] = React.useState<string | null>(null);
+
+  const loadAll = React.useCallback(async (): Promise<void> => {
+    setLoading(true);
+    try {
+      const [subRes, sessRes, tenRes, planRes] = await Promise.all([
+        superAdminApi.listSubscriptions(),
+        superAdminApi.listCheckoutSessions(),
+        superAdminApi.listTenants(),
+        superAdminApi.listPlans(),
+      ]);
+      setSubscriptions(subRes.subscriptions);
+      setSessions(sessRes.sessions);
+      setTenants(tenRes.tenants);
+      setPlans(planRes.plans);
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل الاشتراكات' : 'Failed to load subscriptions');
+    } finally {
+      setLoading(false);
+    }
+  }, [isAr]);
+
+  React.useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  React.useEffect(() => {
+    return () => {
+      if (receiptPreview?.blobUrl) {
+        URL.revokeObjectURL(receiptPreview.blobUrl);
+      }
+    };
+  }, [receiptPreview]);
+
+  const openCreateSub = (): void => {
+    setEditingSub(null);
+    const firstTenant = tenants[0]?.id ?? '';
+    const firstPlan = plans[0];
+    setSubForm({
+      tenant_id: firstTenant,
+      plan_id: firstPlan?.id ?? '',
+      billing_cycle: 'monthly',
+      status: 'active',
+      price_amount: firstPlan?.price_monthly ?? '',
+      ends_at: '',
+      auto_renew: true,
+      notes: '',
+    });
+    setSubDialogOpen(true);
+  };
+
+  const openEditSub = (sub: PlatformSubscriptionRecord): void => {
+    setEditingSub(sub);
+    setSubForm({
+      tenant_id: sub.tenant_id,
+      plan_id: sub.plan_id,
+      billing_cycle: sub.billing_cycle,
+      status: sub.status,
+      price_amount: sub.price_amount,
+      ends_at: sub.ends_at ? sub.ends_at.slice(0, 10) : '',
+      auto_renew: sub.auto_renew,
+      notes: sub.notes ?? '',
+    });
+    setSubDialogOpen(true);
+  };
+
+  const handleSaveSub = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault();
+    setSavingSub(true);
+    try {
+      const payload: Record<string, unknown> = {
+        plan_id: subForm.plan_id,
+        billing_cycle: subForm.billing_cycle,
+        status: subForm.status,
+        auto_renew: subForm.auto_renew,
+        notes: subForm.notes || null,
+      };
+      if (subForm.price_amount !== '') {
+        payload.price_amount = subForm.price_amount;
+      }
+      if (subForm.ends_at !== '') {
+        payload.ends_at = subForm.ends_at;
+      }
+
+      if (editingSub) {
+        await superAdminApi.updateSubscription(editingSub.id, payload);
+        notify.success(isAr ? 'تم تحديث الاشتراك بنجاح' : 'Subscription updated');
+      } else {
+        await superAdminApi.createSubscription({
+          ...payload,
+          tenant_id: subForm.tenant_id,
+        });
+        notify.success(isAr ? 'تم إنشاء الاشتراك وتحديث حالة الشركة' : 'Subscription created');
+      }
+      setSubDialogOpen(false);
+      await loadAll();
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر حفظ الاشتراك' : 'Failed to save subscription');
+    } finally {
+      setSavingSub(false);
+    }
+  };
+
+  const handlePreviewReceipt = async (session: CheckoutSessionRecord): Promise<void> => {
+    setActionBusyId(session.id);
+    try {
+      const { url, mimeType } = await superAdminApi.fetchBankReceiptBlobUrl(session.id);
+      if (receiptPreview?.blobUrl) {
+        URL.revokeObjectURL(receiptPreview.blobUrl);
+      }
+      setReceiptPreview({ session, blobUrl: url, mimeType });
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل إيصال التحويل' : 'Could not load receipt');
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  const handleApproveBank = async (session: CheckoutSessionRecord): Promise<void> => {
+    setActionBusyId(session.id);
+    try {
+      const res = await superAdminApi.approveBankTransfer(session.id);
+      notify.success(
+        isAr
+          ? `تم اعتماد التحويل وإرسال رابط التفعيل إلى ${res.emailed_to}`
+          : `Transfer approved and activation link emailed to ${res.emailed_to}`
+      );
+      setReceiptPreview(null);
+      await loadAll();
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : isAr ? 'فشل اعتماد التحويل' : 'Approval failed');
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  const handleRejectBank = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault();
+    if (!rejectTarget) return;
+    setActionBusyId(rejectTarget.id);
+    try {
+      await superAdminApi.rejectBankTransfer(rejectTarget.id, rejectReason);
+      notify.success(isAr ? 'تم رفض إيصال التحويل البنكي' : 'Bank transfer rejected');
+      setRejectTarget(null);
+      setRejectReason('');
+      await loadAll();
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : isAr ? 'فشل رفض التحويل' : 'Rejection failed');
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  const pendingBankSessions = React.useMemo(
+    () => sessions.filter((s) => s.gateway_code === 'bank_transfer' || s.status === 'awaiting_bank_approval'),
+    [sessions]
+  );
+
+  const pendingBankCount = React.useMemo(
+    () => sessions.filter((s) => s.status === 'awaiting_bank_approval').length,
+    [sessions]
+  );
+
+  const subscriptionColumns: DataTableColumn<PlatformSubscriptionRecord>[] = [
+    {
+      key: 'tenant',
+      header: isAr ? 'الشركة' : 'Company',
+      cell: (row) => (
+        <div className="text-start">
+          <div className="font-semibold text-ink-primary">{row.tenant?.name ?? '—'}</div>
+          <div className="font-mono text-[11px] text-ink-muted">{row.tenant?.slug}</div>
+        </div>
+      ),
+    },
+    {
+      key: 'plan',
+      header: isAr ? 'الباقة' : 'Plan',
+      cell: (row) => (
+        <span>{isAr ? row.plan?.name_ar ?? '—' : row.plan?.name_en ?? '—'}</span>
+      ),
+    },
+    {
+      key: 'billing_cycle',
+      header: isAr ? 'الدورة' : 'Cycle',
+      cell: (row) => (
+        <Badge variant="outline">
+          {row.billing_cycle === 'yearly'
+            ? isAr ? 'سنوي' : 'Yearly'
+            : isAr ? 'شهري' : 'Monthly'}
+        </Badge>
+      ),
+    },
+    {
+      key: 'price_amount',
+      header: isAr ? 'قيمة الاشتراك' : 'Amount',
+      cell: (row) => (
+        <FinancialAmount
+          amount={row.price_amount}
+          currency={asGccCurrency(row.currency)}
+          locale={amountLocale}
+        />
+      ),
+    },
+    {
+      key: 'status',
+      header: isAr ? 'الحالة' : 'Status',
+      cell: (row) => (
+        <Badge
+          dot
+          variant={
+            row.status === 'active'
+              ? 'success'
+              : row.status === 'trial'
+                ? 'info'
+                : row.status === 'past_due'
+                  ? 'warning'
+                  : 'danger'
+          }
+        >
+          {subStatusLabel(row.status, isAr)}
+        </Badge>
+      ),
+    },
+    {
+      key: 'ends_at',
+      header: isAr ? 'تاريخ الانتهاء' : 'Ends On',
+      cell: (row) => (
+        <span className="text-xs text-ink-secondary">{formatHumanDate(row.ends_at, locale)}</span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: isAr ? 'إدارة' : 'Actions',
+      cell: (row) => (
+        <Button variant="outline" size="sm" onClick={() => openEditSub(row)}>
+          {isAr ? 'تعديل' : 'Edit'}
+        </Button>
+      ),
+    },
+  ];
+
+  const bankColumns: DataTableColumn<CheckoutSessionRecord>[] = [
+    {
+      key: 'payer_name',
+      header: isAr ? 'مقدّم الطلب' : 'Applicant',
+      cell: (row) => (
+        <div className="text-start">
+          <div className="font-semibold text-ink-primary">{row.payer_name || '—'}</div>
+          <div className="text-xs text-ink-muted">{row.payer_email || '—'}</div>
+        </div>
+      ),
+    },
+    {
+      key: 'plan',
+      header: isAr ? 'الباقة المختارة' : 'Selected Plan',
+      cell: (row) => (
+        <div>
+          <div className="text-sm font-medium">{isAr ? row.plan?.name_ar : row.plan?.name_en}</div>
+          <div className="text-[11px] text-ink-muted">
+            {row.billing_cycle === 'yearly' ? (isAr ? 'اشتراك سنوي' : 'Yearly') : isAr ? 'اشتراك شهري' : 'Monthly'}
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'total',
+      header: isAr ? 'المبلغ شامل الضريبة' : 'Total incl. Tax',
+      cell: (row) => (
+        <FinancialAmount
+          amount={row.total}
+          currency={asGccCurrency(row.currency)}
+          locale={amountLocale}
+        />
+      ),
+    },
+    {
+      key: 'status',
+      header: isAr ? 'الحالة' : 'Status',
+      cell: (row) => (
+        <Badge
+          dot
+          variant={
+            row.status === 'awaiting_bank_approval'
+              ? 'warning'
+              : row.status === 'completed' || row.status === 'paid'
+                ? 'success'
+                : 'danger'
+          }
+        >
+          {sessionStatusLabel(row.status, isAr)}
+        </Badge>
+      ),
+    },
+    {
+      key: 'created_at',
+      header: isAr ? 'تاريخ الطلب' : 'Submitted',
+      cell: (row) => (
+        <span className="text-xs text-ink-secondary">{formatHumanDateTime(row.created_at, locale)}</span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: isAr ? 'المراجعة والاعتماد' : 'Review',
+      cell: (row) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {row.has_bank_receipt && (
+            <Button
+              variant="outline"
+              size="sm"
+              loading={actionBusyId === row.id}
+              onClick={() => void handlePreviewReceipt(row)}
+            >
+              <Eye className="h-3.5 w-3.5" />
+              {isAr ? 'معاينة الإيصال' : 'Preview'}
+            </Button>
+          )}
+          {row.status === 'awaiting_bank_approval' && (
+            <>
+              <Button
+                variant="primary"
+                size="sm"
+                loading={actionBusyId === row.id}
+                onClick={() => void handleApproveBank(row)}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                {isAr ? 'اعتماد وإرسال رابط التفعيل' : 'Approve & Send Link'}
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={() => {
+                  setRejectTarget(row);
+                  setRejectReason('');
+                }}
+              >
+                <XCircle className="h-3.5 w-3.5" />
+                {isAr ? 'رفض' : 'Reject'}
+              </Button>
+            </>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={isAr ? 'إدارة الاشتراكات والتحويلات البنكية' : 'Subscriptions & Bank Transfers'}
+        subtitle={
+          isAr
+            ? 'متابعة اشتراكات الشركات وتجديدها، ومراجعة إيصالات التحويل البنكي لإرسال روابط التفعيل الفوري.'
+            : 'Manage company subscriptions and review direct bank transfer receipts for instant activation.'
+        }
+        actions={
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => void loadAll()} loading={loading}>
+              <RefreshCw className="h-3.5 w-3.5" />
+              {isAr ? 'تحديث' : 'Refresh'}
+            </Button>
+            <Button variant="primary" size="sm" onClick={openCreateSub}>
+              <Plus className="h-4 w-4" />
+              {isAr ? 'إضافة اشتراك' : 'New Subscription'}
+            </Button>
+          </div>
+        }
+      />
+
+      <Tabs
+        value={activeTab}
+        onValueChange={(val) => {
+          setActiveTab(val);
+          setSearchParams(val === 'bank_transfers' ? { tab: 'bank_transfers' } : {});
+        }}
+      >
+        <TabsList>
+          <TabsTrigger value="subscriptions">
+            <Repeat className="me-1.5 h-4 w-4" />
+            {isAr ? 'الاشتراكات النشطة والمنتهية' : 'Active & Past Subscriptions'}
+          </TabsTrigger>
+          <TabsTrigger value="bank_transfers">
+            <Landmark className="me-1.5 h-4 w-4" />
+            {isAr ? 'طلبات التحويل البنكي قيد المراجعة' : 'Bank Transfer Reviews'}
+            {pendingBankCount > 0 && (
+              <Badge variant="warning" className="ms-2">
+                {pendingBankCount}
+              </Badge>
+            )}
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="subscriptions" className="mt-4">
+          <SectionCard
+            title={isAr ? 'سجل اشتراكات الشركات' : 'Company Subscriptions Registry'}
+            description={
+              isAr
+                ? 'تحديث الباقة أو الحالة ينعكس فورياً على صلاحيات الشركة المشتركة.'
+                : 'Updating a subscription immediately synchronizes company status and plan features.'
+            }
+          >
+            <DataTable
+              columns={subscriptionColumns}
+              data={subscriptions}
+              getRowKey={(r) => r.id}
+              loading={loading}
+              emptyTitle={isAr ? 'لا توجد اشتراكات مسجلة بعد' : 'No subscriptions yet'}
+            />
+          </SectionCard>
+        </TabsContent>
+
+        <TabsContent value="bank_transfers" className="mt-4">
+          <SectionCard
+            title={isAr ? 'إيصالات التحويل البنكي' : 'Bank Transfer Receipts'}
+            description={
+              isAr
+                ? 'راجع الإيصال المرفق ثم اضغط «اعتماد وإرسال رابط التفعيل» لتمكين العميل من تأسيس شركته فوراً.'
+                : 'Review uploaded transfer receipts and approve to email the one-time company setup link.'
+            }
+          >
+            <DataTable
+              columns={bankColumns}
+              data={pendingBankSessions}
+              getRowKey={(r) => r.id}
+              loading={loading}
+              emptyTitle={isAr ? 'لا توجد طلبات تحويل بنكي حالياً' : 'No bank transfer requests'}
+            />
+          </SectionCard>
+        </TabsContent>
+      </Tabs>
+
+      {/* Create / Edit Subscription Dialog */}
+      <Dialog open={subDialogOpen} onOpenChange={setSubDialogOpen}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>
+              {editingSub
+                ? isAr ? 'تعديل اشتراك الشركة' : 'Edit Company Subscription'
+                : isAr ? 'إضافة اشتراك جديد لشركة' : 'Add New Subscription'}
+            </DialogTitle>
+            <DialogDescription>
+              {isAr
+                ? 'سيتم مزامنة الباقة وتاريخ الانتهاء وحالة الشركة تلقائياً.'
+                : 'Plan, expiry date, and company status will be synchronized automatically.'}
+            </DialogDescription>
+          </DialogHeader>
+
+          <form id="sa-sub-form" onSubmit={(e) => void handleSaveSub(e)} className="space-y-4">
+            <Grid cols={12} gap="md">
+              {!editingSub && (
+                <GridItem colSpan={12}>
+                  <Label htmlFor="sub-tenant">{isAr ? 'الشركة' : 'Company'}</Label>
+                  <select
+                    id="sub-tenant"
+                    required
+                    value={subForm.tenant_id}
+                    onChange={(e) => setSubForm((f) => ({ ...f, tenant_id: e.target.value }))}
+                    className="mt-1 flex h-10 w-full rounded-brand border border-border-default bg-surface-card px-3 text-sm text-ink-primary"
+                  >
+                    <option value="">{isAr ? 'اختر الشركة...' : 'Select company...'}</option>
+                    {tenants.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name} ({t.slug})
+                      </option>
+                    ))}
+                  </select>
+                </GridItem>
+              )}
+
+              <GridItem colSpan={12} smColSpan={6}>
+                <Label htmlFor="sub-plan">{isAr ? 'الباقة' : 'Plan'}</Label>
+                <select
+                  id="sub-plan"
+                  required
+                  value={subForm.plan_id}
+                  onChange={(e) => {
+                    const chosen = plans.find((p) => p.id === e.target.value);
+                    setSubForm((f) => ({
+                      ...f,
+                      plan_id: e.target.value,
+                      price_amount: chosen
+                        ? f.billing_cycle === 'yearly'
+                          ? chosen.price_yearly
+                          : chosen.price_monthly
+                        : f.price_amount,
+                    }));
+                  }}
+                  className="mt-1 flex h-10 w-full rounded-brand border border-border-default bg-surface-card px-3 text-sm text-ink-primary"
+                >
+                  {plans.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {isAr ? p.name_ar : p.name_en}
+                    </option>
+                  ))}
+                </select>
+              </GridItem>
+
+              <GridItem colSpan={12} smColSpan={6}>
+                <Label htmlFor="sub-cycle">{isAr ? 'دورة الفوترة' : 'Billing Cycle'}</Label>
+                <select
+                  id="sub-cycle"
+                  value={subForm.billing_cycle}
+                  onChange={(e) => {
+                    const cycle = e.target.value as 'monthly' | 'yearly';
+                    const chosen = plans.find((p) => p.id === subForm.plan_id);
+                    setSubForm((f) => ({
+                      ...f,
+                      billing_cycle: cycle,
+                      price_amount: chosen
+                        ? cycle === 'yearly'
+                          ? chosen.price_yearly
+                          : chosen.price_monthly
+                        : f.price_amount,
+                    }));
+                  }}
+                  className="mt-1 flex h-10 w-full rounded-brand border border-border-default bg-surface-card px-3 text-sm text-ink-primary"
+                >
+                  <option value="monthly">{isAr ? 'شهري' : 'Monthly'}</option>
+                  <option value="yearly">{isAr ? 'سنوي' : 'Yearly'}</option>
+                </select>
+              </GridItem>
+
+              <GridItem colSpan={12} smColSpan={6}>
+                <Label htmlFor="sub-status">{isAr ? 'حالة الاشتراك' : 'Status'}</Label>
+                <select
+                  id="sub-status"
+                  value={subForm.status}
+                  onChange={(e) => setSubForm((f) => ({ ...f, status: e.target.value as SubscriptionStatus }))}
+                  className="mt-1 flex h-10 w-full rounded-brand border border-border-default bg-surface-card px-3 text-sm text-ink-primary"
+                >
+                  <option value="active">{isAr ? 'نشط' : 'Active'}</option>
+                  <option value="trial">{isAr ? 'فترة تجريبية' : 'Trial'}</option>
+                  <option value="past_due">{isAr ? 'متأخر السداد' : 'Past Due'}</option>
+                  <option value="expired">{isAr ? 'منتهي' : 'Expired'}</option>
+                  <option value="cancelled">{isAr ? 'ملغى' : 'Cancelled'}</option>
+                </select>
+              </GridItem>
+
+              <GridItem colSpan={12} smColSpan={6}>
+                <Label htmlFor="sub-price">{isAr ? 'قيمة الاشتراك (ر.س)' : 'Subscription Price'}</Label>
+                <Input
+                  id="sub-price"
+                  type="number"
+                  step="0.01"
+                  value={subForm.price_amount}
+                  onChange={(e) => setSubForm((f) => ({ ...f, price_amount: e.target.value }))}
+                  className="mt-1 tabular-nums"
+                />
+              </GridItem>
+
+              <GridItem colSpan={12} smColSpan={6}>
+                <Label htmlFor="sub-ends">{isAr ? 'تاريخ انتهاء الاشتراك' : 'End Date'}</Label>
+                <Input
+                  id="sub-ends"
+                  type="date"
+                  value={subForm.ends_at}
+                  onChange={(e) => setSubForm((f) => ({ ...f, ends_at: e.target.value }))}
+                  className="mt-1"
+                />
+              </GridItem>
+
+              <GridItem colSpan={12} smColSpan={6}>
+                <label className="mt-7 flex cursor-pointer items-center gap-2 text-sm text-ink-primary">
+                  <input
+                    type="checkbox"
+                    checked={subForm.auto_renew}
+                    onChange={(e) => setSubForm((f) => ({ ...f, auto_renew: e.target.checked }))}
+                    className="h-4 w-4 rounded border-border-default accent-brand-primary"
+                  />
+                  {isAr ? 'تجديد تلقائي عند الانتهاء' : 'Auto-renew at period end'}
+                </label>
+              </GridItem>
+
+              <GridItem colSpan={12}>
+                <Label htmlFor="sub-notes">{isAr ? 'ملاحظات إدارية' : 'Internal Notes'}</Label>
+                <Textarea
+                  id="sub-notes"
+                  rows={2}
+                  value={subForm.notes}
+                  onChange={(e) => setSubForm((f) => ({ ...f, notes: e.target.value }))}
+                  className="mt-1"
+                />
+              </GridItem>
+            </Grid>
+          </form>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSubDialogOpen(false)}>
+              {isAr ? 'إلغاء' : 'Cancel'}
+            </Button>
+            <Button type="submit" form="sa-sub-form" variant="primary" loading={savingSub}>
+              {isAr ? 'حفظ الاشتراك' : 'Save Subscription'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Bank Receipt Preview Dialog */}
+      <Dialog
+        open={receiptPreview !== null}
+        onOpenChange={(open) => {
+          if (!open && receiptPreview) {
+            URL.revokeObjectURL(receiptPreview.blobUrl);
+            setReceiptPreview(null);
+          }
+        }}
+      >
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>{isAr ? 'معاينة إيصال التحويل البنكي' : 'Bank Transfer Receipt Preview'}</DialogTitle>
+            <DialogDescription>
+              {receiptPreview?.session.payer_name} — {receiptPreview?.session.payer_email}
+            </DialogDescription>
+          </DialogHeader>
+          {receiptPreview && (
+            <div className="space-y-4">
+              <div className="overflow-hidden rounded-xl border border-border-default bg-surface-muted p-2">
+                {receiptPreview.mimeType.includes('pdf') ? (
+                  <iframe
+                    src={receiptPreview.blobUrl}
+                    title="Bank Receipt"
+                    className="h-[460px] w-full rounded-lg bg-white"
+                  />
+                ) : (
+                  <img
+                    src={receiptPreview.blobUrl}
+                    alt={receiptPreview.session.bank_receipt_original_name ?? 'Receipt'}
+                    className="mx-auto max-h-[460px] rounded-lg object-contain"
+                  />
+                )}
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setReceiptPreview(null)}>
+              {isAr ? 'إغلاق' : 'Close'}
+            </Button>
+            {receiptPreview?.session.status === 'awaiting_bank_approval' && (
+              <Button
+                variant="primary"
+                loading={actionBusyId === receiptPreview.session.id}
+                onClick={() => void handleApproveBank(receiptPreview.session)}
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                {isAr ? 'اعتماد وإرسال رابط التفعيل' : 'Approve & Send Activation Link'}
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Reject Bank Transfer Dialog */}
+      <Dialog open={rejectTarget !== null} onOpenChange={(open) => !open && setRejectTarget(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{isAr ? 'رفض إيصال التحويل البنكي' : 'Reject Bank Transfer'}</DialogTitle>
+            <DialogDescription>
+              {isAr ? 'أدخل سبب الرفض لتوثيقه في سجل الطلب.' : 'Provide the rejection reason for audit logging.'}
+            </DialogDescription>
+          </DialogHeader>
+          <form id="sa-reject-bank" onSubmit={(e) => void handleRejectBank(e)} className="space-y-3">
+            <Label htmlFor="reject-reason">{isAr ? 'سبب الرفض' : 'Rejection Reason'}</Label>
+            <Textarea
+              id="reject-reason"
+              required
+              rows={3}
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              placeholder={isAr ? 'مثال: المبلغ المحوّل لا يطابق إجمالي الفاتورة...' : 'e.g., Transferred amount does not match invoice total'}
+            />
+          </form>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRejectTarget(null)}>
+              {isAr ? 'إلغاء' : 'Cancel'}
+            </Button>
+            <Button
+              type="submit"
+              form="sa-reject-bank"
+              variant="destructive"
+              loading={actionBusyId === rejectTarget?.id}
+            >
+              {isAr ? 'تأكيد الرفض' : 'Confirm Rejection'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

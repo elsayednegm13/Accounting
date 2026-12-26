@@ -5,6 +5,7 @@ namespace App\Services\Platform;
 use App\Core\Audit\AuditLogger;
 use App\Mail\SupportTicketReplyMail;
 use App\Models\SuperAdmin;
+use App\Models\SuperAdminNotification;
 use App\Models\SupportTicket;
 use App\Models\SupportTicketMessage;
 use App\Models\Tenant;
@@ -136,6 +137,16 @@ class SupportTicketService
                 newValues: ['ticket_number' => $ticket->ticket_number, 'department' => $ticket->department],
                 request: $request,
                 tenantId: $tenant->id,
+            );
+
+            app(SuperAdminNotificationService::class)->notifyAllAdmins(
+                type: SuperAdminNotification::TYPE_NEW_TICKET,
+                titleAr: "تذكرة دعم جديدة من {$tenant->name} ({$ticket->ticket_number})",
+                titleEn: "New Support Ticket from {$tenant->name} ({$ticket->ticket_number})",
+                bodyAr: $ticket->subject,
+                bodyEn: $ticket->subject,
+                actionUrl: '/tickets',
+                data: ['ticket_id' => $ticket->id, 'ticket_number' => $ticket->ticket_number, 'tenant_id' => $tenant->id],
             );
 
             return $ticket->load(['messages' => static fn ($q) => $q->where('is_internal_note', false)]);

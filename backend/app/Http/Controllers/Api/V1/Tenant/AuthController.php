@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Mail\TenantEmailVerificationMail;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Platform\SelfServeCheckoutService;
 use App\Services\TenantPasswordResetService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -85,6 +86,20 @@ class AuthController extends Controller
                 'email_verified_at' => $user->email_verified_at?->toIso8601String(),
             ],
         ], 'Authenticated successfully.');
+    }
+
+    public function handoffExchange(Request $request, SelfServeCheckoutService $checkoutService): JsonResponse
+    {
+        $validated = $request->validate([
+            'token' => ['required', 'string', 'max:200'],
+        ]);
+
+        /** @var Tenant $tenant */
+        $tenant = $this->tenantContext->tenant();
+
+        $result = $checkoutService->exchangeHandoffToken($validated['token'], $tenant, $request);
+
+        return ApiResponse::success($result, 'Instant login completed successfully.');
     }
 
     public function me(Request $request): JsonResponse

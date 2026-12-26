@@ -30,7 +30,7 @@ class TenantProvisioningService
      * @param  array<string, mixed>  $data
      * @return array{tenant: Tenant, admin_user: User}
      */
-    public function provision(array $data, SuperAdmin $actor, ?Request $request = null): array
+    public function provision(array $data, ?SuperAdmin $actor = null, ?Request $request = null): array
     {
         return DB::connection('pgsql')->transaction(function () use ($data, $actor, $request): array {
             /** @var Plan|null $plan */
@@ -81,8 +81,9 @@ class TenantProvisioningService
 
                 $this->rbacService->provisionDefaultsForCurrentTenant($tenant, $user);
 
-                $template = is_string($data['coa_template'] ?? null)
-                    ? $data['coa_template']
+                $requestedTemplate = $data['coa_template'] ?? $data['industry_template'] ?? null;
+                $template = is_string($requestedTemplate) && $requestedTemplate !== ''
+                    ? $requestedTemplate
                     : $this->accountingBootstrap->inferTemplateFromFeatures($tenant->features ?? []);
                 $this->accountingBootstrap->initializeForTenant($tenant, $template);
 

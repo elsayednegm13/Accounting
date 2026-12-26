@@ -9,6 +9,7 @@ use App\Models\Branch;
 use App\Models\ChatChannel;
 use App\Models\CompanyPartner;
 use App\Models\Contact;
+use App\Models\ContactLead;
 use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\Item;
@@ -17,12 +18,15 @@ use App\Models\ItemModifier;
 use App\Models\ItemModifierGroup;
 use App\Models\JournalEntry;
 use App\Models\Plan;
+use App\Models\PlatformInvoice;
 use App\Models\PlatformSetting;
+use App\Models\PlatformSubscription;
 use App\Models\PosDiningArea;
 use App\Models\PosRegister;
 use App\Models\PosTable;
 use App\Models\Quote;
 use App\Models\SuperAdmin;
+use App\Models\SuperAdminNotification;
 use App\Models\SupportTicket;
 use App\Models\TaxRate;
 use App\Models\Tenant;
@@ -37,6 +41,11 @@ use App\Services\Operations\ExpenseService;
 use App\Services\Operations\InventoryService;
 use App\Services\Operations\InvoiceService;
 use App\Services\Operations\QuoteService;
+use App\Services\Platform\ContactLeadService;
+use App\Services\Platform\Payments\PaymentGatewayManager;
+use App\Services\Platform\PlatformBillingService;
+use App\Services\Platform\PlatformMailService;
+use App\Services\Platform\SuperAdminNotificationService;
 use App\Services\Platform\SupportTicketService;
 use App\Services\Pos\PosPinService;
 use App\Services\TenantHub\ChatService;
@@ -62,6 +71,8 @@ class DatabaseSeeder extends Seeder
 
         $plans = $this->seedPlans();
         $this->seedPlatformSettings($superAdmin);
+        app(PaymentGatewayManager::class)->ensureSeededGateways();
+        app(PlatformMailService::class)->getConfig();
 
         if (! app()->environment(['local', 'testing'])) {
             return;
@@ -485,6 +496,7 @@ class DatabaseSeeder extends Seeder
         });
 
         $this->seedDemoTickets($tenantContext, $seededTenants['ofoq-trading'], $seededUsers['ofoq-trading']);
+        $this->seedPlatformCommerceDemo($superAdmin, $plans, $seededTenants);
     }
 
     /**
@@ -738,6 +750,24 @@ class DatabaseSeeder extends Seeder
                 ],
                 'meta' => [],
             ],
+            [
+                'key' => 'contact_form_config',
+                'group' => 'contact_form',
+                'value_ar' => [
+                    'auto_reply' => 'شكراً لتواصلك معنا! تم استلام طلبك بنجاح وسيتواصل معك فريق المبيعات خلال ساعات العمل الرسمية.',
+                ],
+                'value_en' => [
+                    'auto_reply' => 'Thank you for contacting us! We have received your inquiry and our sales team will reply shortly.',
+                ],
+                'meta' => [
+                    'show_company_field' => true,
+                    'show_phone_field' => true,
+                    'show_branches_field' => true,
+                    'show_employees_field' => true,
+                    'show_plan_selector' => true,
+                    'notification_email' => 'sales@accounting.local',
+                ],
+            ],
         ];
 
         foreach ($settings as $item) {
@@ -786,5 +816,101 @@ class DatabaseSeeder extends Seeder
                 'message' => 'نحتاج مساعدة سريعة في ضبط ترويسة الفاتورة الضريبية للفرع الرئيسي.',
             ]);
         });
+    }
+
+    /**
+     * @param  array<string, Plan>  $plans
+     * @param  array<string, Tenant>  $seededTenants
+     */
+    private function seedPlatformCommerceDemo(SuperAdmin $superAdmin, array $plans, array $seededTenants): void
+    {
+        /** @var PlatformBillingService $billingService */
+        $billingService = app(PlatformBillingService::class);
+        /** @var ContactLeadService $leadService */
+        $leadService = app(ContactLeadService::class);
+        /** @var SuperAdminNotificationService $notifications */
+        $notifications = app(SuperAdminNotificationService::class);
+
+        if (! PlatformSubscription::query()->exists()) {
+            $ofoqSub = $billingService->createSubscription([
+                'tenant_id' => $seededTenants['ofoq-trading']->id,
+                'plan_id' => $plans['business-pos']->id,
+                'billing_cycle' => PlatformSubscription::CYCLE_YEARLY,
+                'status' => PlatformSubscription::STATUS_ACTIVE,
+                'price_amount' => (string) $plans['business-pos']->price_yearly,
+                'currency' => 'SAR',
+                'starts_at' => now()->subDays(10)->toIso8601String(),
+                'ends_at' => now()->addYear()->subDays(10)->toIso8601String(),
+                'auto_renew' => true,
+                'notes' => 'اشتراك سنوي مفعل لشركة أفق للتجارة',
+            ], $superAdmin);
+
+            $najdSub = $billingService->createSubscription([
+                'tenant_id' => $seededTenants['najd-cafe']->id,
+                'plan_id' => $plans['fnb-enterprise']->id,
+                'billing_cycle' => PlatformSubscription::CYCLE_MONTHLY,
+                'status' => PlatformSubscription::STATUS_TRIAL,
+                'price_amount' => (string) $plans['fnb-enterprise']->price_monthly,
+                'currency' => 'SAR',
+                'starts_at' => now()->toIso8601String(),
+                'ends_at' => now()->addDays(14)->toIso8601String(),
+                'auto_renew' => true,
+                'notes' => 'فترة تجريبية مجانية لمقهى نجد',
+            ], $superAdmin);
+
+            if (! PlatformInvoice::query()->exists()) {
+                $billingService->createInvoice([
+                    'tenant_id' => $seededTenants['ofoq-trading']->id,
+                    'subscription_id' => $ofoqSub->id,
+                    'plan_id' => $plans['business-pos']->id,
+                    'billing_cycle' => PlatformSubscription::CYCLE_YEARLY,
+                    'status' => PlatformInvoice::STATUS_PAID,
+                    'paid_at' => now()->subDays(10)->toIso8601String(),
+                    'payment_gateway_code' => 'bank_transfer',
+                    'payment_reference' => 'TRX-OFOQ-2026-01',
+                    'recipient_email' => 'owner@ofoq.local',
+                    'send_email' => false,
+                ], $superAdmin);
+
+                $billingService->createInvoice([
+                    'tenant_id' => $seededTenants['najd-cafe']->id,
+                    'subscription_id' => $najdSub->id,
+                    'plan_id' => $plans['fnb-enterprise']->id,
+                    'billing_cycle' => PlatformSubscription::CYCLE_MONTHLY,
+                    'status' => PlatformInvoice::STATUS_ISSUED,
+                    'due_date' => now()->addDays(14)->toDateString(),
+                    'recipient_email' => 'owner@najdcafe.local',
+                    'send_email' => false,
+                ], $superAdmin);
+            }
+        }
+
+        if (! ContactLead::query()->exists()) {
+            ContactLead::query()->create([
+                'lead_number' => $leadService->generateLeadNumber(),
+                'inquiry_type' => ContactLead::TYPE_QUOTE_REQUEST,
+                'name' => 'سلطان الدوسري',
+                'email' => 'sultan@riyadh-hospitality.local',
+                'phone' => '+966554443322',
+                'company_name' => 'مجموعة الرياض للضيافة والمطاعم',
+                'employees_count' => '25-50',
+                'branches_count' => 6,
+                'interested_plan_id' => $plans['fnb-enterprise']->id,
+                'subject' => 'عرض سعر لربط 6 فروع مع نظام نقاط البيع وشاشة المطبخ',
+                'message' => 'نرغب في الحصول على عرض سعر سنوي شامل لتفعيل النظام في 6 فروع بالرياض وجدة مع التدريب.',
+                'status' => ContactLead::STATUS_NEW,
+            ]);
+        }
+
+        if (! SuperAdminNotification::query()->exists()) {
+            $notifications->notifyAllAdmins(
+                type: SuperAdminNotification::TYPE_NEW_LEAD,
+                titleAr: 'طلب عرض سعر جديد من مجموعة الرياض للضيافة',
+                titleEn: 'New Quote Request from Riyadh Hospitality Group',
+                bodyAr: 'طلب عرض سعر لـ 6 فروع على باقة المطاعم والفروع المتكاملة.',
+                bodyEn: 'Quote requested for 6 branches on F&B & Multi-Branch Enterprise.',
+                actionUrl: '/leads',
+            );
+        }
     }
 }

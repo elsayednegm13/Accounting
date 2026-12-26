@@ -83,6 +83,20 @@ class PlatformCacheService
             ->values()
             ->all();
 
+        $contactForm = $extract(
+            'contact_form_config',
+            ['auto_reply' => 'شكراً لتواصلك معنا! تم استلام طلبك بنجاح وسيتواصل معك فريقنا قريباً.'],
+            ['auto_reply' => 'Thank you for contacting us! We have received your inquiry and will reply shortly.'],
+            [
+                'show_company_field' => true,
+                'show_phone_field' => true,
+                'show_branches_field' => true,
+                'show_employees_field' => true,
+                'show_plan_selector' => true,
+                'notification_email' => 'sales@accounting.local',
+            ]
+        );
+
         return [
             'branding' => $branding,
             'cms' => [
@@ -93,6 +107,7 @@ class PlatformCacheService
                 'footer' => $extract('cms_footer', [], []),
                 'seo' => $extract('cms_seo', [], []),
             ],
+            'contact_form' => $contactForm,
             'plans' => $plans,
         ];
     }

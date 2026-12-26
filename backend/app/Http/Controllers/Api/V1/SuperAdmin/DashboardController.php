@@ -4,7 +4,10 @@ namespace App\Http\Controllers\Api\V1\SuperAdmin;
 
 use App\Core\Http\ApiResponse;
 use App\Http\Controllers\Controller;
+use App\Models\CheckoutSession;
+use App\Models\ContactLead;
 use App\Models\Plan;
+use App\Models\PlatformInvoice;
 use App\Models\SupportTicket;
 use App\Models\Tenant;
 use Illuminate\Http\JsonResponse;
@@ -34,6 +37,23 @@ class DashboardController extends Controller
         foreach ($activeMonthlyPrices as $price) {
             $mrr = bcadd($mrr, (string) $price, 4);
         }
+
+        // Exact collected platform invoice revenue (bcmath)
+        $paidInvoiceTotals = PlatformInvoice::query()
+            ->where('status', PlatformInvoice::STATUS_PAID)
+            ->pluck('total');
+        $collectedRevenue = '0.0000';
+        foreach ($paidInvoiceTotals as $amt) {
+            $collectedRevenue = bcadd($collectedRevenue, (string) $amt, 4);
+        }
+
+        $pendingBankTransfers = CheckoutSession::query()
+            ->where('status', CheckoutSession::STATUS_AWAITING_BANK_APPROVAL)
+            ->count();
+
+        $newLeadsCount = ContactLead::query()
+            ->where('status', ContactLead::STATUS_NEW)
+            ->count();
 
         $openStatuses = ['open', 'in_progress', 'waiting_customer'];
         $ticketsByDepartment = SupportTicket::query()
@@ -74,6 +94,9 @@ class DashboardController extends Controller
                 'open_tickets' => $openTicketsCount,
                 'mrr' => $mrr,
                 'mrr_currency' => 'SAR',
+                'collected_revenue' => $collectedRevenue,
+                'pending_bank_transfers' => $pendingBankTransfers,
+                'new_leads_count' => $newLeadsCount,
                 'plans_total' => Plan::query()->count(),
                 'plans_active' => Plan::query()->where('is_active', true)->count(),
             ],

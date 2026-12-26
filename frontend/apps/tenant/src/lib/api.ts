@@ -1250,6 +1250,19 @@ export const tenantApi = {
       token: null,
     }),
 
+  handoffExchange: (payload: { token: string; tenantSlug: string }) =>
+    apiRequest<{
+      token_type: string;
+      token: string;
+      tenant: { id: string; name: string; slug: string };
+      user: { id: string; name: string; email: string };
+    }>('/api/v1/tenant/auth/handoff-exchange', {
+      method: 'POST',
+      body: { token: payload.token },
+      tenantSlug: payload.tenantSlug,
+      token: null,
+    }),
+
   logout: () => apiRequest<null>('/api/v1/tenant/auth/logout', { method: 'POST' }),
 
   forgotPassword: (payload: { email: string; tenantSlug: string }) =>

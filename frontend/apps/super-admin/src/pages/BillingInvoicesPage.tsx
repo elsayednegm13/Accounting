@@ -1,0 +1,940 @@
+import * as React from 'react';
+import {
+  AlertTriangle,
+  Ban,
+  CheckCircle2,
+  Clock,
+  Download,
+  Mail,
+  Plus,
+  Receipt,
+  RefreshCw,
+  Trash2,
+} from 'lucide-react';
+import {
+  calculateDocumentTotals,
+  formatHumanDate,
+  formatHumanDateTime,
+} from '@accounting/shared';
+import {
+  Badge,
+  Button,
+  DataTable,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DocumentPreviewCard,
+  FinancialAmount,
+  Grid,
+  GridItem,
+  Input,
+  KpiCard,
+  Label,
+  notify,
+  PageHeader,
+  SectionCard,
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  StaggerGrid,
+  Textarea,
+  useAccountingUi,
+  type DataTableColumn,
+} from '@accounting/ui';
+import {
+  asGccCurrency,
+  superAdminApi,
+  type PlanRecord,
+  type PlatformInvoiceRecord,
+  type PlatformInvoiceStatus,
+  type PlatformInvoicesSummary,
+  type TenantRecord,
+} from '../lib/api';
+
+function invoiceStatusLabel(status: PlatformInvoiceStatus, isAr: boolean): string {
+  const map: Record<PlatformInvoiceStatus, [string, string]> = {
+    draft: ['مسودة', 'Draft'],
+    issued: ['صادرة بانتظار السداد', 'Issued'],
+    paid: ['مدفوعة', 'Paid'],
+    overdue: ['متأخرة السداد', 'Overdue'],
+    void: ['ملغاة', 'Void'],
+  };
+  return (map[status] ?? [status, status])[isAr ? 0 : 1];
+}
+
+interface DraftLine {
+  id: string;
+  description_ar: string;
+  description_en: string;
+  quantity: string;
+  unit_price: string;
+}
+
+export function BillingInvoicesPage(): React.JSX.Element {
+  const { direction } = useAccountingUi();
+  const isAr = direction === 'rtl';
+  const locale = isAr ? 'ar' : 'en';
+  const amountLocale = isAr ? 'ar-SA' : 'en-US';
+
+  const [loading, setLoading] = React.useState(true);
+  const [invoices, setInvoices] = React.useState<PlatformInvoiceRecord[]>([]);
+  const [summary, setSummary] = React.useState<PlatformInvoicesSummary | null>(null);
+  const [tenants, setTenants] = React.useState<TenantRecord[]>([]);
+  const [plans, setPlans] = React.useState<PlanRecord[]>([]);
+  const [statusFilter, setStatusFilter] = React.useState('');
+
+  // Create Invoice Dialog
+  const [createOpen, setCreateOpen] = React.useState(false);
+  const [creating, setCreating] = React.useState(false);
+  const [formTenantId, setFormTenantId] = React.useState('');
+  const [formPlanId, setFormPlanId] = React.useState('');
+  const [formRecipientEmail, setFormRecipientEmail] = React.useState('');
+  const [formDueDate, setFormDueDate] = React.useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 14);
+    return d.toISOString().slice(0, 10);
+  });
+  const [formSendEmail, setFormSendEmail] = React.useState(true);
+  const [formNotesAr, setFormNotesAr] = React.useState('شكراً لاشتراككم في منصتنا السحابية.');
+  const [formLines, setFormLines] = React.useState<DraftLine[]>([
+    { id: '1', description_ar: 'اشتراك الباقة السحابية', description_en: 'Cloud Plan Subscription', quantity: '1', unit_price: '449' },
+  ]);
+
+  // Invoice Preview Sheet
+  const [selectedInvoice, setSelectedInvoice] = React.useState<PlatformInvoiceRecord | null>(null);
+  const [actionLoading, setActionLoading] = React.useState<string | null>(null);
+
+  // Mark Paid Dialog
+  const [payDialogOpen, setPayDialogOpen] = React.useState(false);
+  const [payMethod, setPayMethod] = React.useState('bank_transfer');
+  const [payReference, setPayReference] = React.useState('');
+
+  const loadAll = React.useCallback(async (): Promise<void> => {
+    setLoading(true);
+    try {
+      const [invRes, tenRes, planRes] = await Promise.all([
+        superAdminApi.listInvoices(statusFilter ? { status: statusFilter } : undefined),
+        superAdminApi.listTenants(),
+        superAdminApi.listPlans(),
+      ]);
+      setInvoices(invRes.invoices);
+      setSummary(invRes.summary);
+      setTenants(tenRes.tenants);
+      setPlans(planRes.plans);
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل فواتير الشركات' : 'Failed to load invoices');
+    } finally {
+      setLoading(false);
+    }
+  }, [statusFilter, isAr]);
+
+  React.useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  const liveTotals = React.useMemo(() => {
+    return calculateDocumentTotals(
+      formLines.map((l) => ({
+        quantity: l.quantity || '0',
+        unitPrice: l.unit_price || '0',
+        discountType: 'fixed',
+        discountValue: '0',
+        taxRate: '15',
+        taxInclusive: false,
+      }))
+    );
+  }, [formLines]);
+
+  const openCreateDialog = (): void => {
+    const firstTenant = tenants[0];
+    const firstPlan = plans.find((p) => p.id === firstTenant?.plan_id) ?? plans[0];
+    setFormTenantId(firstTenant?.id ?? '');
+    setFormPlanId(firstPlan?.id ?? '');
+    setFormRecipientEmail('');
+    setFormSendEmail(true);
+    setFormLines([
+      {
+        id: '1',
+        description_ar: firstPlan ? `اشتراك ${firstPlan.name_ar}` : 'اشتراك الباقة السحابية',
+        description_en: firstPlan ? `${firstPlan.name_en} Subscription` : 'Cloud Subscription',
+        quantity: '1',
+        unit_price: firstPlan ? String(Number(firstPlan.price_monthly)) : '449',
+      },
+    ]);
+    setCreateOpen(true);
+  };
+
+  const handlePlanChange = (planId: string): void => {
+    setFormPlanId(planId);
+    const chosen = plans.find((p) => p.id === planId);
+    if (chosen) {
+      setFormLines([
+        {
+          id: '1',
+          description_ar: `اشتراك ${chosen.name_ar}`,
+          description_en: `${chosen.name_en} Subscription`,
+          quantity: '1',
+          unit_price: String(Number(chosen.price_monthly)),
+        },
+      ]);
+    }
+  };
+
+  const handleCreateInvoice = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault();
+    setCreating(true);
+    try {
+      const res = await superAdminApi.createInvoice({
+        tenant_id: formTenantId,
+        plan_id: formPlanId || null,
+        due_date: formDueDate,
+        recipient_email: formRecipientEmail || undefined,
+        tax_rate: '15.0000',
+        notes_ar: formNotesAr,
+        send_email: formSendEmail,
+        line_items: formLines.map((l) => ({
+          description_ar: l.description_ar,
+          description_en: l.description_en || l.description_ar,
+          quantity: l.quantity || '1',
+          unit_price: l.unit_price || '0',
+        })),
+      });
+      notify.success(
+        isAr
+          ? `تم إصدار الفاتورة ${res.invoice.invoice_number}${formSendEmail ? ' وإرسالها لبريد الشركة' : ''}`
+          : `Invoice ${res.invoice.invoice_number} issued${formSendEmail ? ' and emailed' : ''}`
+      );
+      setCreateOpen(false);
+      await loadAll();
+      setSelectedInvoice(res.invoice);
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر إصدار الفاتورة' : 'Failed to issue invoice');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleDownloadPdf = async (invoice: PlatformInvoiceRecord): Promise<void> => {
+    setActionLoading('pdf');
+    try {
+      const { url } = await superAdminApi.fetchInvoicePdfBlobUrl(invoice.id);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${invoice.invoice_number}.pdf`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      notify.success(isAr ? 'تم تجهيز ملف الطباعة بنجاح' : 'Printable invoice ready');
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر توليد ملف الطباعة' : 'Failed to generate printable file');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleSendEmail = async (invoice: PlatformInvoiceRecord): Promise<void> => {
+    setActionLoading('email');
+    try {
+      const res = await superAdminApi.sendInvoiceEmail(invoice.id);
+      setSelectedInvoice(res.invoice);
+      notify.success(
+        isAr
+          ? `تم إرسال الفاتورة إلى ${res.invoice.recipient_email}`
+          : `Invoice emailed to ${res.invoice.recipient_email}`
+      );
+      await loadAll();
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : isAr ? 'فشل إرسال الفاتورة بالبريد' : 'Email delivery failed');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleMarkPaid = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault();
+    if (!selectedInvoice) return;
+    setActionLoading('paid');
+    try {
+      const res = await superAdminApi.markInvoicePaid(selectedInvoice.id, {
+        payment_gateway_code: payMethod,
+        payment_reference: payReference || undefined,
+      });
+      setSelectedInvoice(res.invoice);
+      setPayDialogOpen(false);
+      setPayReference('');
+      notify.success(isAr ? 'تم توثيق سداد الفاتورة وتفعيل اشتراك الشركة' : 'Invoice marked as paid');
+      await loadAll();
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : isAr ? 'فشل توثيق السداد' : 'Failed to record payment');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleVoidInvoice = async (invoice: PlatformInvoiceRecord): Promise<void> => {
+    setActionLoading('void');
+    try {
+      const res = await superAdminApi.voidInvoice(invoice.id);
+      setSelectedInvoice(res.invoice);
+      notify.success(isAr ? 'تم إلغاء الفاتورة' : 'Invoice voided');
+      await loadAll();
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر إلغاء الفاتورة' : 'Failed to void invoice');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const columns: DataTableColumn<PlatformInvoiceRecord>[] = [
+    {
+      key: 'invoice_number',
+      header: isAr ? 'رقم الفاتورة' : 'Invoice #',
+      sortable: true,
+      cell: (row) => (
+        <button
+          type="button"
+          onClick={() => setSelectedInvoice(row)}
+          className="font-semibold text-brand-primary hover:underline tabular-nums"
+        >
+          {row.invoice_number}
+        </button>
+      ),
+    },
+    {
+      key: 'tenant',
+      header: isAr ? 'الشركة' : 'Company',
+      cell: (row) => (
+        <div className="text-start">
+          <div className="font-medium text-ink-primary">{row.tenant?.name ?? '—'}</div>
+          <div className="text-xs text-ink-muted">{row.recipient_email}</div>
+        </div>
+      ),
+    },
+    {
+      key: 'issue_date',
+      header: isAr ? 'تاريخ الإصدار' : 'Issue Date',
+      cell: (row) => <span className="text-xs">{formatHumanDate(row.issue_date, locale)}</span>,
+    },
+    {
+      key: 'total',
+      header: isAr ? 'الإجمالي شامل الضريبة' : 'Total incl. Tax',
+      cell: (row) => (
+        <FinancialAmount
+          amount={row.total}
+          currency={asGccCurrency(row.currency)}
+          locale={amountLocale}
+        />
+      ),
+    },
+    {
+      key: 'status',
+      header: isAr ? 'الحالة' : 'Status',
+      cell: (row) => (
+        <Badge
+          dot
+          variant={
+            row.status === 'paid'
+              ? 'success'
+              : row.status === 'issued'
+                ? 'info'
+                : row.status === 'overdue'
+                  ? 'danger'
+                  : 'outline'
+          }
+        >
+          {invoiceStatusLabel(row.status, isAr)}
+        </Badge>
+      ),
+    },
+    {
+      key: 'actions',
+      header: isAr ? 'إجراءات' : 'Actions',
+      cell: (row) => (
+        <Button variant="outline" size="sm" onClick={() => setSelectedInvoice(row)}>
+          {isAr ? 'معاينة وإرسال' : 'Preview'}
+        </Button>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={isAr ? 'فواتير اشتراكات الشركات' : 'Company Subscription Invoices'}
+        subtitle={
+          isAr
+            ? 'إصدار الفواتير الضريبية للشركات، تحميل ملفات الطباعة، وإرسالها مباشرة لبريد الشركة المسجل.'
+            : 'Issue company subscription invoices, download printable copies, and email billing contacts.'
+        }
+        actions={
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => void loadAll()} loading={loading}>
+              <RefreshCw className="h-3.5 w-3.5" />
+              {isAr ? 'تحديث' : 'Refresh'}
+            </Button>
+            <Button variant="primary" size="sm" onClick={openCreateDialog}>
+              <Plus className="h-4 w-4" />
+              {isAr ? 'إصدار فاتورة جديدة لشركة' : 'Issue New Invoice'}
+            </Button>
+          </div>
+        }
+      />
+
+      <StaggerGrid className="grid-cols-1 gap-5 md:grid-cols-3">
+        <KpiCard
+          title={isAr ? 'الإيرادات المحصّلة' : 'Collected Revenue'}
+          value={
+            <FinancialAmount
+              amount={summary?.collected_total ?? '0'}
+              currency={asGccCurrency(summary?.currency)}
+              locale={amountLocale}
+            />
+          }
+          subtitle={isAr ? 'الفواتير المسددة بالكامل' : 'Fully paid company invoices'}
+          icon={<CheckCircle2 className="h-4 w-4" />}
+          accentTone="emerald"
+        />
+        <KpiCard
+          title={isAr ? 'الفواتير المستحقة' : 'Outstanding Invoices'}
+          value={
+            <FinancialAmount
+              amount={summary?.outstanding_total ?? '0'}
+              currency={asGccCurrency(summary?.currency)}
+              locale={amountLocale}
+            />
+          }
+          subtitle={isAr ? 'بانتظار تأكيد السداد' : 'Awaiting payment confirmation'}
+          icon={<Clock className="h-4 w-4" />}
+          accentTone="sky"
+        />
+        <KpiCard
+          title={isAr ? 'الفواتير المتأخرة' : 'Overdue Invoices'}
+          value={
+            <FinancialAmount
+              amount={summary?.overdue_total ?? '0'}
+              currency={asGccCurrency(summary?.currency)}
+              locale={amountLocale}
+            />
+          }
+          subtitle={isAr ? `${summary?.total_count ?? 0} إجمالي الفواتير` : `${summary?.total_count ?? 0} total invoices`}
+          icon={<AlertTriangle className="h-4 w-4" />}
+          accentTone="rose"
+        />
+      </StaggerGrid>
+
+      <SectionCard
+        title={isAr ? 'سجل فواتير المنصة' : 'Platform Billing Ledger'}
+        headerAction={
+          <select
+            aria-label={isAr ? 'تصفية حسب الحالة' : 'Filter by status'}
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="h-9 rounded-brand border border-border-default bg-surface-card px-3 text-xs text-ink-primary"
+          >
+            <option value="">{isAr ? 'جميع الحالات' : 'All Statuses'}</option>
+            <option value="issued">{isAr ? 'صادرة بانتظار السداد' : 'Issued'}</option>
+            <option value="paid">{isAr ? 'مدفوعة' : 'Paid'}</option>
+            <option value="overdue">{isAr ? 'متأخرة السداد' : 'Overdue'}</option>
+            <option value="void">{isAr ? 'ملغاة' : 'Void'}</option>
+          </select>
+        }
+      >
+        <DataTable
+          columns={columns}
+          data={invoices}
+          getRowKey={(r) => r.id}
+          loading={loading}
+          emptyTitle={isAr ? 'لا توجد فواتير صادرة بعد' : 'No invoices issued yet'}
+        />
+      </SectionCard>
+
+      {/* Issue New Platform Invoice Dialog */}
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{isAr ? 'إصدار فاتورة جديدة لشركة' : 'Issue New Company Invoice'}</DialogTitle>
+            <DialogDescription>
+              {isAr
+                ? 'تُحسب ضريبة القيمة المضافة 15% تلقائياً بدقة محاسبية كاملة ويمكن إرسالها فوراً بالبريد.'
+                : '15% VAT is calculated automatically with exact decimal precision and optional instant email delivery.'}
+            </DialogDescription>
+          </DialogHeader>
+
+          <form id="sa-create-invoice-form" onSubmit={(e) => void handleCreateInvoice(e)} className="space-y-4">
+            <Grid cols={12} gap="md">
+              <GridItem colSpan={12} smColSpan={6}>
+                <Label htmlFor="inv-tenant">{isAr ? 'الشركة المستفيدة' : 'Target Company'}</Label>
+                <select
+                  id="inv-tenant"
+                  required
+                  value={formTenantId}
+                  onChange={(e) => setFormTenantId(e.target.value)}
+                  className="mt-1 flex h-10 w-full rounded-brand border border-border-default bg-surface-card px-3 text-sm text-ink-primary"
+                >
+                  <option value="">{isAr ? 'اختر الشركة...' : 'Select company...'}</option>
+                  {tenants.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} ({t.slug})
+                    </option>
+                  ))}
+                </select>
+              </GridItem>
+
+              <GridItem colSpan={12} smColSpan={6}>
+                <Label htmlFor="inv-plan">{isAr ? 'الباقة المرجعية (اختياري)' : 'Reference Plan (Optional)'}</Label>
+                <select
+                  id="inv-plan"
+                  value={formPlanId}
+                  onChange={(e) => handlePlanChange(e.target.value)}
+                  className="mt-1 flex h-10 w-full rounded-brand border border-border-default bg-surface-card px-3 text-sm text-ink-primary"
+                >
+                  <option value="">{isAr ? 'بنود مخصصة' : 'Custom Line Items'}</option>
+                  {plans.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {isAr ? p.name_ar : p.name_en}
+                    </option>
+                  ))}
+                </select>
+              </GridItem>
+
+              <GridItem colSpan={12} smColSpan={6}>
+                <Label htmlFor="inv-email">
+                  {isAr ? 'البريد المستلم (يُترك فارغاً لاستخدام بريد مالك الشركة)' : 'Recipient Email (blank = company owner)'}
+                </Label>
+                <Input
+                  id="inv-email"
+                  type="email"
+                  value={formRecipientEmail}
+                  onChange={(e) => setFormRecipientEmail(e.target.value)}
+                  placeholder="billing@company.com"
+                  className="mt-1"
+                />
+              </GridItem>
+
+              <GridItem colSpan={12} smColSpan={6}>
+                <Label htmlFor="inv-due">{isAr ? 'تاريخ الاستحقاق' : 'Due Date'}</Label>
+                <Input
+                  id="inv-due"
+                  type="date"
+                  required
+                  value={formDueDate}
+                  onChange={(e) => setFormDueDate(e.target.value)}
+                  className="mt-1"
+                />
+              </GridItem>
+            </Grid>
+
+            {/* Line Items */}
+            <div className="space-y-2 rounded-xl border border-border-default bg-surface-muted/40 p-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-ink-primary">
+                  {isAr ? 'بنود الفاتورة' : 'Invoice Line Items'}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    setFormLines((prev) => [
+                      ...prev,
+                      {
+                        id: String(Date.now()),
+                        description_ar: '',
+                        description_en: '',
+                        quantity: '1',
+                        unit_price: '0',
+                      },
+                    ])
+                  }
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {isAr ? 'إضافة بند' : 'Add Line'}
+                </Button>
+              </div>
+
+              {formLines.map((line, index) => (
+                <div key={line.id} className="grid grid-cols-12 items-end gap-2">
+                  <div className="col-span-6">
+                    <Label className="text-[11px]">{isAr ? 'وصف البند' : 'Description'}</Label>
+                    <Input
+                      required
+                      value={line.description_ar}
+                      onChange={(e) =>
+                        setFormLines((prev) =>
+                          prev.map((l, i) =>
+                            i === index
+                              ? { ...l, description_ar: e.target.value, description_en: e.target.value }
+                              : l
+                          )
+                        )
+                      }
+                      placeholder={isAr ? 'مثال: اشتراك باقة الأعمال' : 'e.g., Business Plan Subscription'}
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <Label className="text-[11px]">{isAr ? 'الكمية' : 'Qty'}</Label>
+                    <Input
+                      type="number"
+                      step="1"
+                      min="1"
+                      required
+                      value={line.quantity}
+                      onChange={(e) =>
+                        setFormLines((prev) =>
+                          prev.map((l, i) => (i === index ? { ...l, quantity: e.target.value } : l))
+                        )
+                      }
+                      className="tabular-nums"
+                    />
+                  </div>
+                  <div className="col-span-3">
+                    <Label className="text-[11px]">{isAr ? 'السعر' : 'Unit Price'}</Label>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      required
+                      value={line.unit_price}
+                      onChange={(e) =>
+                        setFormLines((prev) =>
+                          prev.map((l, i) => (i === index ? { ...l, unit_price: e.target.value } : l))
+                        )
+                      }
+                      className="tabular-nums"
+                    />
+                  </div>
+                  <div className="col-span-1 flex justify-end">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      disabled={formLines.length === 1}
+                      onClick={() => setFormLines((prev) => prev.filter((_, i) => i !== index))}
+                      aria-label={isAr ? 'حذف البند' : 'Remove line'}
+                    >
+                      <Trash2 className="h-4 w-4 text-rose-500" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+
+              {/* Exact live decimal.js summary */}
+              <div className="mt-3 space-y-1 border-t border-border-default pt-3 text-xs">
+                <div className="flex justify-between text-ink-secondary">
+                  <span>{isAr ? 'المبلغ قبل الضريبة' : 'Subtotal'}</span>
+                  <FinancialAmount amount={liveTotals.subtotal} currency="SAR" locale={amountLocale} />
+                </div>
+                <div className="flex justify-between text-ink-secondary">
+                  <span>{isAr ? 'ضريبة القيمة المضافة (15%)' : 'VAT (15%)'}</span>
+                  <FinancialAmount amount={liveTotals.taxAmount} currency="SAR" locale={amountLocale} />
+                </div>
+                <div className="flex justify-between text-sm font-bold text-ink-primary">
+                  <span>{isAr ? 'الإجمالي المستحق' : 'Grand Total'}</span>
+                  <FinancialAmount amount={liveTotals.total} currency="SAR" locale={amountLocale} />
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <Label htmlFor="inv-notes">{isAr ? 'ملاحظات الفاتورة' : 'Invoice Notes'}</Label>
+              <Textarea
+                id="inv-notes"
+                rows={2}
+                value={formNotesAr}
+                onChange={(e) => setFormNotesAr(e.target.value)}
+                className="mt-1"
+              />
+            </div>
+
+            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-brand-primary/20 bg-brand-primary-soft/40 p-3 text-sm font-medium text-ink-primary">
+              <input
+                type="checkbox"
+                checked={formSendEmail}
+                onChange={(e) => setFormSendEmail(e.target.checked)}
+                className="h-4 w-4 rounded accent-brand-primary"
+              />
+              <Mail className="h-4 w-4 text-brand-primary" />
+              {isAr
+                ? 'إرسال فوري بالبريد الإلكتروني للشركة فور الإصدار'
+                : 'Email invoice immediately to company upon issuance'}
+            </label>
+          </form>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCreateOpen(false)}>
+              {isAr ? 'إلغاء' : 'Cancel'}
+            </Button>
+            <Button type="submit" form="sa-create-invoice-form" variant="primary" loading={creating}>
+              <Receipt className="h-4 w-4" />
+              {isAr ? 'إصدار الفاتورة' : 'Issue Invoice'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Invoice Wide XL Preview Sheet */}
+      <Sheet open={selectedInvoice !== null} onOpenChange={(open) => !open && setSelectedInvoice(null)}>
+        <SheetContent size="xl">
+          {selectedInvoice && (
+            <>
+              <SheetHeader>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <SheetTitle className="tabular-nums">{selectedInvoice.invoice_number}</SheetTitle>
+                    <SheetDescription>
+                      {selectedInvoice.tenant?.name} • {selectedInvoice.recipient_email}
+                    </SheetDescription>
+                  </div>
+                  <Badge
+                    dot
+                    variant={
+                      selectedInvoice.status === 'paid'
+                        ? 'success'
+                        : selectedInvoice.status === 'issued'
+                          ? 'info'
+                          : selectedInvoice.status === 'overdue'
+                            ? 'danger'
+                            : 'outline'
+                    }
+                  >
+                    {invoiceStatusLabel(selectedInvoice.status, isAr)}
+                  </Badge>
+                </div>
+              </SheetHeader>
+
+              <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-4">
+                <DocumentPreviewCard
+                  header={
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div>
+                        <h3 className="text-base font-bold text-ink-primary">
+                          {isAr ? 'فاتورة اشتراك ضريبية' : 'Subscription Tax Invoice'}
+                        </h3>
+                        <p className="mt-1 text-xs text-ink-secondary">
+                          {isAr
+                            ? 'فاتورة رسمية صادرة من إدارة المنصة السحابية'
+                            : 'Official invoice issued by Platform Management'}
+                        </p>
+                      </div>
+                      <div className="text-end">
+                        <div className="font-mono text-sm font-bold text-brand-primary tabular-nums">
+                          {selectedInvoice.invoice_number}
+                        </div>
+                        <div className="mt-1 text-xs text-ink-muted">
+                          {isAr ? 'تاريخ الإصدار:' : 'Issued:'} {formatHumanDate(selectedInvoice.issue_date, locale)}
+                        </div>
+                        <div className="text-xs text-ink-muted">
+                          {isAr ? 'الاستحقاق:' : 'Due:'} {formatHumanDate(selectedInvoice.due_date, locale)}
+                        </div>
+                      </div>
+                    </div>
+                  }
+                  complianceSection={
+                    <div className="grid grid-cols-1 gap-3 rounded-xl border border-edge-subtle bg-surface-muted/40 p-4 sm:grid-cols-2">
+                      <div>
+                        <div className="text-[11px] text-ink-muted">{isAr ? 'الشركة العميلة' : 'Billed Company'}</div>
+                        <div className="text-sm font-semibold text-ink-primary">{selectedInvoice.tenant?.name ?? '—'}</div>
+                        <div className="text-xs text-ink-secondary">{selectedInvoice.recipient_email}</div>
+                      </div>
+                      <div>
+                        <div className="text-[11px] text-ink-muted">{isAr ? 'حالة الإرسال والسداد' : 'Delivery & Settlement'}</div>
+                        <div className="text-xs text-ink-secondary">
+                          {isAr ? 'آخر إرسال بالبريد:' : 'Last emailed:'}{' '}
+                          {selectedInvoice.last_emailed_at
+                            ? formatHumanDateTime(selectedInvoice.last_emailed_at, locale)
+                            : isAr ? 'لم تُرسل بعد' : 'Not emailed yet'}
+                        </div>
+                        {selectedInvoice.paid_at && (
+                          <div className="text-xs font-medium text-emerald-600">
+                            {isAr ? 'سُدّدت بتاريخ:' : 'Paid on:'}{' '}
+                            {formatHumanDateTime(selectedInvoice.paid_at, locale)}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  }
+                  itemsSection={
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="border-b border-edge-subtle text-xs text-ink-muted">
+                            <th className="py-2 text-start">{isAr ? 'البيان' : 'Description'}</th>
+                            <th className="py-2 text-end">{isAr ? 'الكمية' : 'Qty'}</th>
+                            <th className="py-2 text-end">{isAr ? 'السعر' : 'Unit Price'}</th>
+                            <th className="py-2 text-end">{isAr ? 'الإجمالي' : 'Total'}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-edge-subtle/60">
+                          {(selectedInvoice.line_items ?? []).map((item, idx) => (
+                            <tr key={idx}>
+                              <td className="py-2.5 text-start font-medium text-ink-primary">
+                                {isAr ? item.description_ar : item.description_en || item.description_ar}
+                              </td>
+                              <td className="py-2.5 text-end tabular-nums">{Number(item.quantity)}</td>
+                              <td className="py-2.5 text-end tabular-nums">
+                                <FinancialAmount
+                                  amount={item.unit_price}
+                                  currency={asGccCurrency(selectedInvoice.currency)}
+                                  locale={amountLocale}
+                                />
+                              </td>
+                              <td className="py-2.5 text-end font-semibold tabular-nums">
+                                <FinancialAmount
+                                  amount={item.total ?? item.subtotal ?? item.unit_price}
+                                  currency={asGccCurrency(selectedInvoice.currency)}
+                                  locale={amountLocale}
+                                />
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  }
+                  totalsSection={
+                    <div className="ms-auto w-full max-w-xs space-y-2 border-t border-edge-subtle pt-4 text-sm">
+                      <div className="flex justify-between text-ink-secondary">
+                        <span>{isAr ? 'المجموع قبل الضريبة' : 'Subtotal'}</span>
+                        <FinancialAmount
+                          amount={selectedInvoice.subtotal}
+                          currency={asGccCurrency(selectedInvoice.currency)}
+                          locale={amountLocale}
+                        />
+                      </div>
+                      <div className="flex justify-between text-ink-secondary">
+                        <span>
+                          {isAr
+                            ? `ضريبة القيمة المضافة (${Number(selectedInvoice.tax_rate)}%)`
+                            : `VAT (${Number(selectedInvoice.tax_rate)}%)`}
+                        </span>
+                        <FinancialAmount
+                          amount={selectedInvoice.tax_amount}
+                          currency={asGccCurrency(selectedInvoice.currency)}
+                          locale={amountLocale}
+                        />
+                      </div>
+                      <div className="flex justify-between border-t border-edge-subtle pt-2 text-base font-bold text-ink-primary">
+                        <span>{isAr ? 'الإجمالي المستحق' : 'Grand Total'}</span>
+                        <FinancialAmount
+                          amount={selectedInvoice.total}
+                          currency={asGccCurrency(selectedInvoice.currency)}
+                          locale={amountLocale}
+                        />
+                      </div>
+                    </div>
+                  }
+                  footerSection={
+                    (isAr ? selectedInvoice.notes_ar : selectedInvoice.notes_en) ? (
+                      <div className="rounded-xl border border-edge-subtle bg-surface-muted/35 p-3 text-xs text-ink-secondary">
+                        {isAr ? selectedInvoice.notes_ar : selectedInvoice.notes_en}
+                      </div>
+                    ) : undefined
+                  }
+                />
+              </div>
+
+              <SheetFooter className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    loading={actionLoading === 'pdf'}
+                    onClick={() => void handleDownloadPdf(selectedInvoice)}
+                  >
+                    <Download className="h-4 w-4" />
+                    {isAr ? 'تحميل ملف الطباعة' : 'Download Printable File'}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    loading={actionLoading === 'email'}
+                    onClick={() => void handleSendEmail(selectedInvoice)}
+                  >
+                    <Mail className="h-4 w-4" />
+                    {isAr ? 'إرسال لبريد الشركة' : 'Email to Company'}
+                  </Button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {selectedInvoice.status !== 'paid' && selectedInvoice.status !== 'void' && (
+                    <>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => setPayDialogOpen(true)}
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        {isAr ? 'تسجيل السداد' : 'Record Payment'}
+                      </Button>
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        loading={actionLoading === 'void'}
+                        onClick={() => void handleVoidInvoice(selectedInvoice)}
+                      >
+                        <Ban className="h-4 w-4" />
+                        {isAr ? 'إلغاء الفاتورة' : 'Void'}
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </SheetFooter>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
+
+      {/* Mark Paid Dialog */}
+      <Dialog open={payDialogOpen} onOpenChange={setPayDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{isAr ? 'توثيق سداد الفاتورة' : 'Record Invoice Payment'}</DialogTitle>
+            <DialogDescription>
+              {selectedInvoice?.invoice_number}
+            </DialogDescription>
+          </DialogHeader>
+          <form id="sa-mark-paid-form" onSubmit={(e) => void handleMarkPaid(e)} className="space-y-3">
+            <div>
+              <Label htmlFor="pay-method">{isAr ? 'وسيلة التحصيل' : 'Payment Method'}</Label>
+              <select
+                id="pay-method"
+                value={payMethod}
+                onChange={(e) => setPayMethod(e.target.value)}
+                className="mt-1 flex h-10 w-full rounded-brand border border-border-default bg-surface-card px-3 text-sm text-ink-primary"
+              >
+                <option value="bank_transfer">{isAr ? 'تحويل بنكي' : 'Bank Transfer'}</option>
+                <option value="moyasar">{isAr ? 'مُيسّر (مدى / بطاقة)' : 'Moyasar'}</option>
+                <option value="tap">{isAr ? 'تاب للمدفوعات' : 'Tap Payments'}</option>
+                <option value="stripe">{isAr ? 'سترايب' : 'Stripe'}</option>
+                <option value="paytabs">{isAr ? 'باي تابس' : 'PayTabs'}</option>
+              </select>
+            </div>
+            <div>
+              <Label htmlFor="pay-ref">{isAr ? 'رقم المرجع البنكي / العملية' : 'Payment Reference'}</Label>
+              <Input
+                id="pay-ref"
+                value={payReference}
+                onChange={(e) => setPayReference(e.target.value)}
+                placeholder="TRX-2026-8841"
+                className="mt-1"
+              />
+            </div>
+          </form>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPayDialogOpen(false)}>
+              {isAr ? 'إلغاء' : 'Cancel'}
+            </Button>
+            <Button type="submit" form="sa-mark-paid-form" variant="primary" loading={actionLoading === 'paid'}>
+              {isAr ? 'تأكيد السداد' : 'Confirm Payment'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

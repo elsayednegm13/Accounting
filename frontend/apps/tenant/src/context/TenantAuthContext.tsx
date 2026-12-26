@@ -47,6 +47,7 @@ export interface TenantAuthContextValue {
   hasFeature: (feature: string) => boolean;
   isReadOnly: boolean;
   login: (email: string, password: string, slug: string) => Promise<void>;
+  loginWithHandoff: (handoffToken: string, slug: string) => Promise<{ tenantName: string; userName: string }>;
   logout: () => Promise<void>;
   refreshBootstrap: () => Promise<void>;
   refreshNotifications: () => Promise<void>;
@@ -258,6 +259,25 @@ export function TenantAuthProvider({
     [refreshBootstrap]
   );
 
+  const loginWithHandoff = React.useCallback(
+    async (handoffToken: string, slug: string): Promise<{ tenantName: string; userName: string }> => {
+      const normalizedSlug = slug.toLowerCase().trim();
+      setActiveTenantSlug(normalizedSlug);
+      setTenantSlugState(normalizedSlug);
+
+      const res = await tenantApi.handoffExchange({ token: handoffToken, tenantSlug: normalizedSlug });
+      setTenantToken(res.token);
+      setLoading(true);
+      await refreshBootstrap();
+
+      return {
+        tenantName: res.tenant.name,
+        userName: res.user.name,
+      };
+    },
+    [refreshBootstrap]
+  );
+
   const logout = React.useCallback(async (): Promise<void> => {
     try {
       await tenantApi.logout();
@@ -319,6 +339,7 @@ export function TenantAuthProvider({
       hasFeature,
       isReadOnly,
       login,
+      loginWithHandoff,
       logout,
       refreshBootstrap,
       refreshNotifications,
@@ -340,6 +361,7 @@ export function TenantAuthProvider({
       hasFeature,
       isReadOnly,
       login,
+      loginWithHandoff,
       logout,
       refreshBootstrap,
       refreshNotifications,
