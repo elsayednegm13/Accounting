@@ -1,5 +1,29 @@
-import type { GccCurrency } from '@accounting/shared';
+import {
+  createQueryCache,
+  extractMutationScope,
+  resolveSmartTtlMs,
+  type GccCurrency,
+} from '@accounting/shared';
 import { getActiveTenantSlug, getTenantToken } from './tenant';
+
+export interface PaginationMeta {
+  current_page: number;
+  last_page: number;
+  per_page: number;
+  total: number;
+  from: number | null;
+  to: number | null;
+}
+
+const tenantQueryCache = createQueryCache({ defaultTtlMs: 0, maxEntries: 300 });
+
+export function clearTenantApiCache(): void {
+  tenantQueryCache.clear();
+}
+
+export function invalidateTenantApiCache(scopeOrPrefix?: string): void {
+  tenantQueryCache.invalidate(scopeOrPrefix);
+}
 
 const GCC_CURRENCY_SET = new Set<GccCurrency>(['SAR', 'AED', 'KWD', 'BHD', 'QAR', 'OMR', 'USD']);
 
@@ -1027,49 +1051,84 @@ interface RequestOptions {
   body?: unknown;
   tenantSlug?: string;
   token?: string | null;
+  bypassCache?: boolean;
 }
 
 async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const method = options.method ?? 'GET';
   const slug = options.tenantSlug ?? getActiveTenantSlug();
-  const token = options.token !== undefined ? options.token : getTenantToken();
+  const token = options.token !== undefined ? options.token : getTenantToken(slug);
 
-  const headers: Record<string, string> = {
-    Accept: 'application/json',
-    'X-Tenant-Slug': slug,
+  const execFetch = async (): Promise<T> => {
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'X-Tenant-Slug': slug,
+    };
+
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
+    let fetchBody: BodyInit | undefined;
+    if (options.body instanceof FormData) {
+      fetchBody = options.body;
+    } else if (options.body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      fetchBody = JSON.stringify(options.body);
+    }
+
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      headers,
+      body: fetchBody,
+    });
+
+    const payload = (await response.json().catch(() => ({
+      success: false,
+      message: `HTTP ${response.status}`,
+    }))) as ApiEnvelope<T>;
+
+    if (!response.ok || payload.success === false) {
+      throw new TenantApiError(
+        payload.message || `Request failed (${response.status})`,
+        response.status,
+        payload.errors
+      );
+    }
+
+    return payload.data;
   };
 
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
+  if (method === 'GET') {
+    const cacheKey = `${slug}::${token ? token.slice(0, 12) : 'anon'}::${path}`;
+    const ttlMs = resolveSmartTtlMs(path);
+    return tenantQueryCache.getOrFetch(cacheKey, execFetch, {
+      ttlMs,
+      bypassCache: options.bypassCache,
+      scope: path.split('?')[0] ?? path,
+    });
   }
 
-  let fetchBody: BodyInit | undefined;
-  if (options.body instanceof FormData) {
-    fetchBody = options.body;
-  } else if (options.body !== undefined) {
-    headers['Content-Type'] = 'application/json';
-    fetchBody = JSON.stringify(options.body);
+  const result = await execFetch();
+  const scope = extractMutationScope(path);
+  tenantQueryCache.invalidate(scope);
+  // Transactional mutations affect live item stocks, contact balances, and treasury/ledger accounts
+  if (
+    path.includes('/invoices') ||
+    path.includes('/expenses') ||
+    path.includes('/payments') ||
+    path.includes('/purchasing/') ||
+    path.includes('/inventory/') ||
+    path.includes('/accounting/')
+  ) {
+    tenantQueryCache.invalidateMatching([
+      '/operations/items',
+      '/operations/contacts',
+      '/accounting/accounts',
+      '/accounting/treasury',
+    ]);
   }
-
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    method: options.method ?? 'GET',
-    headers,
-    body: fetchBody,
-  });
-
-  const payload = (await response.json().catch(() => ({
-    success: false,
-    message: `HTTP ${response.status}`,
-  }))) as ApiEnvelope<T>;
-
-  if (!response.ok || payload.success === false) {
-    throw new TenantApiError(
-      payload.message || `Request failed (${response.status})`,
-      response.status,
-      payload.errors
-    );
-  }
-
-  return payload.data;
+  return result;
 }
 
 /**
@@ -1882,13 +1941,16 @@ export const tenantApi = {
     );
   },
 
-  listJournals: (params?: { status?: string; source_type?: string }) => {
+  listJournals: (params?: { status?: string; source_type?: string; page?: number; per_page?: number; bypassCache?: boolean }) => {
     const qs = new URLSearchParams();
     if (params?.status) qs.set('status', params.status);
     if (params?.source_type) qs.set('source_type', params.source_type);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.per_page) qs.set('per_page', String(params.per_page));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return apiRequest<{ journals: JournalEntryDto[] }>(
-      `/api/v1/tenant/accounting/journals${suffix}`
+    return apiRequest<{ journals: JournalEntryDto[]; meta?: PaginationMeta }>(
+      `/api/v1/tenant/accounting/journals${suffix}`,
+      { bypassCache: params?.bypassCache }
     );
   },
 
@@ -2046,12 +2108,17 @@ export const tenantApi = {
   deleteItemCategory: (id: string) =>
     apiRequest<null>(`/api/v1/tenant/operations/item-categories/${id}`, { method: 'DELETE' }),
 
-  listItems: (params?: { type?: 'service' | 'product'; search?: string }) => {
+  listItems: (params?: { type?: 'service' | 'product'; search?: string; page?: number; per_page?: number; bypassCache?: boolean }) => {
     const qs = new URLSearchParams();
     if (params?.type) qs.set('type', params.type);
     if (params?.search) qs.set('search', params.search);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.per_page) qs.set('per_page', String(params.per_page));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return apiRequest<{ items: ItemDto[] }>(`/api/v1/tenant/operations/items${suffix}`);
+    return apiRequest<{ items: ItemDto[]; meta?: PaginationMeta }>(
+      `/api/v1/tenant/operations/items${suffix}`,
+      { bypassCache: params?.bypassCache }
+    );
   },
   getItem: (id: string) =>
     apiRequest<{ item: ItemDto; available_quantity?: string }>(`/api/v1/tenant/operations/items/${id}`),
@@ -2124,12 +2191,17 @@ export const tenantApi = {
   deleteModifierGroup: (id: string) =>
     apiRequest<null>(`/api/v1/tenant/operations/modifier-groups/${id}`, { method: 'DELETE' }),
 
-  listContacts: (params?: { type?: 'customer' | 'supplier' | 'both'; search?: string }) => {
+  listContacts: (params?: { type?: 'customer' | 'supplier' | 'both'; search?: string; page?: number; per_page?: number; bypassCache?: boolean }) => {
     const qs = new URLSearchParams();
     if (params?.type) qs.set('type', params.type);
     if (params?.search) qs.set('search', params.search);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.per_page) qs.set('per_page', String(params.per_page));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return apiRequest<{ contacts: ContactDto[] }>(`/api/v1/tenant/operations/contacts${suffix}`);
+    return apiRequest<{ contacts: ContactDto[]; meta?: PaginationMeta }>(
+      `/api/v1/tenant/operations/contacts${suffix}`,
+      { bypassCache: params?.bypassCache }
+    );
   },
   createContact: (payload: {
     type: 'customer' | 'supplier' | 'both';
@@ -2164,11 +2236,16 @@ export const tenantApi = {
     return apiRequest<AgingReportDto>(`/api/v1/tenant/operations/contacts/aging${suffix}`);
   },
 
-  listQuotes: (params?: { status?: string }) => {
+  listQuotes: (params?: { status?: string; page?: number; per_page?: number; bypassCache?: boolean }) => {
     const qs = new URLSearchParams();
     if (params?.status) qs.set('status', params.status);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.per_page) qs.set('per_page', String(params.per_page));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return apiRequest<{ quotes: QuoteDto[] }>(`/api/v1/tenant/operations/quotes${suffix}`);
+    return apiRequest<{ quotes: QuoteDto[]; meta?: PaginationMeta }>(
+      `/api/v1/tenant/operations/quotes${suffix}`,
+      { bypassCache: params?.bypassCache }
+    );
   },
   getQuote: (id: string) =>
     apiRequest<{ quote: QuoteDto }>(`/api/v1/tenant/operations/quotes/${id}`),
@@ -2203,12 +2280,17 @@ export const tenantApi = {
       { method: 'POST', body: { invoice_type: invoiceType } }
     ),
 
-  listInvoices: (params?: { document_type?: string; status?: string }) => {
+  listInvoices: (params?: { document_type?: string; status?: string; page?: number; per_page?: number; bypassCache?: boolean }) => {
     const qs = new URLSearchParams();
     if (params?.document_type) qs.set('document_type', params.document_type);
     if (params?.status) qs.set('status', params.status);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.per_page) qs.set('per_page', String(params.per_page));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return apiRequest<{ invoices: InvoiceDto[] }>(`/api/v1/tenant/operations/invoices${suffix}`);
+    return apiRequest<{ invoices: InvoiceDto[]; meta?: PaginationMeta }>(
+      `/api/v1/tenant/operations/invoices${suffix}`,
+      { bypassCache: params?.bypassCache }
+    );
   },
   getInvoice: (id: string) =>
     apiRequest<{ invoice: InvoiceDto }>(`/api/v1/tenant/operations/invoices/${id}`),
@@ -2247,12 +2329,17 @@ export const tenantApi = {
       body: payload,
     }),
 
-  listExpenses: (params?: { payment_source?: string; status?: string }) => {
+  listExpenses: (params?: { payment_source?: string; status?: string; page?: number; per_page?: number; bypassCache?: boolean }) => {
     const qs = new URLSearchParams();
     if (params?.payment_source) qs.set('payment_source', params.payment_source);
     if (params?.status) qs.set('status', params.status);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.per_page) qs.set('per_page', String(params.per_page));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return apiRequest<{ expenses: ExpenseDto[] }>(`/api/v1/tenant/operations/expenses${suffix}`);
+    return apiRequest<{ expenses: ExpenseDto[]; meta?: PaginationMeta }>(
+      `/api/v1/tenant/operations/expenses${suffix}`,
+      { bypassCache: params?.bypassCache }
+    );
   },
   getExpense: (id: string) =>
     apiRequest<{ expense: ExpenseDto }>(`/api/v1/tenant/operations/expenses/${id}`),
@@ -2287,14 +2374,17 @@ export const tenantApi = {
       method: 'POST',
     }),
 
-  listPayments: (params?: { direction?: 'inbound' | 'outbound' }) => {
+  listPayments: (params?: { direction?: 'inbound' | 'outbound'; page?: number; per_page?: number; bypassCache?: boolean }) => {
     const qs = new URLSearchParams();
     if (params?.direction) qs.set('direction', params.direction);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.per_page) qs.set('per_page', String(params.per_page));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return apiRequest<{
       payments: PaymentDto[];
+      meta?: PaginationMeta;
       summary: { total_inbound: string; total_outbound: string; net_flow: string };
-    }>(`/api/v1/tenant/operations/payments${suffix}`);
+    }>(`/api/v1/tenant/operations/payments${suffix}`, { bypassCache: params?.bypassCache });
   },
   recordPayment: (payload: {
     direction: 'inbound' | 'outbound';
@@ -2553,12 +2643,17 @@ export const tenantApi = {
       body: { components },
     }),
 
-  listStockTransfers: (params?: { status?: string; branch_id?: string }) => {
+  listStockTransfers: (params?: { status?: string; branch_id?: string; page?: number; per_page?: number; bypassCache?: boolean }) => {
     const qs = new URLSearchParams();
     if (params?.status) qs.set('status', params.status);
     if (params?.branch_id) qs.set('branch_id', params.branch_id);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.per_page) qs.set('per_page', String(params.per_page));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return apiRequest<{ transfers: StockTransferDto[] }>(`/api/v1/tenant/inventory/transfers${suffix}`);
+    return apiRequest<{ transfers: StockTransferDto[]; meta?: PaginationMeta }>(
+      `/api/v1/tenant/inventory/transfers${suffix}`,
+      { bypassCache: params?.bypassCache }
+    );
   },
   getStockTransfer: (id: string) =>
     apiRequest<{ transfer: StockTransferDto }>(`/api/v1/tenant/inventory/transfers/${id}`),
@@ -2582,12 +2677,17 @@ export const tenantApi = {
   cancelStockTransfer: (id: string) =>
     apiRequest<{ transfer: StockTransferDto }>(`/api/v1/tenant/inventory/transfers/${id}/cancel`, { method: 'POST' }),
 
-  listStocktakes: (params?: { status?: string; branch_id?: string }) => {
+  listStocktakes: (params?: { status?: string; branch_id?: string; page?: number; per_page?: number; bypassCache?: boolean }) => {
     const qs = new URLSearchParams();
     if (params?.status) qs.set('status', params.status);
     if (params?.branch_id) qs.set('branch_id', params.branch_id);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.per_page) qs.set('per_page', String(params.per_page));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return apiRequest<{ stocktakes: StocktakeDto[] }>(`/api/v1/tenant/inventory/stocktakes${suffix}`);
+    return apiRequest<{ stocktakes: StocktakeDto[]; meta?: PaginationMeta }>(
+      `/api/v1/tenant/inventory/stocktakes${suffix}`,
+      { bypassCache: params?.bypassCache }
+    );
   },
   getStocktake: (id: string) =>
     apiRequest<{ stocktake: StocktakeDto }>(`/api/v1/tenant/inventory/stocktakes/${id}`),
@@ -2689,13 +2789,18 @@ export const tenantApi = {
   deleteCostCenter: (id: string) =>
     apiRequest<null>(`/api/v1/tenant/accounting/cost-centers/${id}`, { method: 'DELETE' }),
 
-  listPurchaseOrders: (params?: { status?: string; branch_id?: string; contact_id?: string }) => {
+  listPurchaseOrders: (params?: { status?: string; branch_id?: string; contact_id?: string; page?: number; per_page?: number; bypassCache?: boolean }) => {
     const qs = new URLSearchParams();
     if (params?.status) qs.set('status', params.status);
     if (params?.branch_id) qs.set('branch_id', params.branch_id);
     if (params?.contact_id) qs.set('contact_id', params.contact_id);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.per_page) qs.set('per_page', String(params.per_page));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return apiRequest<{ orders: PurchaseOrderDto[] }>(`/api/v1/tenant/purchasing/orders${suffix}`);
+    return apiRequest<{ orders: PurchaseOrderDto[]; meta?: PaginationMeta }>(
+      `/api/v1/tenant/purchasing/orders${suffix}`,
+      { bypassCache: params?.bypassCache }
+    );
   },
   getPurchaseOrder: (id: string) =>
     apiRequest<{ order: PurchaseOrderDto }>(`/api/v1/tenant/purchasing/orders/${id}`),
@@ -2713,13 +2818,18 @@ export const tenantApi = {
   downloadPurchaseOrderPdf: (id: string, poNumber: string) =>
     downloadAuthenticatedBinary(`/api/v1/tenant/print/purchase-orders/${id}/pdf`, `${poNumber}.pdf`),
 
-  listPurchaseBills: (params?: { status?: string; branch_id?: string; contact_id?: string }) => {
+  listPurchaseBills: (params?: { status?: string; branch_id?: string; contact_id?: string; page?: number; per_page?: number; bypassCache?: boolean }) => {
     const qs = new URLSearchParams();
     if (params?.status) qs.set('status', params.status);
     if (params?.branch_id) qs.set('branch_id', params.branch_id);
     if (params?.contact_id) qs.set('contact_id', params.contact_id);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.per_page) qs.set('per_page', String(params.per_page));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return apiRequest<{ bills: PurchaseBillDto[] }>(`/api/v1/tenant/purchasing/bills${suffix}`);
+    return apiRequest<{ bills: PurchaseBillDto[]; meta?: PaginationMeta }>(
+      `/api/v1/tenant/purchasing/bills${suffix}`,
+      { bypassCache: params?.bypassCache }
+    );
   },
   getPurchaseBill: (id: string) =>
     apiRequest<{ bill: PurchaseBillDto }>(`/api/v1/tenant/purchasing/bills/${id}`),
@@ -2732,12 +2842,17 @@ export const tenantApi = {
   downloadPurchaseBillPdf: (id: string, billNumber: string) =>
     downloadAuthenticatedBinary(`/api/v1/tenant/print/purchase-bills/${id}/pdf`, `${billNumber}.pdf`),
 
-  listPurchaseReturns: (params?: { status?: string; branch_id?: string }) => {
+  listPurchaseReturns: (params?: { status?: string; branch_id?: string; page?: number; per_page?: number; bypassCache?: boolean }) => {
     const qs = new URLSearchParams();
     if (params?.status) qs.set('status', params.status);
     if (params?.branch_id) qs.set('branch_id', params.branch_id);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.per_page) qs.set('per_page', String(params.per_page));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return apiRequest<{ returns: PurchaseReturnDto[] }>(`/api/v1/tenant/purchasing/returns${suffix}`);
+    return apiRequest<{ returns: PurchaseReturnDto[]; meta?: PaginationMeta }>(
+      `/api/v1/tenant/purchasing/returns${suffix}`,
+      { bypassCache: params?.bypassCache }
+    );
   },
   getPurchaseReturn: (id: string) =>
     apiRequest<{ return: PurchaseReturnDto }>(`/api/v1/tenant/purchasing/returns/${id}`),

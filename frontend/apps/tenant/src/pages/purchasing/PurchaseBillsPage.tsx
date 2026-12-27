@@ -55,6 +55,7 @@ import {
   type ContactDto,
   type CostCenterDto,
   type ItemDto,
+  type PaginationMeta,
   type PurchaseBillDto,
   type TenantBranch,
   type TreasuryAccountDto,
@@ -102,6 +103,9 @@ export function PurchaseBillsPage(): React.JSX.Element {
   const canPay = hasPermission('operations.payments.manage') && !isReadOnly;
 
   const [bills, setBills] = React.useState<PurchaseBillDto[]>([]);
+  const [meta, setMeta] = React.useState<PaginationMeta | null>(null);
+  const [page, setPage] = React.useState(1);
+  const [perPage, setPerPage] = React.useState(15);
   const [branches, setBranches] = React.useState<TenantBranch[]>([]);
   const [suppliers, setSuppliers] = React.useState<ContactDto[]>([]);
   const [items, setItems] = React.useState<ItemDto[]>([]);
@@ -135,7 +139,11 @@ export function PurchaseBillsPage(): React.JSX.Element {
     setLoading(true);
     try {
       const [billsRes, brRes, contRes, itmRes, trRes, partRes, ccRes] = await Promise.all([
-        tenantApi.listPurchaseBills(),
+        tenantApi.listPurchaseBills({
+          status: statusFilter === 'all' ? undefined : statusFilter,
+          page,
+          per_page: perPage,
+        }),
         tenantApi.listBranches().catch(() => ({ branches: [] })),
         tenantApi.listContacts().catch(() => ({ contacts: [] })),
         tenantApi.listItems({ type: 'product' }).catch(() => ({ items: [] })),
@@ -144,6 +152,7 @@ export function PurchaseBillsPage(): React.JSX.Element {
         tenantApi.listCostCenters({ is_active: true }).catch(() => ({ cost_centers: [] })),
       ]);
       setBills(billsRes.bills);
+      setMeta(billsRes.meta ?? null);
       setBranches(brRes.branches);
       setSuppliers(contRes.contacts.filter((c) => c.type === 'supplier' || c.type === 'both'));
       setItems(itmRes.items.filter((i) => i.item_structure !== 'variable_parent' && i.item_structure !== 'composite'));
@@ -159,7 +168,7 @@ export function PurchaseBillsPage(): React.JSX.Element {
     } finally {
       setLoading(false);
     }
-  }, [isAr]);
+  }, [statusFilter, page, perPage, isAr]);
 
   React.useEffect(() => {
     void loadAll();
@@ -402,6 +411,23 @@ export function PurchaseBillsPage(): React.JSX.Element {
             getRowKey={(r) => r.id}
             loading={loading}
             searchPlaceholder={isAr ? 'ابحث برقم الفاتورة أو المورد...' : 'Search by bill number or supplier...'}
+            serverPagination={
+              meta
+                ? {
+                    page: meta.current_page,
+                    perPage: meta.per_page,
+                    total: meta.total,
+                    lastPage: meta.last_page,
+                    from: meta.from,
+                    to: meta.to,
+                    onPageChange: (next) => setPage(next),
+                    onPerPageChange: (nextSize) => {
+                      setPerPage(nextSize);
+                      setPage(1);
+                    },
+                  }
+                : undefined
+            }
           />
         )}
       </SectionCard>

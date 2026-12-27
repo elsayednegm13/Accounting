@@ -12,6 +12,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Accounting\JournalEngineService;
 use App\Services\TenantHub\TenantRbacService;
+use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -45,9 +46,12 @@ class JournalEntryController extends Controller
             $query->whereDate('entry_date', '<=', (string) $request->query('to_date'));
         }
 
-        $entries = $query->limit(150)->get();
+        $paged = ApiPaginator::paginate($query, $request);
 
-        return ApiResponse::success(['journals' => $entries], 'Journal entries fetched.');
+        return ApiResponse::success([
+            'journals' => $paged['items'],
+            'meta' => $paged['meta'],
+        ], 'Journal entries fetched.');
     }
 
     public function store(Request $request): JsonResponse

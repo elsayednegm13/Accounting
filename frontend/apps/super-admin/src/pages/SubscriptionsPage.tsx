@@ -15,12 +15,14 @@ import {
   Button,
   DataTable,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
   FinancialAmount,
+  FormField,
   Grid,
   GridItem,
   Input,
@@ -28,6 +30,8 @@ import {
   notify,
   PageHeader,
   SectionCard,
+  StyledSelect,
+  SwitchCard,
   Tabs,
   TabsContent,
   TabsList,
@@ -539,7 +543,7 @@ export function SubscriptionsPage(): React.JSX.Element {
 
       {/* Create / Edit Subscription Dialog */}
       <Dialog open={subDialogOpen} onOpenChange={setSubDialogOpen}>
-        <DialogContent className="max-w-xl">
+        <DialogContent size="lg">
           <DialogHeader>
             <DialogTitle>
               {editingSub
@@ -553,153 +557,157 @@ export function SubscriptionsPage(): React.JSX.Element {
             </DialogDescription>
           </DialogHeader>
 
-          <form id="sa-sub-form" onSubmit={(e) => void handleSaveSub(e)} className="space-y-4">
-            <Grid cols={12} gap="md">
-              {!editingSub && (
-                <GridItem colSpan={12}>
-                  <Label htmlFor="sub-tenant">{isAr ? 'الشركة' : 'Company'}</Label>
-                  <select
-                    id="sub-tenant"
-                    required
-                    value={subForm.tenant_id}
-                    onChange={(e) => setSubForm((f) => ({ ...f, tenant_id: e.target.value }))}
-                    className="mt-1 flex h-10 w-full rounded-brand border border-border-default bg-surface-card px-3 text-sm text-ink-primary"
-                  >
-                    <option value="">{isAr ? 'اختر الشركة...' : 'Select company...'}</option>
-                    {tenants.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name} ({t.slug})
-                      </option>
-                    ))}
-                  </select>
+          <form
+            id="sa-sub-form"
+            onSubmit={(e) => void handleSaveSub(e)}
+            className="flex min-h-0 flex-1 flex-col overflow-hidden"
+          >
+            <DialogBody>
+              <Grid cols={12} gap="md">
+                {!editingSub && (
+                  <GridItem colSpan={12}>
+                    <FormField htmlFor="sub-tenant" required label={isAr ? 'الشركة' : 'Company'}>
+                      <StyledSelect
+                        id="sub-tenant"
+                        required
+                        value={subForm.tenant_id}
+                        onChange={(e) => setSubForm((f) => ({ ...f, tenant_id: e.target.value }))}
+                      >
+                        <option value="">{isAr ? 'اختر الشركة...' : 'Select company...'}</option>
+                        {tenants.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name} ({t.slug})
+                          </option>
+                        ))}
+                      </StyledSelect>
+                    </FormField>
+                  </GridItem>
+                )}
+
+                <GridItem colSpan={12} smColSpan={6}>
+                  <FormField htmlFor="sub-plan" required label={isAr ? 'الباقة' : 'Plan'}>
+                    <StyledSelect
+                      id="sub-plan"
+                      required
+                      value={subForm.plan_id}
+                      onChange={(e) => {
+                        const chosen = plans.find((p) => p.id === e.target.value);
+                        setSubForm((f) => ({
+                          ...f,
+                          plan_id: e.target.value,
+                          price_amount: chosen
+                            ? f.billing_cycle === 'yearly'
+                              ? chosen.price_yearly
+                              : chosen.price_monthly
+                            : f.price_amount,
+                        }));
+                      }}
+                    >
+                      {plans.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {isAr ? p.name_ar : p.name_en}
+                        </option>
+                      ))}
+                    </StyledSelect>
+                  </FormField>
                 </GridItem>
-              )}
 
-              <GridItem colSpan={12} smColSpan={6}>
-                <Label htmlFor="sub-plan">{isAr ? 'الباقة' : 'Plan'}</Label>
-                <select
-                  id="sub-plan"
-                  required
-                  value={subForm.plan_id}
-                  onChange={(e) => {
-                    const chosen = plans.find((p) => p.id === e.target.value);
-                    setSubForm((f) => ({
-                      ...f,
-                      plan_id: e.target.value,
-                      price_amount: chosen
-                        ? f.billing_cycle === 'yearly'
-                          ? chosen.price_yearly
-                          : chosen.price_monthly
-                        : f.price_amount,
-                    }));
-                  }}
-                  className="mt-1 flex h-10 w-full rounded-brand border border-border-default bg-surface-card px-3 text-sm text-ink-primary"
-                >
-                  {plans.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {isAr ? p.name_ar : p.name_en}
-                    </option>
-                  ))}
-                </select>
-              </GridItem>
+                <GridItem colSpan={12} smColSpan={6}>
+                  <FormField htmlFor="sub-cycle" label={isAr ? 'دورة الفوترة' : 'Billing Cycle'}>
+                    <StyledSelect
+                      id="sub-cycle"
+                      value={subForm.billing_cycle}
+                      onChange={(e) => {
+                        const cycle = e.target.value as 'monthly' | 'yearly';
+                        const chosen = plans.find((p) => p.id === subForm.plan_id);
+                        setSubForm((f) => ({
+                          ...f,
+                          billing_cycle: cycle,
+                          price_amount: chosen
+                            ? cycle === 'yearly'
+                              ? chosen.price_yearly
+                              : chosen.price_monthly
+                            : f.price_amount,
+                        }));
+                      }}
+                    >
+                      <option value="monthly">{isAr ? 'شهري' : 'Monthly'}</option>
+                      <option value="yearly">{isAr ? 'سنوي' : 'Yearly'}</option>
+                    </StyledSelect>
+                  </FormField>
+                </GridItem>
 
-              <GridItem colSpan={12} smColSpan={6}>
-                <Label htmlFor="sub-cycle">{isAr ? 'دورة الفوترة' : 'Billing Cycle'}</Label>
-                <select
-                  id="sub-cycle"
-                  value={subForm.billing_cycle}
-                  onChange={(e) => {
-                    const cycle = e.target.value as 'monthly' | 'yearly';
-                    const chosen = plans.find((p) => p.id === subForm.plan_id);
-                    setSubForm((f) => ({
-                      ...f,
-                      billing_cycle: cycle,
-                      price_amount: chosen
-                        ? cycle === 'yearly'
-                          ? chosen.price_yearly
-                          : chosen.price_monthly
-                        : f.price_amount,
-                    }));
-                  }}
-                  className="mt-1 flex h-10 w-full rounded-brand border border-border-default bg-surface-card px-3 text-sm text-ink-primary"
-                >
-                  <option value="monthly">{isAr ? 'شهري' : 'Monthly'}</option>
-                  <option value="yearly">{isAr ? 'سنوي' : 'Yearly'}</option>
-                </select>
-              </GridItem>
+                <GridItem colSpan={12} smColSpan={6}>
+                  <FormField htmlFor="sub-status" label={isAr ? 'حالة الاشتراك' : 'Status'}>
+                    <StyledSelect
+                      id="sub-status"
+                      value={subForm.status}
+                      onChange={(e) => setSubForm((f) => ({ ...f, status: e.target.value as SubscriptionStatus }))}
+                    >
+                      <option value="active">{isAr ? 'نشط' : 'Active'}</option>
+                      <option value="trial">{isAr ? 'فترة تجريبية' : 'Trial'}</option>
+                      <option value="past_due">{isAr ? 'متأخر السداد' : 'Past Due'}</option>
+                      <option value="expired">{isAr ? 'منتهي' : 'Expired'}</option>
+                      <option value="cancelled">{isAr ? 'ملغى' : 'Cancelled'}</option>
+                    </StyledSelect>
+                  </FormField>
+                </GridItem>
 
-              <GridItem colSpan={12} smColSpan={6}>
-                <Label htmlFor="sub-status">{isAr ? 'حالة الاشتراك' : 'Status'}</Label>
-                <select
-                  id="sub-status"
-                  value={subForm.status}
-                  onChange={(e) => setSubForm((f) => ({ ...f, status: e.target.value as SubscriptionStatus }))}
-                  className="mt-1 flex h-10 w-full rounded-brand border border-border-default bg-surface-card px-3 text-sm text-ink-primary"
-                >
-                  <option value="active">{isAr ? 'نشط' : 'Active'}</option>
-                  <option value="trial">{isAr ? 'فترة تجريبية' : 'Trial'}</option>
-                  <option value="past_due">{isAr ? 'متأخر السداد' : 'Past Due'}</option>
-                  <option value="expired">{isAr ? 'منتهي' : 'Expired'}</option>
-                  <option value="cancelled">{isAr ? 'ملغى' : 'Cancelled'}</option>
-                </select>
-              </GridItem>
+                <GridItem colSpan={12} smColSpan={6}>
+                  <FormField htmlFor="sub-price" label={isAr ? 'قيمة الاشتراك' : 'Subscription Price'}>
+                    <Input
+                      id="sub-price"
+                      type="number"
+                      step="0.01"
+                      value={subForm.price_amount}
+                      onChange={(e) => setSubForm((f) => ({ ...f, price_amount: e.target.value }))}
+                      className="tabular-nums"
+                    />
+                  </FormField>
+                </GridItem>
 
-              <GridItem colSpan={12} smColSpan={6}>
-                <Label htmlFor="sub-price">{isAr ? 'قيمة الاشتراك (ر.س)' : 'Subscription Price'}</Label>
-                <Input
-                  id="sub-price"
-                  type="number"
-                  step="0.01"
-                  value={subForm.price_amount}
-                  onChange={(e) => setSubForm((f) => ({ ...f, price_amount: e.target.value }))}
-                  className="mt-1 tabular-nums"
-                />
-              </GridItem>
+                <GridItem colSpan={12} smColSpan={6}>
+                  <FormField htmlFor="sub-ends" label={isAr ? 'تاريخ انتهاء الاشتراك' : 'End Date'}>
+                    <Input
+                      id="sub-ends"
+                      type="date"
+                      value={subForm.ends_at}
+                      onChange={(e) => setSubForm((f) => ({ ...f, ends_at: e.target.value }))}
+                    />
+                  </FormField>
+                </GridItem>
 
-              <GridItem colSpan={12} smColSpan={6}>
-                <Label htmlFor="sub-ends">{isAr ? 'تاريخ انتهاء الاشتراك' : 'End Date'}</Label>
-                <Input
-                  id="sub-ends"
-                  type="date"
-                  value={subForm.ends_at}
-                  onChange={(e) => setSubForm((f) => ({ ...f, ends_at: e.target.value }))}
-                  className="mt-1"
-                />
-              </GridItem>
-
-              <GridItem colSpan={12} smColSpan={6}>
-                <label className="mt-7 flex cursor-pointer items-center gap-2 text-sm text-ink-primary">
-                  <input
-                    type="checkbox"
+                <GridItem colSpan={12} smColSpan={6}>
+                  <SwitchCard
+                    title={isAr ? 'تجديد تلقائي' : 'Auto-Renew'}
+                    description={isAr ? 'تجديد الاشتراك تلقائياً عند الانتهاء' : 'Auto-renew at period end'}
                     checked={subForm.auto_renew}
-                    onChange={(e) => setSubForm((f) => ({ ...f, auto_renew: e.target.checked }))}
-                    className="h-4 w-4 rounded border-border-default accent-brand-primary"
+                    onCheckedChange={(checked) => setSubForm((f) => ({ ...f, auto_renew: checked }))}
                   />
-                  {isAr ? 'تجديد تلقائي عند الانتهاء' : 'Auto-renew at period end'}
-                </label>
-              </GridItem>
+                </GridItem>
 
-              <GridItem colSpan={12}>
-                <Label htmlFor="sub-notes">{isAr ? 'ملاحظات إدارية' : 'Internal Notes'}</Label>
-                <Textarea
-                  id="sub-notes"
-                  rows={2}
-                  value={subForm.notes}
-                  onChange={(e) => setSubForm((f) => ({ ...f, notes: e.target.value }))}
-                  className="mt-1"
-                />
-              </GridItem>
-            </Grid>
+                <GridItem colSpan={12}>
+                  <FormField htmlFor="sub-notes" label={isAr ? 'ملاحظات إدارية' : 'Internal Notes'}>
+                    <Textarea
+                      id="sub-notes"
+                      rows={2}
+                      value={subForm.notes}
+                      onChange={(e) => setSubForm((f) => ({ ...f, notes: e.target.value }))}
+                    />
+                  </FormField>
+                </GridItem>
+              </Grid>
+            </DialogBody>
+
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setSubDialogOpen(false)}>
+                {isAr ? 'إلغاء' : 'Cancel'}
+              </Button>
+              <Button type="submit" variant="primary" loading={savingSub}>
+                {isAr ? 'حفظ الاشتراك' : 'Save Subscription'}
+              </Button>
+            </DialogFooter>
           </form>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setSubDialogOpen(false)}>
-              {isAr ? 'إلغاء' : 'Cancel'}
-            </Button>
-            <Button type="submit" form="sa-sub-form" variant="primary" loading={savingSub}>
-              {isAr ? 'حفظ الاشتراك' : 'Save Subscription'}
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -713,7 +721,7 @@ export function SubscriptionsPage(): React.JSX.Element {
           }
         }}
       >
-        <DialogContent className="max-w-3xl">
+        <DialogContent size="xl">
           <DialogHeader>
             <DialogTitle>{isAr ? 'معاينة إيصال التحويل البنكي' : 'Bank Transfer Receipt Preview'}</DialogTitle>
             <DialogDescription>
@@ -721,8 +729,8 @@ export function SubscriptionsPage(): React.JSX.Element {
             </DialogDescription>
           </DialogHeader>
           {receiptPreview && (
-            <div className="space-y-4">
-              <div className="overflow-hidden rounded-xl border border-border-default bg-surface-muted p-2">
+            <DialogBody>
+              <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-surface-muted p-2 dark:border-slate-800">
                 {receiptPreview.mimeType.includes('pdf') ? (
                   <iframe
                     src={receiptPreview.blobUrl}
@@ -737,7 +745,7 @@ export function SubscriptionsPage(): React.JSX.Element {
                   />
                 )}
               </div>
-            </div>
+            </DialogBody>
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setReceiptPreview(null)}>
@@ -759,37 +767,43 @@ export function SubscriptionsPage(): React.JSX.Element {
 
       {/* Reject Bank Transfer Dialog */}
       <Dialog open={rejectTarget !== null} onOpenChange={(open) => !open && setRejectTarget(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent size="sm">
           <DialogHeader>
             <DialogTitle>{isAr ? 'رفض إيصال التحويل البنكي' : 'Reject Bank Transfer'}</DialogTitle>
             <DialogDescription>
               {isAr ? 'أدخل سبب الرفض لتوثيقه في سجل الطلب.' : 'Provide the rejection reason for audit logging.'}
             </DialogDescription>
           </DialogHeader>
-          <form id="sa-reject-bank" onSubmit={(e) => void handleRejectBank(e)} className="space-y-3">
-            <Label htmlFor="reject-reason">{isAr ? 'سبب الرفض' : 'Rejection Reason'}</Label>
-            <Textarea
-              id="reject-reason"
-              required
-              rows={3}
-              value={rejectReason}
-              onChange={(e) => setRejectReason(e.target.value)}
-              placeholder={isAr ? 'مثال: المبلغ المحوّل لا يطابق إجمالي الفاتورة...' : 'e.g., Transferred amount does not match invoice total'}
-            />
+          <form
+            id="sa-reject-bank"
+            onSubmit={(e) => void handleRejectBank(e)}
+            className="flex min-h-0 flex-1 flex-col overflow-hidden"
+          >
+            <DialogBody>
+              <FormField htmlFor="reject-reason" required label={isAr ? 'سبب الرفض' : 'Rejection Reason'}>
+                <Textarea
+                  id="reject-reason"
+                  required
+                  rows={3}
+                  value={rejectReason}
+                  onChange={(e) => setRejectReason(e.target.value)}
+                  placeholder={isAr ? 'مثال: المبلغ المحوّل لا يطابق إجمالي الفاتورة...' : 'e.g., Transferred amount does not match invoice total'}
+                />
+              </FormField>
+            </DialogBody>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setRejectTarget(null)}>
+                {isAr ? 'إلغاء' : 'Cancel'}
+              </Button>
+              <Button
+                type="submit"
+                variant="destructive"
+                loading={actionBusyId === rejectTarget?.id}
+              >
+                {isAr ? 'تأكيد الرفض' : 'Confirm Rejection'}
+              </Button>
+            </DialogFooter>
           </form>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRejectTarget(null)}>
-              {isAr ? 'إلغاء' : 'Cancel'}
-            </Button>
-            <Button
-              type="submit"
-              form="sa-reject-bank"
-              variant="destructive"
-              loading={actionBusyId === rejectTarget?.id}
-            >
-              {isAr ? 'تأكيد الرفض' : 'Confirm Rejection'}
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

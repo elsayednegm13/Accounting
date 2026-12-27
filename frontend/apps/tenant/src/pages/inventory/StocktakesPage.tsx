@@ -13,16 +13,17 @@ import {
   Button,
   DataTable,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
   FinancialAmount,
+  FormField,
   Grid,
   GridItem,
   Input,
-  Label,
   PageHeader,
   SectionCard,
   Sheet,
@@ -31,6 +32,7 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
+  StyledSelect,
   Textarea,
   notify,
   useAccountingUi,
@@ -353,7 +355,7 @@ export function StocktakesPage(): React.JSX.Element {
 
       {/* Start Stocktake Dialog */}
       <Dialog open={startOpen} onOpenChange={setStartOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent size="sm">
           <DialogHeader>
             <DialogTitle>{isAr ? 'فتح جلسة جرد مخزني جديدة' : 'Start Inventory Count'}</DialogTitle>
             <DialogDescription>
@@ -362,68 +364,70 @@ export function StocktakesPage(): React.JSX.Element {
                 : 'Captures exact starting balances and reconciles any live movements automatically.'}
             </DialogDescription>
           </DialogHeader>
-          <form id="inv-start-stk" onSubmit={(e) => void handleStart(e)} className="space-y-3">
-            <div>
-              <Label htmlFor="stk-branch">{isAr ? 'الفرع / المستودع' : 'Branch'}</Label>
-              <select
-                id="stk-branch"
-                required
-                value={branchId}
-                onChange={(e) => setBranchId(e.target.value)}
-                className="mt-1 flex h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-3 text-sm text-ink-primary"
-              >
-                {branches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {isAr ? b.name_ar : b.name_en}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <Label htmlFor="stk-scope">{isAr ? 'نطاق الجرد' : 'Count Scope'}</Label>
-              <select
-                id="stk-scope"
-                value={scope}
-                onChange={(e) => setScope(e.target.value as 'full' | 'category')}
-                className="mt-1 flex h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-3 text-sm text-ink-primary"
-              >
-                <option value="full">{isAr ? 'جرد شامل لجميع الأصناف' : 'Full Branch Count'}</option>
-                <option value="category">{isAr ? 'جرد تصنيف محدد' : 'Specific Category'}</option>
-              </select>
-            </div>
-            {scope === 'category' && (
-              <div>
-                <Label htmlFor="stk-cat">{isAr ? 'التصنيف' : 'Category'}</Label>
-                <select
-                  id="stk-cat"
+          <form
+            id="inv-start-stk"
+            onSubmit={(e) => void handleStart(e)}
+            className="flex min-h-0 flex-1 flex-col overflow-hidden"
+          >
+            <DialogBody>
+              <FormField htmlFor="stk-branch" required label={isAr ? 'الفرع / المستودع' : 'Branch'}>
+                <StyledSelect
+                  id="stk-branch"
                   required
-                  value={categoryId}
-                  onChange={(e) => setCategoryId(e.target.value)}
-                  className="mt-1 flex h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-3 text-sm text-ink-primary"
+                  value={branchId}
+                  onChange={(e) => setBranchId(e.target.value)}
                 >
-                  <option value="">{isAr ? 'اختر التصنيف...' : 'Select category...'}</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {isAr ? c.name_ar : c.name_en}
+                  {branches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {isAr ? b.name_ar : b.name_en}
                     </option>
                   ))}
-                </select>
-              </div>
-            )}
-            <div>
-              <Label htmlFor="stk-notes">{isAr ? 'ملاحظات الجرد' : 'Notes'}</Label>
-              <Textarea id="stk-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className="mt-1" />
-            </div>
+                </StyledSelect>
+              </FormField>
+
+              <FormField htmlFor="stk-scope" label={isAr ? 'نطاق الجرد' : 'Count Scope'}>
+                <StyledSelect
+                  id="stk-scope"
+                  value={scope}
+                  onChange={(e) => setScope(e.target.value as 'full' | 'category')}
+                >
+                  <option value="full">{isAr ? 'جرد شامل لجميع الأصناف' : 'Full Branch Count'}</option>
+                  <option value="category">{isAr ? 'جرد تصنيف محدد' : 'Specific Category'}</option>
+                </StyledSelect>
+              </FormField>
+
+              {scope === 'category' && (
+                <FormField htmlFor="stk-cat" required label={isAr ? 'التصنيف' : 'Category'}>
+                  <StyledSelect
+                    id="stk-cat"
+                    required
+                    value={categoryId}
+                    onChange={(e) => setCategoryId(e.target.value)}
+                  >
+                    <option value="">{isAr ? 'اختر التصنيف...' : 'Select category...'}</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {isAr ? c.name_ar : c.name_en}
+                      </option>
+                    ))}
+                  </StyledSelect>
+                </FormField>
+              )}
+
+              <FormField htmlFor="stk-notes" label={isAr ? 'ملاحظات الجرد' : 'Notes'}>
+                <Textarea id="stk-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
+              </FormField>
+            </DialogBody>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setStartOpen(false)}>
+                {isAr ? 'إلغاء' : 'Cancel'}
+              </Button>
+              <Button type="submit" variant="primary" loading={starting}>
+                <ClipboardCheck className="h-4 w-4" />
+                {isAr ? 'بدء العد الآن' : 'Start Counting'}
+              </Button>
+            </DialogFooter>
           </form>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setStartOpen(false)}>
-              {isAr ? 'إلغاء' : 'Cancel'}
-            </Button>
-            <Button type="submit" form="inv-start-stk" variant="primary" loading={starting}>
-              <ClipboardCheck className="h-4 w-4" />
-              {isAr ? 'بدء العد الآن' : 'Start Counting'}
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
 

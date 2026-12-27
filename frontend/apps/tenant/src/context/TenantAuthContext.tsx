@@ -1,8 +1,10 @@
 import * as React from 'react';
 import { notify, useAccountingUi } from '@accounting/ui';
 import {
+  clearTenantApiCache,
   fetchSignedFileBlobUrl,
   tenantApi,
+  TenantApiError,
   type TenantBootstrap,
   type TenantNotificationDto,
 } from '../lib/api';
@@ -15,6 +17,7 @@ import {
 } from '../lib/tenant';
 
 export type WorkspaceMode = 'founder' | 'accountant';
+export type TenantAuthStatus = 'checking' | 'authenticated' | 'unauthenticated';
 
 const WORKSPACE_MODE_KEY = 'tenant_workspace_mode';
 
@@ -34,6 +37,7 @@ function readStoredWorkspaceMode(): WorkspaceMode {
 
 export interface TenantAuthContextValue {
   bootstrap: TenantBootstrap | null;
+  authStatus: TenantAuthStatus;
   loading: boolean;
   tenantSlug: string;
   logoObjectUrl: string | null;
@@ -70,9 +74,14 @@ export function TenantAuthProvider({
   initialWorkspaceMode,
 }: TenantAuthProviderProps): React.JSX.Element {
   const { direction, setBrandTheme, setDirection } = useAccountingUi();
-  const [bootstrap, setBootstrap] = React.useState<TenantBootstrap | null>(initialBootstrap ?? null);
-  const [loading, setLoading] = React.useState<boolean>(initialBootstrap === undefined);
   const [tenantSlug, setTenantSlugState] = React.useState<string>(() => getActiveTenantSlug());
+  const [bootstrap, setBootstrap] = React.useState<TenantBootstrap | null>(initialBootstrap ?? null);
+  const [authStatus, setAuthStatus] = React.useState<TenantAuthStatus>(() => {
+    if (initialBootstrap !== undefined) {
+      return initialBootstrap ? 'authenticated' : 'unauthenticated';
+    }
+    return getTenantToken(getActiveTenantSlug()) ? 'checking' : 'unauthenticated';
+  });
   const [logoObjectUrl, setLogoObjectUrl] = React.useState<string | null>(null);
   const [avatarObjectUrl, setAvatarObjectUrl] = React.useState<string | null>(null);
   const [notifications, setNotifications] = React.useState<TenantNotificationDto[]>([]);
@@ -83,6 +92,8 @@ export function TenantAuthProvider({
   const [workspaceMode, setWorkspaceModeState] = React.useState<WorkspaceMode>(
     () => initialWorkspaceMode ?? readStoredWorkspaceMode()
   );
+
+  const loading = authStatus === 'checking';
 
   const setWorkspaceMode = React.useCallback((mode: WorkspaceMode): void => {
     setWorkspaceModeState(mode);
@@ -129,7 +140,7 @@ export function TenantAuthProvider({
   // Securely load private company logo via Bearer + X-Tenant-Slug blob fetch
   React.useEffect(() => {
     const signedUrl = bootstrap?.tenant.branding?.logo_url;
-    if (!signedUrl) {
+    if (!signedUrl || authStatus !== 'authenticated') {
       setLogoObjectUrl(null);
       return;
     }
@@ -158,12 +169,12 @@ export function TenantAuthProvider({
         URL.revokeObjectURL(createdUrl);
       }
     };
-  }, [bootstrap?.tenant.branding?.logo_url]);
+  }, [authStatus, bootstrap?.tenant.branding?.logo_url]);
 
   // Securely load private user avatar via Bearer + X-Tenant-Slug blob fetch
   React.useEffect(() => {
     const signedUrl = bootstrap?.user.avatar_url;
-    if (!signedUrl) {
+    if (!signedUrl || authStatus !== 'authenticated') {
       setAvatarObjectUrl(null);
       return;
     }
@@ -192,10 +203,11 @@ export function TenantAuthProvider({
         URL.revokeObjectURL(createdUrl);
       }
     };
-  }, [bootstrap?.user.avatar_url]);
+  }, [authStatus, bootstrap?.user.avatar_url]);
 
   const refreshNotifications = React.useCallback(async (): Promise<void> => {
-    if (!getTenantToken()) {
+    const activeSlug = getActiveTenantSlug();
+    if (!getTenantToken(activeSlug)) {
       return;
     }
     try {
@@ -207,28 +219,45 @@ export function TenantAuthProvider({
     }
   }, []);
 
-  const refreshBootstrap = React.useCallback(async (): Promise<void> => {
-    const token = getTenantToken();
-    if (!token) {
-      setBootstrap(null);
-      setLoading(false);
-      return;
-    }
+  const refreshBootstrap = React.useCallback(
+    async (slugOverride?: string): Promise<void> => {
+      const activeSlug = (slugOverride ?? getActiveTenantSlug()).toLowerCase().trim();
+      setTenantSlugState(activeSlug);
+      const token = getTenantToken(activeSlug);
 
-    try {
-      const data = await tenantApi.getBootstrap();
-      setBootstrap(data);
-      setTenantSlugState(data.tenant.slug);
-      setUnreadCount(data.unread_notifications_count);
-      applyCompanyBranding(data);
-      void refreshNotifications();
-    } catch {
-      setTenantToken(null);
-      setBootstrap(null);
-    } finally {
-      setLoading(false);
-    }
-  }, [applyCompanyBranding, refreshNotifications]);
+      if (!token) {
+        setBootstrap(null);
+        setNotifications([]);
+        setUnreadCount(0);
+        setAuthStatus('unauthenticated');
+        return;
+      }
+
+      setAuthStatus('checking');
+      try {
+        const data = await tenantApi.getBootstrap();
+        setBootstrap(data);
+        setTenantSlugState(data.tenant.slug);
+        setUnreadCount(data.unread_notifications_count);
+        applyCompanyBranding(data);
+        setAuthStatus('authenticated');
+        void refreshNotifications();
+      } catch (err) {
+        // Immediately purge invalid / expired / cross-tenant token so zero cascading 401/403 calls fire
+        if (err instanceof TenantApiError && (err.status === 401 || err.status === 403)) {
+          setTenantToken(null, activeSlug);
+        } else {
+          setTenantToken(null, activeSlug);
+        }
+        clearTenantApiCache();
+        setBootstrap(null);
+        setNotifications([]);
+        setUnreadCount(0);
+        setAuthStatus('unauthenticated');
+      }
+    },
+    [applyCompanyBranding, refreshNotifications]
+  );
 
   React.useEffect(() => {
     if (initialBootstrap !== undefined) {
@@ -237,10 +266,14 @@ export function TenantAuthProvider({
     void refreshBootstrap();
   }, [initialBootstrap, refreshBootstrap]);
 
-  // Subscribe to isolated personal Reverb notification channel with graceful fallback
+  // Subscribe to isolated personal Reverb notification channel ONLY when authenticated
   React.useEffect(() => {
-    const token = getTenantToken();
-    if (!bootstrap || !token) {
+    if (authStatus !== 'authenticated' || !bootstrap) {
+      setEcho(null);
+      return;
+    }
+    const token = getTenantToken(bootstrap.tenant.slug);
+    if (!token) {
       setEcho(null);
       return;
     }
@@ -279,18 +312,18 @@ export function TenantAuthProvider({
         // Ignore teardown issues when offline
       }
     };
-  }, [bootstrap?.tenant.id, bootstrap?.tenant.slug, bootstrap?.user.id, direction]);
+  }, [authStatus, bootstrap?.tenant.id, bootstrap?.tenant.slug, bootstrap?.user.id, direction]);
 
   const login = React.useCallback(
     async (email: string, password: string, slug: string): Promise<void> => {
       const normalizedSlug = slug.toLowerCase().trim();
+      clearTenantApiCache();
       setActiveTenantSlug(normalizedSlug);
       setTenantSlugState(normalizedSlug);
 
       const res = await tenantApi.login({ email, password, tenantSlug: normalizedSlug });
-      setTenantToken(res.token);
-      setLoading(true);
-      await refreshBootstrap();
+      setTenantToken(res.token, normalizedSlug);
+      await refreshBootstrap(normalizedSlug);
     },
     [refreshBootstrap]
   );
@@ -298,13 +331,13 @@ export function TenantAuthProvider({
   const loginWithHandoff = React.useCallback(
     async (handoffToken: string, slug: string): Promise<{ tenantName: string; userName: string }> => {
       const normalizedSlug = slug.toLowerCase().trim();
+      clearTenantApiCache();
       setActiveTenantSlug(normalizedSlug);
       setTenantSlugState(normalizedSlug);
 
       const res = await tenantApi.handoffExchange({ token: handoffToken, tenantSlug: normalizedSlug });
-      setTenantToken(res.token);
-      setLoading(true);
-      await refreshBootstrap();
+      setTenantToken(res.token, normalizedSlug);
+      await refreshBootstrap(normalizedSlug);
 
       return {
         tenantName: res.tenant.name,
@@ -315,17 +348,20 @@ export function TenantAuthProvider({
   );
 
   const logout = React.useCallback(async (): Promise<void> => {
+    const activeSlug = bootstrap?.tenant.slug ?? getActiveTenantSlug();
     try {
       await tenantApi.logout();
     } catch {
       // Clear local session regardless of network outcome
     } finally {
-      setTenantToken(null);
+      setTenantToken(null, activeSlug);
+      clearTenantApiCache();
       setBootstrap(null);
       setNotifications([]);
       setUnreadCount(0);
+      setAuthStatus('unauthenticated');
     }
-  }, []);
+  }, [bootstrap?.tenant.slug]);
 
   const markNotificationRead = React.useCallback(async (id: string): Promise<void> => {
     await tenantApi.markNotificationRead(id);
@@ -362,6 +398,7 @@ export function TenantAuthProvider({
   const value = React.useMemo<TenantAuthContextValue>(
     () => ({
       bootstrap,
+      authStatus,
       loading,
       tenantSlug,
       logoObjectUrl,
@@ -385,6 +422,7 @@ export function TenantAuthProvider({
     }),
     [
       bootstrap,
+      authStatus,
       loading,
       tenantSlug,
       logoObjectUrl,

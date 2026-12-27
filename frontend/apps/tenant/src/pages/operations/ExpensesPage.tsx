@@ -59,6 +59,7 @@ import {
   type ContactDto,
   type CostCenterDto,
   type ExpenseDto,
+  type PaginationMeta,
   type TenantFileDto,
   type TreasuryAccountDto,
 } from '../../lib/api';
@@ -83,6 +84,9 @@ export function ExpensesPage(): React.JSX.Element {
   const canUpload = hasPermission('files.upload') && !isReadOnly;
 
   const [expenses, setExpenses] = React.useState<ExpenseDto[]>([]);
+  const [meta, setMeta] = React.useState<PaginationMeta | null>(null);
+  const [page, setPage] = React.useState(1);
+  const [perPage, setPerPage] = React.useState(15);
   const [suppliers, setSuppliers] = React.useState<ContactDto[]>([]);
   const [accounts, setAccounts] = React.useState<AccountDto[]>([]);
   const [treasuries, setTreasuries] = React.useState<TreasuryAccountDto[]>([]);
@@ -117,10 +121,11 @@ export function ExpensesPage(): React.JSX.Element {
     setLoading(true);
     try {
       const [expRes, suppRes] = await Promise.all([
-        tenantApi.listExpenses(),
+        tenantApi.listExpenses({ page, per_page: perPage }),
         tenantApi.listContacts({ type: 'supplier' }),
       ]);
       setExpenses(expRes.expenses);
+      setMeta(expRes.meta ?? null);
       setSuppliers(suppRes.contacts);
 
       if (hasPermission('accounting.view') && hasFeature('accounting_core')) {
@@ -150,7 +155,7 @@ export function ExpensesPage(): React.JSX.Element {
     } finally {
       setLoading(false);
     }
-  }, [hasFeature, hasPermission, isAr]);
+  }, [page, perPage, hasFeature, hasPermission, isAr]);
 
   React.useEffect(() => {
     void loadAll();
@@ -344,6 +349,23 @@ export function ExpensesPage(): React.JSX.Element {
             getRowKey={(r) => r.id}
             loading={loading}
             searchPlaceholder={isAr ? 'ابحث برقم المصروف أو الجهة...' : 'Search expenses...'}
+            serverPagination={
+              meta
+                ? {
+                    page: meta.current_page,
+                    perPage: meta.per_page,
+                    total: meta.total,
+                    lastPage: meta.last_page,
+                    from: meta.from,
+                    to: meta.to,
+                    onPageChange: (next) => setPage(next),
+                    onPerPageChange: (nextSize) => {
+                      setPerPage(nextSize);
+                      setPage(1);
+                    },
+                  }
+                : undefined
+            }
             onRowClick={(r) => void openDetail(r)}
           />
         )}

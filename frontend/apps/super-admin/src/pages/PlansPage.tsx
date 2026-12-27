@@ -18,6 +18,7 @@ import {
   notify,
   PageHeader,
   SectionCard,
+  SwitchCard,
   Textarea,
   useAccountingUi,
 } from '@accounting/ui';
@@ -304,36 +305,37 @@ export function PlansPage(): React.JSX.Element {
                 </GridItem>
 
                 <GridItem colSpan={12}>
-                  <div className="flex flex-wrap gap-4">
-                    <label className="inline-flex items-center gap-2 text-xs cursor-pointer">
-                      <input type="checkbox" checked={form.is_active} onChange={(e) => setForm((p) => ({ ...p, is_active: e.target.checked }))} />
-                      <span>{isAr ? 'باقة نشطة' : 'Active'}</span>
-                    </label>
-                    <label className="inline-flex items-center gap-2 text-xs cursor-pointer">
-                      <input type="checkbox" checked={form.is_public} onChange={(e) => setForm((p) => ({ ...p, is_public: e.target.checked }))} />
-                      <span>{isAr ? 'تظهر في الموقع التعريفي' : 'Visible on Public Website'}</span>
-                    </label>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <SwitchCard
+                      title={isAr ? 'باقة نشطة' : 'Active Plan'}
+                      description={isAr ? 'متاحة للاشتراك والتجديد' : 'Available for subscriptions'}
+                      checked={form.is_active}
+                      onCheckedChange={(checked) => setForm((p) => ({ ...p, is_active: checked }))}
+                    />
+                    <SwitchCard
+                      title={isAr ? 'تظهر في الموقع التعريفي' : 'Visible on Public Website'}
+                      description={isAr ? 'عرض الباقة في صفحة الأسعار العامة' : 'Show on public pricing table'}
+                      checked={form.is_public}
+                      onCheckedChange={(checked) => setForm((p) => ({ ...p, is_public: checked }))}
+                    />
                   </div>
                 </GridItem>
 
                 <GridItem colSpan={12}>
                   <Label className="mb-2">{isAr ? 'الوحدات المضمنة' : 'Included Modules'}</Label>
-                  <Grid cols={12} gap="xs">
+                  <Grid cols={12} gap="sm">
                     {TENANT_FEATURE_KEYS.map((feat) => (
                       <GridItem key={feat.key} colSpan={12} smColSpan={6}>
-                        <label className="flex items-center gap-2 rounded-brand border border-edge-subtle px-3 py-2 text-xs cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(form.features[feat.key])}
-                            onChange={(e) =>
-                              setForm((p) => ({
-                                ...p,
-                                features: { ...p.features, [feat.key]: e.target.checked },
-                              }))
-                            }
-                          />
-                          <span>{isAr ? feat.labelAr : feat.labelEn}</span>
-                        </label>
+                        <SwitchCard
+                          title={isAr ? feat.labelAr : feat.labelEn}
+                          checked={Boolean(form.features[feat.key])}
+                          onCheckedChange={(checked) =>
+                            setForm((p) => ({
+                              ...p,
+                              features: { ...p.features, [feat.key]: checked },
+                            }))
+                          }
+                        />
                       </GridItem>
                     ))}
                   </Grid>

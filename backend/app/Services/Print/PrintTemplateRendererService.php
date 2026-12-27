@@ -8,6 +8,7 @@ use App\Models\PrintTemplate;
 use App\Models\Quote;
 use App\Models\Tenant;
 use App\Models\TenantFile;
+use App\Support\SaudiRiyalSvg;
 use chillerlan\QRCode\Common\EccLevel;
 use chillerlan\QRCode\Output\QRMarkupSVG;
 use chillerlan\QRCode\QRCode;
@@ -745,6 +746,6 @@ class PrintTemplateRendererService
     {
         $decimals = in_array(strtoupper($currency), ['KWD', 'BHD', 'OMR'], true) ? 3 : 2;
 
-        return $this->fmtNum($val, $decimals).' '.$this->esc(strtoupper($currency));
+        return SaudiRiyalSvg::formatMoneyHtml($this->fmtNum($val, $decimals), $currency);
     }
 }

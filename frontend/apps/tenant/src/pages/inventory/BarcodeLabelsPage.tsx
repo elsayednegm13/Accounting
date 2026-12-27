@@ -3,12 +3,14 @@ import { useSearchParams } from 'react-router-dom';
 import { Barcode, Download, Eye, Plus, Printer, Trash2 } from 'lucide-react';
 import {
   Button,
+  FormField,
   Grid,
   GridItem,
   Input,
-  Label,
   PageHeader,
   SectionCard,
+  StyledSelect,
+  SwitchCard,
   notify,
   useAccountingUi,
 } from '@accounting/ui';
@@ -165,52 +167,54 @@ export function BarcodeLabelsPage(): React.JSX.Element {
               </Button>
             }
           >
-            <div className="space-y-3">
+            <div className="space-y-4">
               {rows.map((row, idx) => (
-                <div key={row.id} className="grid grid-cols-12 items-end gap-2">
-                  <div className="col-span-5">
-                    <Label className="text-[11px]">{isAr ? 'المنتج' : 'Product'}</Label>
-                    <select
-                      value={row.item_id}
-                      onChange={(e) =>
-                        setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, item_id: e.target.value } : r)))
-                      }
-                      className="mt-1 flex h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
-                    >
-                      {items.map((it) => (
-                        <option key={it.id} value={it.id}>
-                          {isAr ? it.name_ar : it.name_en} ({it.barcode || it.sku})
-                        </option>
-                      ))}
-                    </select>
+                <div key={row.id} className="grid grid-cols-12 items-end gap-3">
+                  <div className="col-span-12 sm:col-span-5">
+                    <FormField label={isAr ? 'المنتج' : 'Product'}>
+                      <StyledSelect
+                        aria-label={isAr ? `المنتج ${idx + 1}` : `Product ${idx + 1}`}
+                        value={row.item_id}
+                        onChange={(e) =>
+                          setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, item_id: e.target.value } : r)))
+                        }
+                      >
+                        {items.map((it) => (
+                          <option key={it.id} value={it.id}>
+                            {isAr ? it.name_ar : it.name_en} ({it.barcode || it.sku})
+                          </option>
+                        ))}
+                      </StyledSelect>
+                    </FormField>
                   </div>
-                  <div className="col-span-2">
-                    <Label className="text-[11px]">{isAr ? 'العدد' : 'Copies'}</Label>
-                    <Input
-                      type="number"
-                      min={1}
-                      max={200}
-                      value={row.quantity}
-                      onChange={(e) =>
-                        setRows((prev) =>
-                          prev.map((r, i) => (i === idx ? { ...r, quantity: Number(e.target.value) || 1 } : r))
-                        )
-                      }
-                      className="mt-1 tabular-nums"
-                    />
+                  <div className="col-span-4 sm:col-span-2">
+                    <FormField label={isAr ? 'العدد' : 'Copies'}>
+                      <Input
+                        type="number"
+                        min={1}
+                        max={200}
+                        value={row.quantity}
+                        onChange={(e) =>
+                          setRows((prev) =>
+                            prev.map((r, i) => (i === idx ? { ...r, quantity: Number(e.target.value) || 1 } : r))
+                          )
+                        }
+                        className="tabular-nums"
+                      />
+                    </FormField>
                   </div>
-                  <div className="col-span-4">
-                    <Label className="text-[11px]">{isAr ? 'تاريخ الانتهاء (اختياري)' : 'Expiry (Optional)'}</Label>
-                    <Input
-                      type="date"
-                      value={row.expiry_date}
-                      onChange={(e) =>
-                        setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, expiry_date: e.target.value } : r)))
-                      }
-                      className="mt-1"
-                    />
+                  <div className="col-span-6 sm:col-span-4">
+                    <FormField label={isAr ? 'تاريخ الانتهاء (اختياري)' : 'Expiry (Optional)'}>
+                      <Input
+                        type="date"
+                        value={row.expiry_date}
+                        onChange={(e) =>
+                          setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, expiry_date: e.target.value } : r)))
+                        }
+                      />
+                    </FormField>
                   </div>
-                  <div className="col-span-1 flex justify-end">
+                  <div className="col-span-2 flex justify-end sm:col-span-1">
                     <Button
                       type="button"
                       variant="ghost"
@@ -251,25 +255,19 @@ export function BarcodeLabelsPage(): React.JSX.Element {
                 ))}
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {[
                   { checked: showCompany, set: setShowCompany, ar: 'إظهار اسم المنشأة', en: 'Show Company Name' },
                   { checked: showItemName, set: setShowItemName, ar: 'إظهار اسم المنتج', en: 'Show Product Name' },
                   { checked: showPrice, set: setShowPrice, ar: 'إظهار السعر شامل الضريبة', en: 'Show VAT-Inclusive Price' },
                   { checked: showExpiry, set: setShowExpiry, ar: 'إظهار تاريخ الانتهاء', en: 'Show Expiry Date' },
                 ].map((toggle) => (
-                  <label
+                  <SwitchCard
                     key={toggle.en}
-                    className="flex cursor-pointer items-center gap-2 rounded-xl border border-edge-subtle bg-surface-muted/35 p-2.5 text-xs font-medium text-ink-primary"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={toggle.checked}
-                      onChange={(e) => toggle.set(e.target.checked)}
-                      className="h-4 w-4 accent-brand-primary"
-                    />
-                    <span>{isAr ? toggle.ar : toggle.en}</span>
-                  </label>
+                    title={isAr ? toggle.ar : toggle.en}
+                    checked={toggle.checked}
+                    onCheckedChange={toggle.set}
+                  />
                 ))}
               </div>
             </div>

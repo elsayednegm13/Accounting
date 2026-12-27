@@ -12,6 +12,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  FormField,
   Grid,
   GridItem,
   Input,
@@ -26,6 +27,8 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
+  StyledSelect,
+  SwitchCard,
   useAccountingUi,
   type DataTableColumn,
 } from '@accounting/ui';
@@ -35,6 +38,7 @@ import {
   superAdminApi,
   TENANT_FEATURE_KEYS,
   validateTenantSlug,
+  type PaginationMeta,
   type PlanRecord,
   type TenantRecord,
   type TenantStatus,
@@ -48,6 +52,9 @@ export function TenantsPage(): React.JSX.Element {
   const baseDomain = getBaseDomain();
 
   const [tenants, setTenants] = React.useState<TenantRecord[]>([]);
+  const [meta, setMeta] = React.useState<PaginationMeta | null>(null);
+  const [page, setPage] = React.useState(1);
+  const [perPage, setPerPage] = React.useState(15);
   const [plans, setPlans] = React.useState<PlanRecord[]>([]);
   const [statusFilter, setStatusFilter] = React.useState('');
   const [loading, setLoading] = React.useState(true);
@@ -89,17 +96,22 @@ export function TenantsPage(): React.JSX.Element {
     setLoading(true);
     try {
       const [tRes, pRes] = await Promise.all([
-        superAdminApi.listTenants(statusFilter ? { status: statusFilter } : undefined),
+        superAdminApi.listTenants({
+          status: statusFilter || undefined,
+          page,
+          per_page: perPage,
+        }),
         superAdminApi.listPlans(),
       ]);
       setTenants(tRes.tenants);
+      setMeta(tRes.meta ?? null);
       setPlans(pRes.plans);
     } catch (err) {
       notify.error(err instanceof Error ? err.message : 'Failed to load tenants');
     } finally {
       setLoading(false);
     }
-  }, [statusFilter]);
+  }, [statusFilter, page, perPage]);
 
   React.useEffect(() => {
     void loadAll();
@@ -276,7 +288,10 @@ export function TenantsPage(): React.JSX.Element {
             <button
               key={st || 'all'}
               type="button"
-              onClick={() => setStatusFilter(st)}
+              onClick={() => {
+                setStatusFilter(st);
+                setPage(1);
+              }}
               className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                 active
                   ? 'border-brand-primary bg-brand-primary text-brand-primary-foreground'
@@ -291,11 +306,15 @@ export function TenantsPage(): React.JSX.Element {
 
       <SectionCard
         headerAction={
-          <select
+          <StyledSelect
+            size="sm"
+            wrapperClassName="w-44"
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
             aria-label={isAr ? 'تصفية حسب الحالة' : 'Filter by status'}
-            className="h-9 rounded-brand border border-edge-strong bg-surface-card px-3 text-xs text-ink-primary"
           >
             <option value="">{isAr ? 'جميع الحالات' : 'All Statuses'}</option>
             {STATUS_OPTIONS.map((st) => (
@@ -303,7 +322,7 @@ export function TenantsPage(): React.JSX.Element {
                 {getTenantStatusLabel(st, isAr ? 'ar' : 'en')}
               </option>
             ))}
-          </select>
+          </StyledSelect>
         }
       >
         <DataTable
@@ -313,6 +332,23 @@ export function TenantsPage(): React.JSX.Element {
           loading={loading}
           searchPlaceholder={isAr ? 'ابحث باسم الشركة أو النطاق...' : 'Search company or slug...'}
           emptyTitle={isAr ? 'لا توجد شركات مطابقة' : 'No tenants found'}
+          serverPagination={
+            meta
+              ? {
+                  page: meta.current_page,
+                  perPage: meta.per_page,
+                  total: meta.total,
+                  lastPage: meta.last_page,
+                  from: meta.from,
+                  to: meta.to,
+                  onPageChange: (next) => setPage(next),
+                  onPerPageChange: (nextSize) => {
+                    setPerPage(nextSize);
+                    setPage(1);
+                  },
+                }
+              : undefined
+          }
         />
       </SectionCard>
 
@@ -386,40 +422,36 @@ export function TenantsPage(): React.JSX.Element {
                 </GridItem>
 
                 <GridItem colSpan={12} mdColSpan={6}>
-                  <Label htmlFor="t-plan" className="mb-1">
-                    {isAr ? 'الباقة' : 'Subscription Plan'}
-                  </Label>
-                  <select
-                    id="t-plan"
-                    value={form.plan_id}
-                    onChange={(e) => handlePlanChangeOnCreate(e.target.value)}
-                    className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-3 text-sm text-ink-primary"
-                  >
-                    <option value="">{isAr ? '— بدون باقة محددة —' : '— Select Plan —'}</option>
-                    {plans.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {isAr ? p.name_ar : p.name_en} ({p.price_monthly} {p.currency})
-                      </option>
-                    ))}
-                  </select>
+                  <FormField htmlFor="t-plan" label={isAr ? 'الباقة' : 'Subscription Plan'}>
+                    <StyledSelect
+                      id="t-plan"
+                      value={form.plan_id}
+                      onChange={(e) => handlePlanChangeOnCreate(e.target.value)}
+                    >
+                      <option value="">{isAr ? '— بدون باقة محددة —' : '— Select Plan —'}</option>
+                      {plans.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {isAr ? p.name_ar : p.name_en} ({p.price_monthly} {p.currency})
+                        </option>
+                      ))}
+                    </StyledSelect>
+                  </FormField>
                 </GridItem>
 
                 <GridItem colSpan={12} mdColSpan={6}>
-                  <Label htmlFor="t-status" className="mb-1">
-                    {isAr ? 'الحالة الابتدائية' : 'Initial Status'}
-                  </Label>
-                  <select
-                    id="t-status"
-                    value={form.status}
-                    onChange={(e) => setForm((p) => ({ ...p, status: e.target.value as TenantStatus }))}
-                    className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-3 text-sm text-ink-primary"
-                  >
-                    {STATUS_OPTIONS.map((st) => (
-                      <option key={st} value={st}>
-                        {getTenantStatusLabel(st, isAr ? 'ar' : 'en')}
-                      </option>
-                    ))}
-                  </select>
+                  <FormField htmlFor="t-status" label={isAr ? 'الحالة الابتدائية' : 'Initial Status'}>
+                    <StyledSelect
+                      id="t-status"
+                      value={form.status}
+                      onChange={(e) => setForm((p) => ({ ...p, status: e.target.value as TenantStatus }))}
+                    >
+                      {STATUS_OPTIONS.map((st) => (
+                        <option key={st} value={st}>
+                          {getTenantStatusLabel(st, isAr ? 'ar' : 'en')}
+                        </option>
+                      ))}
+                    </StyledSelect>
+                  </FormField>
                 </GridItem>
 
                 <GridItem colSpan={12} mdColSpan={4}>
@@ -465,23 +497,19 @@ export function TenantsPage(): React.JSX.Element {
 
                 <GridItem colSpan={12}>
                   <Label className="mb-2">{isAr ? 'الوحدات المفعّلة للشركة' : 'Enabled Modules'}</Label>
-                  <Grid cols={12} gap="xs">
+                  <Grid cols={12} gap="sm">
                     {TENANT_FEATURE_KEYS.map((feat) => (
                       <GridItem key={feat.key} colSpan={12} smColSpan={6}>
-                        <label className="flex items-center gap-2 rounded-brand border border-edge-subtle bg-surface-muted/40 px-3 py-2 text-xs cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(form.features[feat.key])}
-                            onChange={(e) =>
-                              setForm((p) => ({
-                                ...p,
-                                features: { ...p.features, [feat.key]: e.target.checked },
-                              }))
-                            }
-                            className="h-4 w-4 accent-brand-primary"
-                          />
-                          <span>{isAr ? feat.labelAr : feat.labelEn}</span>
-                        </label>
+                        <SwitchCard
+                          title={isAr ? feat.labelAr : feat.labelEn}
+                          checked={Boolean(form.features[feat.key])}
+                          onCheckedChange={(checked) =>
+                            setForm((p) => ({
+                              ...p,
+                              features: { ...p.features, [feat.key]: checked },
+                            }))
+                          }
+                        />
                       </GridItem>
                     ))}
                   </Grid>
@@ -509,36 +537,28 @@ export function TenantsPage(): React.JSX.Element {
               https://{editingTenant?.slug}.{baseDomain}
             </SheetDescription>
           </SheetHeader>
-          <SheetBody className="flex flex-col gap-4">
-            <div>
-              <Label htmlFor="edit-status" className="mb-1.5">
-                {isAr ? 'حالة الاشتراك' : 'Lifecycle Status'}
-              </Label>
-              <select
+          <SheetBody>
+            <FormField htmlFor="edit-status" label={isAr ? 'حالة الاشتراك' : 'Lifecycle Status'}>
+              <StyledSelect
                 id="edit-status"
                 value={editState.status}
                 onChange={(e) =>
                   setEditState((prev) => ({ ...prev, status: e.target.value as TenantStatus }))
                 }
-                className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-3 text-sm text-ink-primary"
               >
                 {STATUS_OPTIONS.map((st) => (
                   <option key={st} value={st}>
-                    {st}
+                    {getTenantStatusLabel(st, isAr ? 'ar' : 'en')}
                   </option>
                 ))}
-              </select>
-            </div>
+              </StyledSelect>
+            </FormField>
 
-            <div>
-              <Label htmlFor="edit-plan" className="mb-1.5">
-                {isAr ? 'الباقة المرتبطة' : 'Assigned Plan'}
-              </Label>
-              <select
+            <FormField htmlFor="edit-plan" label={isAr ? 'الباقة المرتبطة' : 'Assigned Plan'}>
+              <StyledSelect
                 id="edit-plan"
                 value={editState.plan_id}
                 onChange={(e) => setEditState((prev) => ({ ...prev, plan_id: e.target.value }))}
-                className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-3 text-sm text-ink-primary"
               >
                 <option value="">{isAr ? 'بدون باقة' : 'No plan'}</option>
                 {plans.map((p) => (
@@ -546,30 +566,24 @@ export function TenantsPage(): React.JSX.Element {
                     {isAr ? p.name_ar : p.name_en}
                   </option>
                 ))}
-              </select>
-            </div>
+              </StyledSelect>
+            </FormField>
 
-            <div>
-              <Label className="mb-2">{isAr ? 'تخصيص الوحدات المفعّلة' : 'Module Overrides'}</Label>
-              <div className="flex flex-col gap-2">
+            <div className="space-y-2.5">
+              <Label>{isAr ? 'تخصيص الوحدات المفعّلة' : 'Module Overrides'}</Label>
+              <div className="flex flex-col gap-2.5">
                 {TENANT_FEATURE_KEYS.map((feat) => (
-                  <label
+                  <SwitchCard
                     key={feat.key}
-                    className="flex items-center justify-between rounded-brand border border-edge-subtle px-3 py-2 text-xs cursor-pointer"
-                  >
-                    <span>{isAr ? feat.labelAr : feat.labelEn}</span>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(editState.features[feat.key])}
-                      onChange={(e) =>
-                        setEditState((prev) => ({
-                          ...prev,
-                          features: { ...prev.features, [feat.key]: e.target.checked },
-                        }))
-                      }
-                      className="h-4 w-4 accent-brand-primary"
-                    />
-                  </label>
+                    title={isAr ? feat.labelAr : feat.labelEn}
+                    checked={Boolean(editState.features[feat.key])}
+                    onCheckedChange={(checked) =>
+                      setEditState((prev) => ({
+                        ...prev,
+                        features: { ...prev.features, [feat.key]: checked },
+                      }))
+                    }
+                  />
                 ))}
               </div>
             </div>

@@ -36,9 +36,19 @@ class BootstrapController extends Controller
         $quotas = $this->quotaService->summary($tenant);
 
         $branding = is_array($tenant->branding) ? $tenant->branding : [];
+        $fileIdsToLoad = array_values(array_unique(array_filter([
+            ! empty($branding['logo_file_id']) ? (string) $branding['logo_file_id'] : null,
+            ! empty($user->avatar_file_id) ? (string) $user->avatar_file_id : null,
+        ])));
+
+        $loadedFiles = $fileIdsToLoad !== []
+            ? TenantFile::query()->whereIn('id', $fileIdsToLoad)->get()->keyBy('id')
+            : collect();
+
         $logoUrl = null;
         if (! empty($branding['logo_file_id'])) {
-            $logoFile = TenantFile::query()->find($branding['logo_file_id']);
+            /** @var TenantFile|null $logoFile */
+            $logoFile = $loadedFiles->get((string) $branding['logo_file_id']);
             if ($logoFile !== null) {
                 $logoUrl = $this->fileService->generateSignedDownloadUrl($tenant, $logoFile);
             }
@@ -46,7 +56,8 @@ class BootstrapController extends Controller
 
         $avatarUrl = null;
         if (! empty($user->avatar_file_id)) {
-            $avatarFile = TenantFile::query()->find($user->avatar_file_id);
+            /** @var TenantFile|null $avatarFile */
+            $avatarFile = $loadedFiles->get((string) $user->avatar_file_id);
             if ($avatarFile !== null) {
                 $avatarUrl = $this->fileService->generateSignedDownloadUrl($tenant, $avatarFile);
             }

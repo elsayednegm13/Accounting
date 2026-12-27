@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BrandMark,
   Button,
+  DataTable,
   Dialog,
   DialogBody,
   DialogContent,
@@ -18,7 +19,10 @@ import {
   FinancialAreaChart,
   FinancialBarChart,
   FinancialDonutChart,
+  FormField,
   KpiCard,
+  SaudiRiyalSymbol,
+  Select,
   Sheet,
   SheetBody,
   SheetContent,
@@ -29,6 +33,9 @@ import {
   SmartSelect,
   SmartStatButtons,
   StatusRibbon,
+  StyledSelect,
+  Switch,
+  SwitchCard,
   ThemeProvider,
   useAccountingUi,
   type SmartLineItemRow,
@@ -452,5 +459,142 @@ describe('FinTech Flagship Components (Phase 10)', () => {
     const ratioEl = screen.getByText('0.00 / 10,240');
     expect(ratioEl).toHaveAttribute('dir', 'ltr');
     expect(ratioEl).toHaveClass('whitespace-nowrap', 'tabular-nums');
+  });
+});
+
+describe('Phase 15 (v2.2) — SAMA Saudi Riyal SVG, Form Controls & DataTable Pagination', () => {
+  it('renders official SAMA SaudiRiyalSymbol SVG automatically inside FinancialAmount for SAR and omits it for non-SAR', () => {
+    render(
+      <div>
+        <SaudiRiyalSymbol data-testid="standalone-sar-svg" />
+        <FinancialAmount data-testid="sar-amount" amount="2499.75" currency="SAR" locale="ar-SA" />
+        <FinancialAmount data-testid="aed-amount" amount="2499.75" currency="AED" locale="ar-SA" />
+      </div>
+    );
+
+    const standalone = screen.getByTestId('standalone-sar-svg');
+    expect(standalone).toHaveAttribute('viewBox', '0 0 1124.14 1256.39');
+    expect(standalone).toHaveAttribute('aria-label', 'ريال سعودي');
+
+    const sarEl = screen.getByTestId('sar-amount');
+    const embeddedSvg = sarEl.querySelector('svg[data-currency-symbol="SAR"]');
+    expect(embeddedSvg).not.toBeNull();
+    expect(embeddedSvg).toHaveAttribute('viewBox', '0 0 1124.14 1256.39');
+    expect(sarEl).toHaveTextContent('2,499.75 ر.س');
+
+    const aedEl = screen.getByTestId('aed-amount');
+    expect(aedEl.querySelector('svg[data-currency-symbol="SAR"]')).toBeNull();
+    expect(aedEl).toHaveTextContent('2,499.75 د.إ');
+  });
+
+  it('supports Switch, SwitchCard, StyledSelect/Select, and FormField interactions cleanly', async () => {
+    const user = userEvent.setup();
+
+    function ControlsHarness(): React.JSX.Element {
+      const [enabled, setEnabled] = React.useState(false);
+      const [cardEnabled, setCardEnabled] = React.useState(true);
+      const [mode, setMode] = React.useState('sandbox');
+
+      return (
+        <div>
+          <Switch aria-label="تفعيل سريع" checked={enabled} onCheckedChange={setEnabled} />
+          <SwitchCard
+            title="إظهار السعر"
+            description="عرض السعر شامل الضريبة"
+            checked={cardEnabled}
+            onCheckedChange={setCardEnabled}
+          />
+          <FormField htmlFor="mode-sel" label="وضع التشغيل" required>
+            <StyledSelect id="mode-sel" value={mode} onChange={(e) => setMode(e.target.value)}>
+              <option value="sandbox">تجريبي</option>
+              <option value="live">فعلي</option>
+            </StyledSelect>
+          </FormField>
+          <Select aria-label="نسخة بديلة" value={mode} onChange={(e) => setMode(e.target.value)}>
+            <option value="sandbox">تجريبي</option>
+            <option value="live">فعلي</option>
+          </Select>
+        </div>
+      );
+    }
+
+    render(<ControlsHarness />);
+
+    const rawSwitch = screen.getByRole('switch', { name: 'تفعيل سريع' });
+    expect(rawSwitch).toHaveAttribute('aria-checked', 'false');
+    await user.click(rawSwitch);
+    expect(rawSwitch).toHaveAttribute('aria-checked', 'true');
+
+    const cardSwitch = screen.getByRole('switch', { name: 'إظهار السعر' });
+    expect(cardSwitch).toHaveAttribute('aria-checked', 'true');
+    await user.click(cardSwitch);
+    expect(cardSwitch).toHaveAttribute('aria-checked', 'false');
+
+    const selectEl = screen.getByLabelText(/وضع التشغيل/);
+    await user.selectOptions(selectEl, 'live');
+    expect(selectEl).toHaveValue('live');
+  });
+
+  it('paginates DataTable in client mode (page switching & perPage change) and emits serverPagination callbacks', async () => {
+    const user = userEvent.setup();
+    const rows = Array.from({ length: 35 }, (_, i) => ({
+      id: `row-${i + 1}`,
+      name: `سجل رقم ${i + 1}`,
+    }));
+
+    const { unmount } = render(
+      <DataTable
+        locale="ar"
+        data={rows}
+        columns={[{ key: 'name', header: 'الاسم' }]}
+        getRowKey={(r) => r.id}
+        searchable={false}
+      />
+    );
+
+    expect(screen.getByTestId('datatable-range-summary')).toHaveTextContent('عرض 1–15 من أصل 35');
+    expect(screen.getByText('سجل رقم 1')).toBeInTheDocument();
+    expect(screen.queryByText('سجل رقم 16')).not.toBeInTheDocument();
+
+    // Navigate to page 2
+    await user.click(screen.getByRole('button', { name: '2' }));
+    expect(screen.getByTestId('datatable-range-summary')).toHaveTextContent('عرض 16–30 من أصل 35');
+    expect(screen.getByText('سجل رقم 16')).toBeInTheDocument();
+
+    // Change rows per page to 25 -> resets to page 1 showing 1-25
+    const perPageSelect = screen.getByLabelText('عدد الصفوف في الصفحة');
+    await user.selectOptions(perPageSelect, '25');
+    expect(screen.getByTestId('datatable-range-summary')).toHaveTextContent('عرض 1–25 من أصل 35');
+    unmount();
+
+    // Server pagination mode
+    const onPageChange = vi.fn();
+    const onPerPageChange = vi.fn();
+    render(
+      <DataTable
+        locale="en"
+        data={rows.slice(0, 15)}
+        columns={[{ key: 'name', header: 'Name' }]}
+        getRowKey={(r) => r.id}
+        searchable={false}
+        serverPagination={{
+          page: 1,
+          perPage: 15,
+          total: 120,
+          lastPage: 8,
+          from: 1,
+          to: 15,
+          onPageChange,
+          onPerPageChange,
+        }}
+      />
+    );
+
+    expect(screen.getByTestId('datatable-range-summary')).toHaveTextContent('Showing 1–15 of 120');
+    await user.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(onPageChange).toHaveBeenCalledWith(2);
+
+    await user.selectOptions(screen.getByLabelText('Rows per page'), '50');
+    expect(onPerPageChange).toHaveBeenCalledWith(50);
   });
 });

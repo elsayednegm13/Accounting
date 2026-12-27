@@ -16,18 +16,21 @@ import {
   Button,
   DataTable,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  FormField,
   Grid,
   GridItem,
   Input,
-  Label,
   notify,
   PageHeader,
   SectionCard,
+  StyledSelect,
+  SwitchCard,
   Tabs,
   TabsContent,
   TabsList,
@@ -353,106 +356,104 @@ export function IntegrationsPage(): React.JSX.Element {
                     : 'All API keys are encrypted at rest and never exposed in plaintext.'
                 }
               >
-                <form onSubmit={(e) => void handleSaveMailConfig(e)} className="space-y-4">
+                <form onSubmit={(e) => void handleSaveMailConfig(e)} className="space-y-5">
                   <Grid cols={12} gap="md">
                     <GridItem colSpan={12} smColSpan={6}>
-                      <Label htmlFor="mail-driver">{isAr ? 'مزود الإرسال' : 'Delivery Provider'}</Label>
-                      <select
-                        id="mail-driver"
-                        value={mailForm.driver}
-                        onChange={(e) =>
-                          setMailForm((f) => ({ ...f, driver: e.target.value as 'resend' | 'smtp' | 'log' }))
-                        }
-                        className="mt-1 flex h-10 w-full rounded-brand border border-border-default bg-surface-card px-3 text-sm text-ink-primary"
-                      >
-                        <option value="resend">{isAr ? 'خدمة البريد السحابية المعتمدة' : 'Resend'}</option>
-                        <option value="smtp">{isAr ? 'خادم بريد مخصص' : 'Custom SMTP'}</option>
-                        <option value="log">{isAr ? 'سجل محلي للتجربة' : 'Local Log'}</option>
-                      </select>
+                      <FormField htmlFor="mail-driver" label={isAr ? 'مزود الإرسال' : 'Delivery Provider'}>
+                        <StyledSelect
+                          id="mail-driver"
+                          value={mailForm.driver}
+                          onChange={(e) =>
+                            setMailForm((f) => ({ ...f, driver: e.target.value as 'resend' | 'smtp' | 'log' }))
+                          }
+                        >
+                          <option value="resend">{isAr ? 'خدمة البريد السحابية المعتمدة' : 'Resend'}</option>
+                          <option value="smtp">{isAr ? 'خادم بريد مخصص' : 'Custom SMTP'}</option>
+                          <option value="log">{isAr ? 'سجل محلي للتجربة' : 'Local Log'}</option>
+                        </StyledSelect>
+                      </FormField>
                     </GridItem>
 
                     <GridItem colSpan={12} smColSpan={6}>
-                      <Label htmlFor="mail-domain">{isAr ? 'نطاق الإرسال المعتمد' : 'Sending Domain'}</Label>
-                      <Input
-                        id="mail-domain"
-                        dir="ltr"
-                        value={mailForm.domain_name}
-                        onChange={(e) => setMailForm((f) => ({ ...f, domain_name: e.target.value }))}
-                        placeholder="mail.yourdomain.com"
-                        className="mt-1"
-                      />
+                      <FormField htmlFor="mail-domain" label={isAr ? 'نطاق الإرسال المعتمد' : 'Sending Domain'}>
+                        <Input
+                          id="mail-domain"
+                          dir="ltr"
+                          value={mailForm.domain_name}
+                          onChange={(e) => setMailForm((f) => ({ ...f, domain_name: e.target.value }))}
+                          placeholder="mail.yourdomain.com"
+                        />
+                      </FormField>
                     </GridItem>
 
                     <GridItem colSpan={12} smColSpan={6}>
-                      <Label htmlFor="mail-from-name">{isAr ? 'اسم المرسل' : 'Sender Name'}</Label>
-                      <Input
-                        id="mail-from-name"
-                        required
-                        value={mailForm.from_name}
-                        onChange={(e) => setMailForm((f) => ({ ...f, from_name: e.target.value }))}
-                        className="mt-1"
-                      />
+                      <FormField htmlFor="mail-from-name" required label={isAr ? 'اسم المرسل' : 'Sender Name'}>
+                        <Input
+                          id="mail-from-name"
+                          required
+                          value={mailForm.from_name}
+                          onChange={(e) => setMailForm((f) => ({ ...f, from_name: e.target.value }))}
+                        />
+                      </FormField>
                     </GridItem>
 
                     <GridItem colSpan={12} smColSpan={6}>
-                      <Label htmlFor="mail-from-email">{isAr ? 'بريد المرسل' : 'Sender Email'}</Label>
-                      <Input
-                        id="mail-from-email"
-                        type="email"
-                        required
-                        dir="ltr"
-                        value={mailForm.from_email}
-                        onChange={(e) => setMailForm((f) => ({ ...f, from_email: e.target.value }))}
-                        className="mt-1"
-                      />
+                      <FormField htmlFor="mail-from-email" required label={isAr ? 'بريد المرسل' : 'Sender Email'}>
+                        <Input
+                          id="mail-from-email"
+                          type="email"
+                          required
+                          dir="ltr"
+                          value={mailForm.from_email}
+                          onChange={(e) => setMailForm((f) => ({ ...f, from_email: e.target.value }))}
+                        />
+                      </FormField>
                     </GridItem>
 
                     <GridItem colSpan={12}>
-                      <Label htmlFor="mail-api-key">
-                        {isAr ? 'المفتاح السري لخدمة البريد الإلكتروني' : 'Email Service Secret API Key'}
-                        {mailConfig?.has_api_key && (
-                          <span className="ms-2 font-mono text-xs text-emerald-600">
-                            ({mailConfig.api_key_preview})
-                          </span>
-                        )}
-                      </Label>
-                      <Input
-                        id="mail-api-key"
-                        type="password"
-                        dir="ltr"
-                        value={mailForm.resend_api_key}
-                        onChange={(e) => setMailForm((f) => ({ ...f, resend_api_key: e.target.value }))}
-                        placeholder={
-                          mailConfig?.has_api_key
-                            ? isAr ? 'اتركه فارغاً للإبقاء على المفتاح المحفوظ' : 'Leave blank to keep stored key'
-                            : 're_xxxxxxxxxxxxxxxxxxxx'
+                      <FormField
+                        htmlFor="mail-api-key"
+                        label={isAr ? 'المفتاح السري لخدمة البريد الإلكتروني' : 'Email Service Secret API Key'}
+                        badge={
+                          mailConfig?.has_api_key ? (
+                            <span className="font-mono text-xs text-emerald-600 dark:text-emerald-400">
+                              {mailConfig.api_key_preview}
+                            </span>
+                          ) : undefined
                         }
-                        className="mt-1 font-mono"
+                      >
+                        <Input
+                          id="mail-api-key"
+                          type="password"
+                          dir="ltr"
+                          value={mailForm.resend_api_key}
+                          onChange={(e) => setMailForm((f) => ({ ...f, resend_api_key: e.target.value }))}
+                          placeholder={
+                            mailConfig?.has_api_key
+                              ? isAr ? 'اتركه فارغاً للإبقاء على المفتاح المحفوظ' : 'Leave blank to keep stored key'
+                              : 're_xxxxxxxxxxxxxxxxxxxx'
+                          }
+                          className="font-mono"
+                        />
+                      </FormField>
+                    </GridItem>
+
+                    <GridItem colSpan={12} smColSpan={6}>
+                      <SwitchCard
+                        title={isAr ? 'تفعيل الإرسال التلقائي' : 'Automated Delivery'}
+                        description={isAr ? 'اعتماد هذه الإعدادات لإرسال الفواتير والتنبيهات' : 'Use these settings for automated outgoing mail'}
+                        checked={mailForm.is_active}
+                        onCheckedChange={(checked) => setMailForm((f) => ({ ...f, is_active: checked }))}
                       />
                     </GridItem>
 
                     <GridItem colSpan={12} smColSpan={6}>
-                      <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-primary">
-                        <input
-                          type="checkbox"
-                          checked={mailForm.is_active}
-                          onChange={(e) => setMailForm((f) => ({ ...f, is_active: e.target.checked }))}
-                          className="h-4 w-4 rounded accent-brand-primary"
-                        />
-                        {isAr ? 'تفعيل الإرسال التلقائي عبر هذه الإعدادات' : 'Activate automated delivery'}
-                      </label>
-                    </GridItem>
-
-                    <GridItem colSpan={12} smColSpan={6}>
-                      <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-primary">
-                        <input
-                          type="checkbox"
-                          checked={mailForm.domain_verified}
-                          onChange={(e) => setMailForm((f) => ({ ...f, domain_verified: e.target.checked }))}
-                          className="h-4 w-4 rounded accent-brand-primary"
-                        />
-                        {isAr ? 'تم التحقق من نطاق الإرسال' : 'Sending domain verified'}
-                      </label>
+                      <SwitchCard
+                        title={isAr ? 'التحقق من نطاق الإرسال' : 'Verified Sending Domain'}
+                        description={isAr ? 'تم تأكيد ملكية وسجلات النطاق البريدي' : 'Domain ownership records have been verified'}
+                        checked={mailForm.domain_verified}
+                        onCheckedChange={(checked) => setMailForm((f) => ({ ...f, domain_verified: checked }))}
+                      />
                     </GridItem>
                   </Grid>
 
@@ -476,8 +477,7 @@ export function IntegrationsPage(): React.JSX.Element {
                 }
               >
                 <form onSubmit={(e) => void handleSendTestEmail(e)} className="space-y-4">
-                  <div>
-                    <Label htmlFor="test-email-to">{isAr ? 'البريد المستلم للاختبار' : 'Recipient Test Email'}</Label>
+                  <FormField htmlFor="test-email-to" required label={isAr ? 'البريد المستلم للاختبار' : 'Recipient Test Email'}>
                     <Input
                       id="test-email-to"
                       type="email"
@@ -486,9 +486,8 @@ export function IntegrationsPage(): React.JSX.Element {
                       value={testEmailAddress}
                       onChange={(e) => setTestEmailAddress(e.target.value)}
                       placeholder="owner@yourdomain.com"
-                      className="mt-1"
                     />
-                  </div>
+                  </FormField>
                   <Button type="submit" variant="primary" className="w-full" loading={sendingTest}>
                     <Send className="h-4 w-4" />
                     {isAr ? 'إرسال رسالة اختبار الآن' : 'Send Test Email Now'}
@@ -538,7 +537,7 @@ export function IntegrationsPage(): React.JSX.Element {
 
       {/* Configure Payment Gateway Dialog */}
       <Dialog open={editingGateway !== null} onOpenChange={(open) => !open && setEditingGateway(null)}>
-        <DialogContent className="max-w-lg">
+        <DialogContent size="md">
           <DialogHeader>
             <DialogTitle>
               {editingGateway ? (isAr ? editingGateway.name_ar : editingGateway.name_en) : ''}
@@ -551,174 +550,180 @@ export function IntegrationsPage(): React.JSX.Element {
           </DialogHeader>
 
           {editingGateway && (
-            <form id="sa-gw-form" onSubmit={(e) => void handleSaveGateway(e)} className="space-y-4">
-              <div className="flex flex-wrap gap-4">
-                <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-primary">
-                  <input
-                    type="checkbox"
+            <form
+              id="sa-gw-form"
+              onSubmit={(e) => void handleSaveGateway(e)}
+              className="flex min-h-0 flex-1 flex-col overflow-hidden"
+            >
+              <DialogBody>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <SwitchCard
+                    title={isAr ? 'تفعيل البوابة' : 'Enable Gateway'}
+                    description={isAr ? 'إظهار البوابة في صفحة الاشتراك' : 'Show on public checkout'}
                     checked={gwForm.is_enabled}
-                    onChange={(e) => setGwForm((f) => ({ ...f, is_enabled: e.target.checked }))}
-                    className="h-4 w-4 rounded accent-brand-primary"
+                    onCheckedChange={(checked) => setGwForm((f) => ({ ...f, is_enabled: checked }))}
                   />
-                  {isAr ? 'تفعيل البوابة في صفحة الاشتراك' : 'Enable on public checkout'}
-                </label>
-
-                <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-primary">
-                  <input
-                    type="checkbox"
+                  <SwitchCard
+                    title={isAr ? 'البوابة الافتراضية' : 'Default Option'}
+                    description={isAr ? 'تحديدها تلقائياً للمشتركين الجدد' : 'Pre-select for new subscribers'}
                     checked={gwForm.is_default}
-                    onChange={(e) => setGwForm((f) => ({ ...f, is_default: e.target.checked }))}
-                    className="h-4 w-4 rounded accent-brand-primary"
+                    onCheckedChange={(checked) => setGwForm((f) => ({ ...f, is_default: checked }))}
                   />
-                  {isAr ? 'تعيين كخيار افتراضي' : 'Set as default'}
-                </label>
-              </div>
+                </div>
 
-              <div>
-                <Label htmlFor="gw-mode">{isAr ? 'وضع التشغيل' : 'Operating Mode'}</Label>
-                <select
-                  id="gw-mode"
-                  value={gwForm.mode}
-                  onChange={(e) => setGwForm((f) => ({ ...f, mode: e.target.value as 'sandbox' | 'live' }))}
-                  className="mt-1 flex h-10 w-full rounded-brand border border-border-default bg-surface-card px-3 text-sm text-ink-primary"
-                >
-                  <option value="sandbox">{isAr ? 'تجريبي للاختبار' : 'Sandbox (Test)'}</option>
-                  <option value="live">{isAr ? 'فعلي للإنتاج' : 'Live (Production)'}</option>
-                </select>
-              </div>
+                <FormField htmlFor="gw-mode" label={isAr ? 'وضع التشغيل' : 'Operating Mode'}>
+                  <StyledSelect
+                    id="gw-mode"
+                    value={gwForm.mode}
+                    onChange={(e) => setGwForm((f) => ({ ...f, mode: e.target.value as 'sandbox' | 'live' }))}
+                  >
+                    <option value="sandbox">{isAr ? 'تجريبي للاختبار' : 'Sandbox (Test)'}</option>
+                    <option value="live">{isAr ? 'فعلي للإنتاج' : 'Live (Production)'}</option>
+                  </StyledSelect>
+                </FormField>
 
-              {editingGateway.code === 'bank_transfer' ? (
-                <Grid cols={12} gap="sm">
-                  <GridItem colSpan={12} smColSpan={6}>
-                    <Label htmlFor="gw-bank-ar">{isAr ? 'اسم البنك (عربي)' : 'Bank Name (AR)'}</Label>
-                    <Input
-                      id="gw-bank-ar"
-                      value={gwForm.bank_name_ar}
-                      onChange={(e) => setGwForm((f) => ({ ...f, bank_name_ar: e.target.value }))}
-                      className="mt-1"
-                    />
-                  </GridItem>
-                  <GridItem colSpan={12} smColSpan={6}>
-                    <Label htmlFor="gw-bank-en">{isAr ? 'اسم البنك (إنجليزي)' : 'Bank Name (EN)'}</Label>
-                    <Input
-                      id="gw-bank-en"
-                      value={gwForm.bank_name_en}
-                      onChange={(e) => setGwForm((f) => ({ ...f, bank_name_en: e.target.value }))}
-                      className="mt-1"
-                    />
-                  </GridItem>
-                  <GridItem colSpan={12}>
-                    <Label htmlFor="gw-acc-name">{isAr ? 'اسم الحساب البنكي المستفيد' : 'Beneficiary Account Name'}</Label>
-                    <Input
-                      id="gw-acc-name"
-                      value={gwForm.account_name_ar}
-                      onChange={(e) => setGwForm((f) => ({ ...f, account_name_ar: e.target.value }))}
-                      className="mt-1"
-                    />
-                  </GridItem>
-                  <GridItem colSpan={12} smColSpan={8}>
-                    <Label htmlFor="gw-iban">{isAr ? 'رقم الحساب الدولي (الآيبان)' : 'IBAN'}</Label>
-                    <Input
-                      id="gw-iban"
-                      dir="ltr"
-                      value={gwForm.iban}
-                      onChange={(e) => setGwForm((f) => ({ ...f, iban: e.target.value }))}
-                      className="mt-1 font-mono"
-                    />
-                  </GridItem>
-                  <GridItem colSpan={12} smColSpan={4}>
-                    <Label htmlFor="gw-swift">{isAr ? 'رمز السويفت' : 'SWIFT'}</Label>
-                    <Input
-                      id="gw-swift"
-                      dir="ltr"
-                      value={gwForm.swift}
-                      onChange={(e) => setGwForm((f) => ({ ...f, swift: e.target.value }))}
-                      className="mt-1 font-mono"
-                    />
-                  </GridItem>
-                </Grid>
-              ) : editingGateway.code !== 'sandbox' ? (
-                <div className="space-y-3">
-                  <div>
-                    <Label htmlFor="gw-pub-key">
-                      {editingGateway.code === 'paytabs'
-                        ? isAr ? 'رقم الملف التعريفي للمتجر' : 'Profile ID'
-                        : isAr ? 'المفتاح العام للبوابة' : 'Publishable Key'}
-                    </Label>
-                    <Input
-                      id="gw-pub-key"
-                      dir="ltr"
-                      value={gwForm.publishable_key}
-                      onChange={(e) => setGwForm((f) => ({ ...f, publishable_key: e.target.value }))}
-                      className="mt-1 font-mono"
-                    />
-                  </div>
-
-                  <div>
-                    <Label htmlFor="gw-secret-key">
-                      <KeyRound className="me-1 inline h-3.5 w-3.5" />
-                      {isAr ? 'المفتاح السري (مشفّر)' : 'Secret Key (Encrypted)'}
-                      {editingGateway.has_secret_key && (
-                        <span className="ms-2 font-mono text-xs text-emerald-600">
-                          ({editingGateway.secret_key_preview})
-                        </span>
-                      )}
-                    </Label>
-                    <Input
-                      id="gw-secret-key"
-                      type="password"
-                      dir="ltr"
-                      value={gwForm.secret_key}
-                      onChange={(e) => setGwForm((f) => ({ ...f, secret_key: e.target.value }))}
-                      placeholder={
-                        editingGateway.has_secret_key
-                          ? isAr ? 'اتركه فارغاً للإبقاء على المفتاح المحفوظ' : 'Leave blank to keep stored key'
-                          : 'sk_...'
+                {editingGateway.code === 'bank_transfer' ? (
+                  <Grid cols={12} gap="md">
+                    <GridItem colSpan={12} smColSpan={6}>
+                      <FormField htmlFor="gw-bank-ar" label={isAr ? 'اسم البنك (عربي)' : 'Bank Name (AR)'}>
+                        <Input
+                          id="gw-bank-ar"
+                          value={gwForm.bank_name_ar}
+                          onChange={(e) => setGwForm((f) => ({ ...f, bank_name_ar: e.target.value }))}
+                        />
+                      </FormField>
+                    </GridItem>
+                    <GridItem colSpan={12} smColSpan={6}>
+                      <FormField htmlFor="gw-bank-en" label={isAr ? 'اسم البنك (إنجليزي)' : 'Bank Name (EN)'}>
+                        <Input
+                          id="gw-bank-en"
+                          dir="ltr"
+                          value={gwForm.bank_name_en}
+                          onChange={(e) => setGwForm((f) => ({ ...f, bank_name_en: e.target.value }))}
+                        />
+                      </FormField>
+                    </GridItem>
+                    <GridItem colSpan={12}>
+                      <FormField htmlFor="gw-acc-name" label={isAr ? 'اسم الحساب البنكي المستفيد' : 'Beneficiary Account Name'}>
+                        <Input
+                          id="gw-acc-name"
+                          value={gwForm.account_name_ar}
+                          onChange={(e) => setGwForm((f) => ({ ...f, account_name_ar: e.target.value }))}
+                        />
+                      </FormField>
+                    </GridItem>
+                    <GridItem colSpan={12} smColSpan={8}>
+                      <FormField htmlFor="gw-iban" label={isAr ? 'رقم الحساب الدولي (الآيبان)' : 'IBAN'}>
+                        <Input
+                          id="gw-iban"
+                          dir="ltr"
+                          value={gwForm.iban}
+                          onChange={(e) => setGwForm((f) => ({ ...f, iban: e.target.value }))}
+                          className="font-mono"
+                        />
+                      </FormField>
+                    </GridItem>
+                    <GridItem colSpan={12} smColSpan={4}>
+                      <FormField htmlFor="gw-swift" label={isAr ? 'رمز السويفت' : 'SWIFT'}>
+                        <Input
+                          id="gw-swift"
+                          dir="ltr"
+                          value={gwForm.swift}
+                          onChange={(e) => setGwForm((f) => ({ ...f, swift: e.target.value }))}
+                          className="font-mono"
+                        />
+                      </FormField>
+                    </GridItem>
+                  </Grid>
+                ) : editingGateway.code !== 'sandbox' ? (
+                  <div className="space-y-4">
+                    <FormField
+                      htmlFor="gw-pub-key"
+                      label={
+                        editingGateway.code === 'paytabs'
+                          ? isAr ? 'رقم الملف التعريفي للمتجر' : 'Profile ID'
+                          : isAr ? 'المفتاح العام للبوابة' : 'Publishable Key'
                       }
-                      className="mt-1 font-mono"
-                    />
-                  </div>
+                    >
+                      <Input
+                        id="gw-pub-key"
+                        dir="ltr"
+                        value={gwForm.publishable_key}
+                        onChange={(e) => setGwForm((f) => ({ ...f, publishable_key: e.target.value }))}
+                        className="font-mono"
+                      />
+                    </FormField>
 
-                  <div>
-                    <Label htmlFor="gw-webhook-secret">
-                      {isAr ? 'مفتاح التحقق من الإشعارات الفورية' : 'Webhook Signing Secret'}
-                      {editingGateway.has_webhook_secret && (
-                        <span className="ms-2 font-mono text-xs text-emerald-600">
-                          ({editingGateway.webhook_secret_preview})
-                        </span>
-                      )}
-                    </Label>
-                    <Input
-                      id="gw-webhook-secret"
-                      type="password"
-                      dir="ltr"
-                      value={gwForm.webhook_secret}
-                      onChange={(e) => setGwForm((f) => ({ ...f, webhook_secret: e.target.value }))}
-                      placeholder={isAr ? 'اختياري لتأمين استقبال إشعارات الدفع' : 'Optional webhook verification secret'}
-                      className="mt-1 font-mono"
-                    />
+                    <FormField
+                      htmlFor="gw-secret-key"
+                      icon={<KeyRound className="h-3.5 w-3.5" />}
+                      label={isAr ? 'المفتاح السري (مشفّر)' : 'Secret Key (Encrypted)'}
+                      badge={
+                        editingGateway.has_secret_key ? (
+                          <span className="font-mono text-xs text-emerald-600 dark:text-emerald-400">
+                            {editingGateway.secret_key_preview}
+                          </span>
+                        ) : undefined
+                      }
+                    >
+                      <Input
+                        id="gw-secret-key"
+                        type="password"
+                        dir="ltr"
+                        value={gwForm.secret_key}
+                        onChange={(e) => setGwForm((f) => ({ ...f, secret_key: e.target.value }))}
+                        placeholder={
+                          editingGateway.has_secret_key
+                            ? isAr ? 'اتركه فارغاً للإبقاء على المفتاح المحفوظ' : 'Leave blank to keep stored key'
+                            : 'sk_...'
+                        }
+                        className="font-mono"
+                      />
+                    </FormField>
+
+                    <FormField
+                      htmlFor="gw-webhook-secret"
+                      label={isAr ? 'مفتاح التحقق من الإشعارات الفورية' : 'Webhook Signing Secret'}
+                      badge={
+                        editingGateway.has_webhook_secret ? (
+                          <span className="font-mono text-xs text-emerald-600 dark:text-emerald-400">
+                            {editingGateway.webhook_secret_preview}
+                          </span>
+                        ) : undefined
+                      }
+                    >
+                      <Input
+                        id="gw-webhook-secret"
+                        type="password"
+                        dir="ltr"
+                        value={gwForm.webhook_secret}
+                        onChange={(e) => setGwForm((f) => ({ ...f, webhook_secret: e.target.value }))}
+                        placeholder={isAr ? 'اختياري لتأمين استقبال إشعارات الدفع' : 'Optional webhook verification secret'}
+                        className="font-mono"
+                      />
+                    </FormField>
                   </div>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 text-xs text-emerald-800">
-                  <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  {isAr
-                    ? 'بوابة الدفع التجريبي جاهزة فوراً بدون مفاتيح خارجية لاختبار دورة الاشتراك الكاملة.'
-                    : 'Test Checkout works immediately without external keys to verify the full onboarding cycle.'}
-                </div>
-              )}
+                ) : (
+                  <div className="flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5 text-xs text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    {isAr
+                      ? 'بوابة الدفع التجريبي جاهزة فوراً بدون مفاتيح خارجية لاختبار دورة الاشتراك الكاملة.'
+                      : 'Test Checkout works immediately without external keys to verify the full onboarding cycle.'}
+                  </div>
+                )}
+              </DialogBody>
+
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setEditingGateway(null)}>
+                  {isAr ? 'إلغاء' : 'Cancel'}
+                </Button>
+                <Button type="submit" variant="primary" loading={savingGateway}>
+                  <Save className="h-4 w-4" />
+                  {isAr ? 'حفظ إعدادات البوابة' : 'Save Gateway'}
+                </Button>
+              </DialogFooter>
             </form>
           )}
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditingGateway(null)}>
-              {isAr ? 'إلغاء' : 'Cancel'}
-            </Button>
-            <Button type="submit" form="sa-gw-form" variant="primary" loading={savingGateway}>
-              <Save className="h-4 w-4" />
-              {isAr ? 'حفظ إعدادات البوابة' : 'Save Gateway'}
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

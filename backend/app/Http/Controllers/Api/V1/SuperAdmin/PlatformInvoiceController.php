@@ -9,6 +9,7 @@ use App\Models\PlatformSubscription;
 use App\Models\SuperAdmin;
 use App\Services\Platform\PlatformBillingService;
 use App\Services\Platform\PlatformInvoicePdfService;
+use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -46,7 +47,7 @@ class PlatformInvoiceController extends Controller
             });
         }
 
-        $invoices = $query->get();
+        $paged = ApiPaginator::paginate($query, $request);
 
         // Exact bcmath KPI summary across all non-void invoices
         $all = PlatformInvoice::query()->select(['status', 'total'])->get();
@@ -66,7 +67,8 @@ class PlatformInvoiceController extends Controller
         }
 
         return ApiResponse::success([
-            'invoices' => $invoices,
+            'invoices' => $paged['items'],
+            'meta' => $paged['meta'],
             'summary' => [
                 'collected_total' => $collected,
                 'outstanding_total' => $outstanding,

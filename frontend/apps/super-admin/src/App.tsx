@@ -18,9 +18,9 @@ import { TenantsPage } from './pages/TenantsPage';
 import { TicketsPage } from './pages/TicketsPage';
 
 function ProtectedRoutes(): React.JSX.Element {
-  const { admin, loading } = useAuth();
+  const { admin, authStatus } = useAuth();
 
-  if (loading) {
+  if (authStatus === 'checking') {
     return (
       <div className="flex h-screen items-center justify-center bg-surface-canvas text-sm text-ink-secondary">
         جاري تحميل بوابة إدارة المنصة...
@@ -28,7 +28,7 @@ function ProtectedRoutes(): React.JSX.Element {
     );
   }
 
-  if (!admin) {
+  if (authStatus !== 'authenticated' || !admin) {
     return <Navigate to="/login" replace />;
   }
 

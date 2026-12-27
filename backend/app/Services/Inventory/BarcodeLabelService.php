@@ -6,6 +6,7 @@ use App\Models\Item;
 use App\Models\Tenant;
 use App\Services\Operations\LineCalculationService;
 use App\Services\Print\GotenbergPdfService;
+use App\Support\SaudiRiyalSvg;
 
 class BarcodeLabelService
 {
@@ -43,7 +44,7 @@ class BarcodeLabelService
     /**
      * Render a crisp Code 128B vector SVG barcode on pure white background with mandatory quiet zones.
      */
-    public function renderCode128Svg(string $rawValue, int $height = 40): string
+    public function renderCode128Svg(string $rawValue, int $height = 40, bool $fillContainer = false): string
     {
         $clean = preg_replace('/[^\x20-\x7E]/', '', trim($rawValue)) ?: '000000';
         $codes = [104]; // Start Code B
@@ -82,24 +83,27 @@ class BarcodeLabelService
                     $x++;
                     $runWidth++;
                 }
-                $rects .= sprintf('<rect x="%d" y="2" width="%d" height="%d" fill="#000000"/>', $runStart, $runWidth, $height);
+                $rects .= sprintf('<rect x="%d" y="1" width="%d" height="%d" fill="#000000"/>', $runStart, $runWidth, $height);
             }
             $x++;
         }
 
-        $svgHeight = $height + 4;
+        $svgHeight = $height + 2;
+        $heightStyle = $fillContainer ? '100%' : "{$svgHeight}px";
 
         return sprintf(
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" preserveAspectRatio="none" style="width:100%%;height:%dpx;background:#ffffff;display:block;">%s</svg>',
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" preserveAspectRatio="none" style="width:100%%;height:%s;background:#ffffff;display:block;">%s</svg>',
             $totalModules,
             $svgHeight,
-            $svgHeight,
+            $heightStyle,
             $rects
         );
     }
 
     /**
      * Build a printable HTML sheet (50x25mm, 40x30mm, or A4 grid) for barcode stickers.
+     * Uses exact millimeter flex-column geometry to prevent any text clipping and embeds
+     * the official SAMA Saudi Riyal SVG whenever currency === 'SAR'.
      *
      * @param  list<array{item_id: string, quantity: int, expiry_date?: ?string}>  $entries
      * @param  array<string, mixed>  $options
@@ -113,7 +117,7 @@ class BarcodeLabelService
         $showExpiry = (bool) ($options['show_expiry'] ?? true);
 
         $companyName = htmlspecialchars((string) (data_get($tenant->settings, 'name_ar') ?: $tenant->name), ENT_QUOTES, 'UTF-8');
-        $currency = htmlspecialchars((string) ($tenant->currency ?: 'SAR'), ENT_QUOTES, 'UTF-8');
+        $currency = strtoupper((string) ($tenant->currency ?: 'SAR'));
 
         $itemIds = array_values(array_unique(array_map(static fn (array $e): string => (string) $e['item_id'], $entries)));
         $itemsById = Item::query()
@@ -132,19 +136,20 @@ class BarcodeLabelService
 
             $copies = max(1, min(200, (int) ($entry['quantity'] ?? 1)));
             $barcodeVal = $item->barcode ?: $item->sku;
-            $svg = $this->renderCode128Svg($barcodeVal, $size === '50x25mm' ? 28 : 34);
+            $svg = $this->renderCode128Svg($barcodeVal, $size === '50x25mm' ? 28 : 34, true);
             $safeBarcode = htmlspecialchars($barcodeVal, ENT_QUOTES, 'UTF-8');
             $safeName = htmlspecialchars($item->name_ar, ENT_QUOTES, 'UTF-8');
 
-            // Compute VAT-inclusive display price accurately via bcmath
+            // Compute VAT-inclusive display price accurately via bcmath (zero float drift)
             $rate = (string) ($item->taxRate?->rate ?? '15.0000');
             $displayPrice = $item->tax_inclusive
-                ? (string) $item->sale_price
+                ? $this->calc->roundHalfUp((string) $item->sale_price, 2)
                 : $this->calc->roundHalfUp(
                     bcmul((string) $item->sale_price, bcadd('1', bcdiv($rate, '100', 8), 8), 8),
                     2
                 );
-            $priceStr = number_format((float) $displayPrice, 2)." {$currency}";
+            $formattedNumber = $this->formatBcAmount($displayPrice, 2);
+            $priceHtml = SaudiRiyalSvg::formatMoneyHtml($formattedNumber, $currency, '0.9em');
 
             $expiryStr = ! empty($entry['expiry_date'])
                 ? htmlspecialchars((string) $entry['expiry_date'], ENT_QUOTES, 'UTF-8')
@@ -153,8 +158,12 @@ class BarcodeLabelService
             for ($c = 0; $c < $copies; $c++) {
                 $companyBlock = $showCompany ? "<div class=\"co\">{$companyName}</div>" : '';
                 $nameBlock = $showItemName ? "<div class=\"name\">{$safeName}</div>" : '';
-                $priceBlock = $showPrice ? "<span class=\"price\">{$priceStr}</span>" : '';
+                $priceBlock = $showPrice ? "<span class=\"price\">{$priceHtml}</span>" : '';
                 $expiryBlock = ($showExpiry && $expiryStr) ? "<span class=\"exp\">انتهاء: {$expiryStr}</span>" : '';
+                $footerClass = ($priceBlock !== '' && $expiryBlock !== '') ? 'meta' : 'meta meta-center';
+                $footerBlock = ($priceBlock !== '' || $expiryBlock !== '')
+                    ? "<div class=\"{$footerClass}\">{$priceBlock}{$expiryBlock}</div>"
+                    : '';
 
                 $labelsHtml .= <<<HTML
                 <div class="label">
@@ -162,22 +171,26 @@ class BarcodeLabelService
                   {$nameBlock}
                   <div class="bc">{$svg}</div>
                   <div class="code">{$safeBarcode}</div>
-                  <div class="meta">{$priceBlock}{$expiryBlock}</div>
+                  {$footerBlock}
                 </div>
 HTML;
             }
         }
 
         $isA4 = $size === 'a4';
-        $labelCss = match ($size) {
-            '40x30mm' => 'width: 40mm; height: 30mm; padding: 1.8mm; page-break-after: always;',
-            'a4' => 'width: 48mm; height: 28mm; padding: 2mm; border: 0.3mm dashed #cbd5e1;',
-            default => 'width: 50mm; height: 25mm; padding: 1.5mm; page-break-after: always;',
+        $labelDimensionsCss = match ($size) {
+            '40x30mm' => 'width: 40mm; height: 30mm; padding: 1.8mm 2mm; page-break-after: always;',
+            'a4' => 'width: 48mm; height: 28mm; padding: 1.8mm 2mm; border: 0.3mm dashed #cbd5e1;',
+            default => 'width: 50mm; height: 25mm; padding: 1.5mm 2mm; page-break-after: always;',
         };
 
-        $gridCss = $isA4
-            ? 'display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; padding: 6mm;'
-            : 'display: block;';
+        $barcodeHeightCss = match ($size) {
+            '40x30mm' => '10.5mm',
+            'a4' => '9.5mm',
+            default => '8.5mm',
+        };
+
+        $sheetClass = $isA4 ? 'sheet is-a4' : 'sheet is-thermal';
 
         return <<<HTML
 <!DOCTYPE html>
@@ -186,34 +199,143 @@ HTML;
 <meta charset="UTF-8" />
 <title>ملصقات الباركود</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; scrollbar-width: thin; scrollbar-color: rgba(148, 163, 184, 0.5) transparent; }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background-color: rgba(148, 163, 184, 0.5); border-radius: 9999px; }
+  ::-webkit-scrollbar-thumb:hover { background-color: rgba(100, 116, 139, 0.7); }
+
   body {
     font-family: 'Noto Sans Arabic', 'Noto Kufi Arabic', 'DejaVu Sans', sans-serif;
     background: #ffffff;
     color: #000000;
   }
-  .sheet { {$gridCss} }
+
+  .sheet.is-a4 {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 3mm;
+    padding: 6mm;
+    justify-items: center;
+  }
+
+  .sheet.is-thermal {
+    display: block;
+  }
+
   .label {
-    {$labelCss}
+    {$labelDimensionsCss}
     background: #ffffff;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     align-items: center;
     text-align: center;
+    box-sizing: border-box;
     overflow: hidden;
   }
-  .co { font-size: 7pt; font-weight: 700; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-  .name { font-size: 7.5pt; font-weight: 600; color: #000000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-  .bc { width: 92%; background: #ffffff; padding: 1px 2px; }
-  .code { font-family: monospace; font-size: 6.5pt; letter-spacing: 0.8px; color: #000000; }
-  .meta { width: 100%; display: flex; justify-content: space-between; align-items: center; font-size: 7pt; font-weight: 700; }
-  .price { font-variant-numeric: tabular-nums; }
-  .exp { font-size: 6pt; color: #334155; font-variant-numeric: tabular-nums; }
+
+  .co {
+    flex: 0 0 auto;
+    width: 100%;
+    font-size: 6.5pt;
+    line-height: 1.15;
+    font-weight: 600;
+    color: #334155;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .name {
+    flex: 0 0 auto;
+    width: 100%;
+    font-size: 7.2pt;
+    line-height: 1.15;
+    font-weight: 700;
+    color: #000000;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .bc {
+    flex: 0 0 auto;
+    height: {$barcodeHeightCss};
+    width: 96%;
+    max-width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: #ffffff;
+    overflow: hidden;
+  }
+
+  .code {
+    flex: 0 0 auto;
+    width: 100%;
+    font-family: 'DejaVu Sans Mono', monospace;
+    font-size: 6.5pt;
+    line-height: 1;
+    letter-spacing: 0.6px;
+    color: #0f172a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .meta {
+    flex: 0 0 auto;
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1.5mm;
+    font-size: 6.8pt;
+    line-height: 1.1;
+    font-weight: 700;
+    color: #000000;
+  }
+
+  .meta.meta-center {
+    justify-content: center;
+  }
+
+  .price {
+    font-variant-numeric: tabular-nums;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .exp {
+    font-size: 5.8pt;
+    line-height: 1.1;
+    color: #334155;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  @media screen {
+    body {
+      padding: 12px;
+      background: #f8fafc;
+    }
+    .sheet.is-thermal {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .label {
+      border: 1px dashed #cbd5e1;
+      border-radius: 4px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    }
+  }
 </style>
 </head>
 <body>
-  <div class="sheet">{$labelsHtml}</div>
+  <div class="{$sheetClass}">{$labelsHtml}</div>
 </body>
 </html>
 HTML;
@@ -231,5 +353,17 @@ HTML;
         $size = (string) ($options['label_size'] ?? '50x25mm');
 
         return $this->gotenbergPdf->htmlToPdf($html, $size === 'a4' ? 'A4' : '58mm', 'portrait');
+    }
+
+    private function formatBcAmount(string $val, int $decimals = 2): string
+    {
+        $scaled = bcadd(is_numeric($val) ? $val : '0', '0', $decimals);
+        $negative = str_starts_with($scaled, '-');
+        $unsigned = $negative ? substr($scaled, 1) : $scaled;
+        [$intPart, $fracPart] = array_pad(explode('.', $unsigned, 2), 2, str_repeat('0', $decimals));
+        $grouped = preg_replace('/\B(?=(\d{3})+(?!\d))/', ',', $intPart) ?? $intPart;
+        $formatted = $decimals > 0 ? "{$grouped}.{$fracPart}" : $grouped;
+
+        return $negative ? "-{$formatted}" : $formatted;
     }
 }

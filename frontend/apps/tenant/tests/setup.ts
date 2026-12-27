@@ -1,7 +1,13 @@
 import '@testing-library/jest-dom/vitest';
 import { configure } from '@testing-library/react';
+import { afterEach } from 'vitest';
+import { clearTenantApiCache } from '../src/lib/api';
 
 configure({ asyncUtilTimeout: 3000 });
+
+afterEach(() => {
+  clearTenantApiCache();
+});
 
 if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
   Object.defineProperty(window, 'matchMedia', {

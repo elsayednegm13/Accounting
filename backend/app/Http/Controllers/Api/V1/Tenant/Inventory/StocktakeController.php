@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Stocktake;
 use App\Models\User;
 use App\Services\Inventory\StocktakeService;
+use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -35,7 +36,12 @@ class StocktakeController extends Controller
             $query->where('branch_id', (string) $request->query('branch_id'));
         }
 
-        return ApiResponse::success(['stocktakes' => $query->get()], 'Stocktakes loaded.');
+        $paged = ApiPaginator::paginate($query, $request);
+
+        return ApiResponse::success([
+            'stocktakes' => $paged['items'],
+            'meta' => $paged['meta'],
+        ], 'Stocktakes loaded.');
     }
 
     public function store(Request $request): JsonResponse

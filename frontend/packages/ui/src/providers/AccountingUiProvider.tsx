@@ -215,3 +215,7 @@ export function useAccountingUi(): AccountingUiContextValue {
   }
   return ctx;
 }
+
+export function useOptionalAccountingUi(): AccountingUiContextValue | null {
+  return React.useContext(AccountingUiContext);
+}

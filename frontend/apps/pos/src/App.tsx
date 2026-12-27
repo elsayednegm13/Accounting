@@ -9,17 +9,17 @@ import { PosTerminalPage } from './pages/PosTerminalPage';
 import { ShiftPage } from './pages/ShiftPage';
 
 function RequirePosAuth({ children }: { children: React.ReactNode }): React.JSX.Element {
-  const { bootstrap, loading } = usePosAuth();
+  const { bootstrap, authStatus } = usePosAuth();
 
-  if (loading) {
+  if (authStatus === 'checking') {
     return (
       <div className="flex h-screen items-center justify-center bg-surface-canvas text-sm text-ink-secondary">
-        جاري تحميل تطبيق الكاشير (Offline-First)...
+        جاري تحميل نظام نقاط البيع...
       </div>
     );
   }
 
-  if (!bootstrap) {
+  if (authStatus !== 'authenticated' || !bootstrap) {
     return <Navigate to="/login" replace />;
   }
 

@@ -39,6 +39,7 @@ import {
   type AgingReportDto,
   type ContactDto,
   type ContactStatementDto,
+  type PaginationMeta,
 } from '../../lib/api';
 
 export function ContactsPage(): React.JSX.Element {
@@ -50,6 +51,9 @@ export function ContactsPage(): React.JSX.Element {
   const canManage = hasPermission('operations.contacts.manage') && !isReadOnly;
 
   const [contacts, setContacts] = React.useState<ContactDto[]>([]);
+  const [meta, setMeta] = React.useState<PaginationMeta | null>(null);
+  const [page, setPage] = React.useState(1);
+  const [perPage, setPerPage] = React.useState(15);
   const [agingType, setAgingType] = React.useState<'customer' | 'supplier'>('customer');
   const [agingAsOf, setAgingAsOf] = React.useState(() => new Date().toISOString().slice(0, 10));
   const [agingReport, setAgingReport] = React.useState<AgingReportDto | null>(null);
@@ -75,14 +79,15 @@ export function ContactsPage(): React.JSX.Element {
   const loadContacts = React.useCallback(async () => {
     setLoading(true);
     try {
-      const res = await tenantApi.listContacts();
+      const res = await tenantApi.listContacts({ page, per_page: perPage });
       setContacts(res.contacts);
+      setMeta(res.meta ?? null);
     } catch (err) {
       notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل الجهات' : 'Failed to load contacts');
     } finally {
       setLoading(false);
     }
-  }, [isAr]);
+  }, [page, perPage, isAr]);
 
   const loadAging = React.useCallback(async () => {
     try {
@@ -249,6 +254,23 @@ export function ContactsPage(): React.JSX.Element {
               getRowKey={(r) => r.id}
               loading={loading}
               searchPlaceholder={isAr ? 'بحث بالاسم أو الرقم الضريبي أو الجوال...' : 'Search by name, VAT, or phone...'}
+              serverPagination={
+                meta
+                  ? {
+                      page: meta.current_page,
+                      perPage: meta.per_page,
+                      total: meta.total,
+                      lastPage: meta.last_page,
+                      from: meta.from,
+                      to: meta.to,
+                      onPageChange: (next) => setPage(next),
+                      onPerPageChange: (nextSize) => {
+                        setPerPage(nextSize);
+                        setPage(1);
+                      },
+                    }
+                  : undefined
+              }
             />
           </SectionCard>
         </TabsContent>
@@ -261,6 +283,23 @@ export function ContactsPage(): React.JSX.Element {
               getRowKey={(r) => r.id}
               loading={loading}
               searchPlaceholder={isAr ? 'بحث في الموردين...' : 'Search suppliers...'}
+              serverPagination={
+                meta
+                  ? {
+                      page: meta.current_page,
+                      perPage: meta.per_page,
+                      total: meta.total,
+                      lastPage: meta.last_page,
+                      from: meta.from,
+                      to: meta.to,
+                      onPageChange: (next) => setPage(next),
+                      onPerPageChange: (nextSize) => {
+                        setPerPage(nextSize);
+                        setPage(1);
+                      },
+                    }
+                  : undefined
+              }
             />
           </SectionCard>
         </TabsContent>

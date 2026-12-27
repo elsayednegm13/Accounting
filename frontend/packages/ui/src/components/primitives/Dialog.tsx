@@ -39,9 +39,10 @@ export interface DialogContentProps
 }
 
 /**
- * DialogContent enforces the Zero Flex-Scroll Breakage rule:
- *   flex flex-col max-h-[90vh] overflow-hidden
- * paired with shrink-0 header/footer and min-h-0 flex-1 overflow-y-auto DialogBody.
+ * DialogContent enforces the Zero Flex-Scroll Breakage rule & generous FinTech framing:
+ *   max-h-[90vh] flex flex-col overflow-hidden rounded-2xl
+ * paired with fixed DialogHeader (`px-6 py-5`), scrollable DialogBody (`px-6 py-5 space-y-5`),
+ * and fixed DialogFooter (`px-6 py-4 gap-3`).
  */
 export const DialogContent = React.forwardRef<
   React.ComponentRef<typeof DialogPrimitive.Content>,
@@ -49,11 +50,11 @@ export const DialogContent = React.forwardRef<
 >(({ className, children, size = 'md', showCloseButton = true, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay />
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
       <DialogPrimitive.Content
         ref={ref}
         className={cn(
-          'relative flex max-h-[90vh] w-full flex-col overflow-hidden rounded-brand border border-edge-subtle bg-surface-card text-ink-primary shadow-xl focus:outline-none',
+          'relative flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-[var(--ui-surface)] text-ink-primary shadow-2xl focus:outline-none dark:border-slate-800',
           DIALOG_SIZE_MAP[size],
           className
         )}
@@ -63,7 +64,7 @@ export const DialogContent = React.forwardRef<
         {showCloseButton && (
           <DialogPrimitive.Close
             aria-label="Close"
-            className="absolute end-3.5 top-3.5 inline-flex h-8 w-8 items-center justify-center rounded-brand text-ink-muted hover:bg-surface-muted hover:text-ink-primary focus-visible:outline-2 focus-visible:outline-brand-primary cursor-pointer"
+            className="absolute end-5 top-5 inline-flex h-8 w-8 items-center justify-center rounded-xl text-ink-muted transition-colors hover:bg-slate-100 hover:text-ink-primary focus-visible:outline-2 focus-visible:outline-brand-primary dark:hover:bg-slate-800 cursor-pointer"
           >
             <X className="h-4 w-4" />
           </DialogPrimitive.Close>
@@ -78,7 +79,7 @@ export function DialogHeader({ className, ...props }: React.HTMLAttributes<HTMLD
   return (
     <div
       className={cn(
-        'flex shrink-0 flex-col gap-1 border-b border-edge-subtle px-5 py-4 pe-12 text-start',
+        'flex shrink-0 flex-col gap-1 border-b border-slate-100 px-6 py-5 pe-14 text-start dark:border-slate-800',
         className
       )}
       {...props}
@@ -92,7 +93,7 @@ export const DialogTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Title
     ref={ref}
-    className={cn('text-base font-semibold text-ink-primary text-start', className)}
+    className={cn('text-base font-bold tracking-tight text-ink-primary text-start', className)}
     {...props}
   />
 ));
@@ -104,7 +105,7 @@ export const DialogDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Description
     ref={ref}
-    className={cn('text-xs text-ink-secondary text-start', className)}
+    className={cn('text-xs leading-relaxed text-ink-secondary text-start', className)}
     {...props}
   />
 ));
@@ -114,7 +115,7 @@ export function DialogBody({ className, ...props }: React.HTMLAttributes<HTMLDiv
   return (
     <div
       data-slot="dialog-body"
-      className={cn('min-h-0 flex-1 overflow-y-auto px-5 py-4', className)}
+      className={cn('min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5', className)}
       {...props}
     />
   );
@@ -124,7 +125,7 @@ export function DialogFooter({ className, ...props }: React.HTMLAttributes<HTMLD
   return (
     <div
       className={cn(
-        'flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-edge-subtle bg-surface-muted/40 px-5 py-3.5',
+        'flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-slate-100 bg-slate-50/70 px-6 py-4 dark:border-slate-800 dark:bg-slate-900/50',
         className
       )}
       {...props}

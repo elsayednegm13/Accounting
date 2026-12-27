@@ -10,6 +10,7 @@ use App\Models\Plan;
 use App\Models\SuperAdmin;
 use App\Models\Tenant;
 use App\Services\Platform\TenantProvisioningService;
+use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -41,9 +42,12 @@ class TenantController extends Controller
             $query->where('plan_id', $planId);
         }
 
-        $tenants = $query->latest('created_at')->get();
+        $paged = ApiPaginator::paginate($query->latest('created_at'), $request);
 
-        return ApiResponse::success(['tenants' => $tenants], 'Tenants fetched.');
+        return ApiResponse::success([
+            'tenants' => $paged['items'],
+            'meta' => $paged['meta'],
+        ], 'Tenants fetched.');
     }
 
     public function store(Request $request): JsonResponse

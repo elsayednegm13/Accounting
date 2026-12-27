@@ -8,6 +8,7 @@ use App\Models\PurchaseOrder;
 use App\Models\User;
 use App\Services\Purchasing\PurchaseBillService;
 use App\Services\Purchasing\PurchaseOrderService;
+use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -42,7 +43,12 @@ class PurchaseOrderController extends Controller
             $query->where('contact_id', (string) $request->query('contact_id'));
         }
 
-        return ApiResponse::success(['orders' => $query->get()], 'Purchase orders loaded.');
+        $paged = ApiPaginator::paginate($query, $request);
+
+        return ApiResponse::success([
+            'orders' => $paged['items'],
+            'meta' => $paged['meta'],
+        ], 'Purchase orders loaded.');
     }
 
     public function store(Request $request): JsonResponse

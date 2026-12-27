@@ -4,12 +4,15 @@ import { evaluateBrandColor, isValidHexColor } from '@accounting/shared';
 import {
   Badge,
   Button,
+  FormField,
   Grid,
   GridItem,
   Input,
   Label,
   PageHeader,
   SectionCard,
+  StyledSelect,
+  SwitchCard,
   Tabs,
   TabsContent,
   TabsList,
@@ -418,20 +421,20 @@ export function SettingsPage(): React.JSX.Element {
                 />
               </GridItem>
               <GridItem colSpan={12} mdColSpan={4}>
-                <Label htmlFor="company-currency">{isAr ? 'العملة الافتراضية' : 'Default Currency'}</Label>
-                <select
-                  id="company-currency"
-                  disabled={!canManage}
-                  value={currency}
-                  onChange={(e) => setCurrency(e.target.value)}
-                  className="mt-1.5 h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-3 text-sm text-ink-primary"
-                >
-                  {GCC_CURRENCIES.map((cur) => (
-                    <option key={cur} value={cur}>
-                      {cur}
-                    </option>
-                  ))}
-                </select>
+                <FormField htmlFor="company-currency" label={isAr ? 'العملة الافتراضية' : 'Default Currency'}>
+                  <StyledSelect
+                    id="company-currency"
+                    disabled={!canManage}
+                    value={currency}
+                    onChange={(e) => setCurrency(e.target.value)}
+                  >
+                    {GCC_CURRENCIES.map((cur) => (
+                      <option key={cur} value={cur}>
+                        {cur}
+                      </option>
+                    ))}
+                  </StyledSelect>
+                </FormField>
               </GridItem>
 
               <GridItem colSpan={12} mdColSpan={3}>
@@ -479,20 +482,18 @@ export function SettingsPage(): React.JSX.Element {
               </GridItem>
 
               <GridItem colSpan={12} mdColSpan={6} className="flex items-end">
-                <label className="flex items-center gap-2.5 rounded-brand border border-edge-subtle bg-surface-muted/40 px-3.5 py-2.5 text-sm cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={hijriEnabled}
-                    disabled={!canManage}
-                    onChange={(e) => setHijriEnabled(e.target.checked)}
-                    className="h-4 w-4 accent-brand-primary"
-                  />
-                  <span>
-                    {isAr
-                      ? 'تفعيل عرض التاريخ الهجري بجانب الميلادي في الفواتير والتقارير'
-                      : 'Enable Hijri calendar alongside Gregorian dates on invoices'}
-                  </span>
-                </label>
+                <SwitchCard
+                  className="w-full"
+                  title={isAr ? 'تفعيل التقويم الهجري' : 'Enable Hijri Calendar'}
+                  description={
+                    isAr
+                      ? 'عرض التاريخ الهجري بجانب الميلادي في الفواتير والتقارير'
+                      : 'Show Hijri dates alongside Gregorian dates on invoices & reports'
+                  }
+                  checked={hijriEnabled}
+                  disabled={!canManage}
+                  onCheckedChange={setHijriEnabled}
+                />
               </GridItem>
             </Grid>
           </SectionCard>
@@ -508,30 +509,22 @@ export function SettingsPage(): React.JSX.Element {
           >
             <Grid cols={12} gap="md">
               <GridItem colSpan={12} mdColSpan={7}>
-                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-edge-subtle bg-surface-muted/40 p-4 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={allowNegativeStock}
-                    disabled={!canManage}
-                    onChange={(e) => setAllowNegativeStock(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 accent-brand-primary"
-                  />
-                  <div className="space-y-1 text-start">
-                    <div className="flex items-center gap-2 font-semibold text-ink-primary">
-                      <Boxes className="h-4 w-4 text-brand-primary" />
-                      <span>
-                        {isAr
-                          ? 'السماح بالبيع عند نفاد المخزون (الرصيد السالب)'
-                          : 'Allow selling when out of stock (Negative Stock)'}
-                      </span>
-                    </div>
-                    <p className="text-xs leading-relaxed text-ink-secondary">
-                      {isAr
-                        ? 'مغلق افتراضياً لحماية دقة التكلفة والمخزون. عند التفعيل يُسمح بإصدار الفواتير حتى مع نفاد الكمية وتُصحّح التكلفة تلقائياً عند التوريد اللاحق.'
-                        : 'Disabled by default for strict stock control. When enabled, sales may proceed below zero and average cost recovers cleanly on the next stock receipt.'}
-                    </p>
-                  </div>
-                </label>
+                <SwitchCard
+                  icon={<Boxes className="h-4 w-4" />}
+                  title={
+                    isAr
+                      ? 'السماح بالبيع عند نفاد المخزون (الرصيد السالب)'
+                      : 'Allow selling when out of stock (Negative Stock)'
+                  }
+                  description={
+                    isAr
+                      ? 'مغلق افتراضياً لحماية دقة التكلفة والمخزون. عند التفعيل يُسمح بإصدار الفواتير حتى مع نفاد الكمية وتُصحّح التكلفة تلقائياً عند التوريد اللاحق.'
+                      : 'Disabled by default for strict stock control. When enabled, sales may proceed below zero and average cost recovers cleanly on the next stock receipt.'
+                  }
+                  checked={allowNegativeStock}
+                  disabled={!canManage}
+                  onCheckedChange={setAllowNegativeStock}
+                />
               </GridItem>
 
               <GridItem colSpan={12} mdColSpan={5}>

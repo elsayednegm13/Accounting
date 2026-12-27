@@ -71,6 +71,7 @@ import {
   type CostCenterDto,
   type InvoiceDto,
   type ItemDto,
+  type PaginationMeta,
   type PaymentDto,
   type TreasuryAccountDto,
 } from '../../lib/api';
@@ -93,6 +94,9 @@ export function InvoicesPage(): React.JSX.Element {
   const canPay = hasPermission('operations.payments.manage') && !isReadOnly;
 
   const [invoices, setInvoices] = React.useState<InvoiceDto[]>([]);
+  const [meta, setMeta] = React.useState<PaginationMeta | null>(null);
+  const [page, setPage] = React.useState(1);
+  const [perPage, setPerPage] = React.useState(15);
   const [contacts, setContacts] = React.useState<ContactDto[]>([]);
   const [items, setItems] = React.useState<ItemDto[]>([]);
   const [treasuries, setTreasuries] = React.useState<TreasuryAccountDto[]>([]);
@@ -132,31 +136,37 @@ export function InvoicesPage(): React.JSX.Element {
     setLoading(true);
     try {
       const [invRes, contRes, itemRes] = await Promise.all([
-        tenantApi.listInvoices(),
+        tenantApi.listInvoices({
+          document_type: filterDocType === 'all' ? undefined : filterDocType,
+          page,
+          per_page: perPage,
+        }),
         tenantApi.listContacts({ type: 'customer' }),
         tenantApi.listItems(),
       ]);
       setInvoices(invRes.invoices);
+      setMeta(invRes.meta ?? null);
       setContacts(contRes.contacts);
       setItems(itemRes.items);
+      setLoading(false);
 
       if (hasPermission('accounting.view') && hasFeature('accounting_core')) {
-        const [trRes, ccRes] = await Promise.all([
+        void Promise.all([
           tenantApi.listTreasuries().catch(() => ({ treasuries: [] })),
           tenantApi.listCostCenters({ is_active: true }).catch(() => ({ cost_centers: [] })),
-        ]);
-        setTreasuries(trRes.treasuries);
-        setCostCenters(ccRes.cost_centers);
-        if (trRes.treasuries[0]) {
-          setPayTreasuryId((prev) => prev || trRes.treasuries[0]!.id);
-        }
+        ]).then(([trRes, ccRes]) => {
+          setTreasuries(trRes.treasuries);
+          setCostCenters(ccRes.cost_centers);
+          if (trRes.treasuries[0]) {
+            setPayTreasuryId((prev) => prev || trRes.treasuries[0]!.id);
+          }
+        });
       }
     } catch (err) {
       notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل الفواتير' : 'Failed to load invoices');
-    } finally {
       setLoading(false);
     }
-  }, [hasFeature, hasPermission, isAr]);
+  }, [filterDocType, page, perPage, hasFeature, hasPermission, isAr]);
 
   React.useEffect(() => {
     void loadAll();
@@ -502,6 +512,23 @@ export function InvoicesPage(): React.JSX.Element {
             getRowKey={(r) => r.id}
             loading={loading}
             searchPlaceholder={isAr ? 'ابحث برقم الفاتورة أو اسم العميل...' : 'Search by invoice # or customer...'}
+            serverPagination={
+              meta
+                ? {
+                    page: meta.current_page,
+                    perPage: meta.per_page,
+                    total: meta.total,
+                    lastPage: meta.last_page,
+                    from: meta.from,
+                    to: meta.to,
+                    onPageChange: (next) => setPage(next),
+                    onPerPageChange: (nextSize) => {
+                      setPerPage(nextSize);
+                      setPage(1);
+                    },
+                  }
+                : undefined
+            }
             onRowClick={(r) => void openInvoiceDetail(r)}
           />
         )}

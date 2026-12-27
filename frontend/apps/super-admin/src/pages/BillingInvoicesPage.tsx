@@ -21,6 +21,7 @@ import {
   Button,
   DataTable,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -28,6 +29,7 @@ import {
   DialogTitle,
   DocumentPreviewCard,
   FinancialAmount,
+  FormField,
   Grid,
   GridItem,
   Input,
@@ -43,6 +45,8 @@ import {
   SheetHeader,
   SheetTitle,
   StaggerGrid,
+  StyledSelect,
+  SwitchCard,
   Textarea,
   useAccountingUi,
   type DataTableColumn,
@@ -50,6 +54,7 @@ import {
 import {
   asGccCurrency,
   superAdminApi,
+  type PaginationMeta,
   type PlanRecord,
   type PlatformInvoiceRecord,
   type PlatformInvoiceStatus,
@@ -84,6 +89,9 @@ export function BillingInvoicesPage(): React.JSX.Element {
 
   const [loading, setLoading] = React.useState(true);
   const [invoices, setInvoices] = React.useState<PlatformInvoiceRecord[]>([]);
+  const [meta, setMeta] = React.useState<PaginationMeta | null>(null);
+  const [page, setPage] = React.useState(1);
+  const [perPage, setPerPage] = React.useState(15);
   const [summary, setSummary] = React.useState<PlatformInvoicesSummary | null>(null);
   const [tenants, setTenants] = React.useState<TenantRecord[]>([]);
   const [plans, setPlans] = React.useState<PlanRecord[]>([]);
@@ -115,15 +123,21 @@ export function BillingInvoicesPage(): React.JSX.Element {
   const [payMethod, setPayMethod] = React.useState('bank_transfer');
   const [payReference, setPayReference] = React.useState('');
 
-  const loadAll = React.useCallback(async (): Promise<void> => {
+  const loadAll = React.useCallback(async (bypassCache = false): Promise<void> => {
     setLoading(true);
     try {
       const [invRes, tenRes, planRes] = await Promise.all([
-        superAdminApi.listInvoices(statusFilter ? { status: statusFilter } : undefined),
-        superAdminApi.listTenants(),
+        superAdminApi.listInvoices({
+          status: statusFilter || undefined,
+          page,
+          per_page: perPage,
+          bypassCache,
+        }),
+        superAdminApi.listTenants({ per_page: 100 }),
         superAdminApi.listPlans(),
       ]);
       setInvoices(invRes.invoices);
+      setMeta(invRes.meta ?? null);
       setSummary(invRes.summary);
       setTenants(tenRes.tenants);
       setPlans(planRes.plans);
@@ -132,7 +146,7 @@ export function BillingInvoicesPage(): React.JSX.Element {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, isAr]);
+  }, [statusFilter, page, perPage, isAr]);
 
   React.useEffect(() => {
     void loadAll();
@@ -373,7 +387,7 @@ export function BillingInvoicesPage(): React.JSX.Element {
         }
         actions={
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => void loadAll()} loading={loading}>
+            <Button variant="outline" size="sm" onClick={() => void loadAll(true)} loading={loading}>
               <RefreshCw className="h-3.5 w-3.5" />
               {isAr ? 'تحديث' : 'Refresh'}
             </Button>
@@ -430,18 +444,22 @@ export function BillingInvoicesPage(): React.JSX.Element {
       <SectionCard
         title={isAr ? 'سجل فواتير المنصة' : 'Platform Billing Ledger'}
         headerAction={
-          <select
+          <StyledSelect
+            size="sm"
+            wrapperClassName="w-44"
             aria-label={isAr ? 'تصفية حسب الحالة' : 'Filter by status'}
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-9 rounded-brand border border-border-default bg-surface-card px-3 text-xs text-ink-primary"
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
           >
             <option value="">{isAr ? 'جميع الحالات' : 'All Statuses'}</option>
             <option value="issued">{isAr ? 'صادرة بانتظار السداد' : 'Issued'}</option>
             <option value="paid">{isAr ? 'مدفوعة' : 'Paid'}</option>
             <option value="overdue">{isAr ? 'متأخرة السداد' : 'Overdue'}</option>
             <option value="void">{isAr ? 'ملغاة' : 'Void'}</option>
-          </select>
+          </StyledSelect>
         }
       >
         <DataTable
@@ -450,12 +468,29 @@ export function BillingInvoicesPage(): React.JSX.Element {
           getRowKey={(r) => r.id}
           loading={loading}
           emptyTitle={isAr ? 'لا توجد فواتير صادرة بعد' : 'No invoices issued yet'}
+          serverPagination={
+            meta
+              ? {
+                  page: meta.current_page,
+                  perPage: meta.per_page,
+                  total: meta.total,
+                  lastPage: meta.last_page,
+                  from: meta.from,
+                  to: meta.to,
+                  onPageChange: (next) => setPage(next),
+                  onPerPageChange: (nextSize) => {
+                    setPerPage(nextSize);
+                    setPage(1);
+                  },
+                }
+              : undefined
+          }
         />
       </SectionCard>
 
       {/* Issue New Platform Invoice Dialog */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent size="lg">
           <DialogHeader>
             <DialogTitle>{isAr ? 'إصدار فاتورة جديدة لشركة' : 'Issue New Company Invoice'}</DialogTitle>
             <DialogDescription>
@@ -465,215 +500,217 @@ export function BillingInvoicesPage(): React.JSX.Element {
             </DialogDescription>
           </DialogHeader>
 
-          <form id="sa-create-invoice-form" onSubmit={(e) => void handleCreateInvoice(e)} className="space-y-4">
-            <Grid cols={12} gap="md">
-              <GridItem colSpan={12} smColSpan={6}>
-                <Label htmlFor="inv-tenant">{isAr ? 'الشركة المستفيدة' : 'Target Company'}</Label>
-                <select
-                  id="inv-tenant"
-                  required
-                  value={formTenantId}
-                  onChange={(e) => setFormTenantId(e.target.value)}
-                  className="mt-1 flex h-10 w-full rounded-brand border border-border-default bg-surface-card px-3 text-sm text-ink-primary"
-                >
-                  <option value="">{isAr ? 'اختر الشركة...' : 'Select company...'}</option>
-                  {tenants.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name} ({t.slug})
-                    </option>
-                  ))}
-                </select>
-              </GridItem>
-
-              <GridItem colSpan={12} smColSpan={6}>
-                <Label htmlFor="inv-plan">{isAr ? 'الباقة المرجعية (اختياري)' : 'Reference Plan (Optional)'}</Label>
-                <select
-                  id="inv-plan"
-                  value={formPlanId}
-                  onChange={(e) => handlePlanChange(e.target.value)}
-                  className="mt-1 flex h-10 w-full rounded-brand border border-border-default bg-surface-card px-3 text-sm text-ink-primary"
-                >
-                  <option value="">{isAr ? 'بنود مخصصة' : 'Custom Line Items'}</option>
-                  {plans.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {isAr ? p.name_ar : p.name_en}
-                    </option>
-                  ))}
-                </select>
-              </GridItem>
-
-              <GridItem colSpan={12} smColSpan={6}>
-                <Label htmlFor="inv-email">
-                  {isAr ? 'البريد المستلم (يُترك فارغاً لاستخدام بريد مالك الشركة)' : 'Recipient Email (blank = company owner)'}
-                </Label>
-                <Input
-                  id="inv-email"
-                  type="email"
-                  value={formRecipientEmail}
-                  onChange={(e) => setFormRecipientEmail(e.target.value)}
-                  placeholder="billing@company.com"
-                  className="mt-1"
-                />
-              </GridItem>
-
-              <GridItem colSpan={12} smColSpan={6}>
-                <Label htmlFor="inv-due">{isAr ? 'تاريخ الاستحقاق' : 'Due Date'}</Label>
-                <Input
-                  id="inv-due"
-                  type="date"
-                  required
-                  value={formDueDate}
-                  onChange={(e) => setFormDueDate(e.target.value)}
-                  className="mt-1"
-                />
-              </GridItem>
-            </Grid>
-
-            {/* Line Items */}
-            <div className="space-y-2 rounded-xl border border-border-default bg-surface-muted/40 p-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-ink-primary">
-                  {isAr ? 'بنود الفاتورة' : 'Invoice Line Items'}
-                </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    setFormLines((prev) => [
-                      ...prev,
-                      {
-                        id: String(Date.now()),
-                        description_ar: '',
-                        description_en: '',
-                        quantity: '1',
-                        unit_price: '0',
-                      },
-                    ])
-                  }
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  {isAr ? 'إضافة بند' : 'Add Line'}
-                </Button>
-              </div>
-
-              {formLines.map((line, index) => (
-                <div key={line.id} className="grid grid-cols-12 items-end gap-2">
-                  <div className="col-span-6">
-                    <Label className="text-[11px]">{isAr ? 'وصف البند' : 'Description'}</Label>
-                    <Input
+          <form
+            id="sa-create-invoice-form"
+            onSubmit={(e) => void handleCreateInvoice(e)}
+            className="flex min-h-0 flex-1 flex-col overflow-hidden"
+          >
+            <DialogBody>
+              <Grid cols={12} gap="md">
+                <GridItem colSpan={12} smColSpan={6}>
+                  <FormField htmlFor="inv-tenant" required label={isAr ? 'الشركة المستفيدة' : 'Target Company'}>
+                    <StyledSelect
+                      id="inv-tenant"
                       required
-                      value={line.description_ar}
-                      onChange={(e) =>
-                        setFormLines((prev) =>
-                          prev.map((l, i) =>
-                            i === index
-                              ? { ...l, description_ar: e.target.value, description_en: e.target.value }
-                              : l
-                          )
-                        )
-                      }
-                      placeholder={isAr ? 'مثال: اشتراك باقة الأعمال' : 'e.g., Business Plan Subscription'}
-                    />
-                  </div>
-                  <div className="col-span-2">
-                    <Label className="text-[11px]">{isAr ? 'الكمية' : 'Qty'}</Label>
-                    <Input
-                      type="number"
-                      step="1"
-                      min="1"
-                      required
-                      value={line.quantity}
-                      onChange={(e) =>
-                        setFormLines((prev) =>
-                          prev.map((l, i) => (i === index ? { ...l, quantity: e.target.value } : l))
-                        )
-                      }
-                      className="tabular-nums"
-                    />
-                  </div>
-                  <div className="col-span-3">
-                    <Label className="text-[11px]">{isAr ? 'السعر' : 'Unit Price'}</Label>
-                    <Input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      required
-                      value={line.unit_price}
-                      onChange={(e) =>
-                        setFormLines((prev) =>
-                          prev.map((l, i) => (i === index ? { ...l, unit_price: e.target.value } : l))
-                        )
-                      }
-                      className="tabular-nums"
-                    />
-                  </div>
-                  <div className="col-span-1 flex justify-end">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      disabled={formLines.length === 1}
-                      onClick={() => setFormLines((prev) => prev.filter((_, i) => i !== index))}
-                      aria-label={isAr ? 'حذف البند' : 'Remove line'}
+                      value={formTenantId}
+                      onChange={(e) => setFormTenantId(e.target.value)}
                     >
-                      <Trash2 className="h-4 w-4 text-rose-500" />
-                    </Button>
+                      <option value="">{isAr ? 'اختر الشركة...' : 'Select company...'}</option>
+                      {tenants.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} ({t.slug})
+                        </option>
+                      ))}
+                    </StyledSelect>
+                  </FormField>
+                </GridItem>
+
+                <GridItem colSpan={12} smColSpan={6}>
+                  <FormField htmlFor="inv-plan" label={isAr ? 'الباقة المرجعية (اختياري)' : 'Reference Plan (Optional)'}>
+                    <StyledSelect
+                      id="inv-plan"
+                      value={formPlanId}
+                      onChange={(e) => handlePlanChange(e.target.value)}
+                    >
+                      <option value="">{isAr ? 'بنود مخصصة' : 'Custom Line Items'}</option>
+                      {plans.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {isAr ? p.name_ar : p.name_en}
+                        </option>
+                      ))}
+                    </StyledSelect>
+                  </FormField>
+                </GridItem>
+
+                <GridItem colSpan={12} smColSpan={6}>
+                  <FormField
+                    htmlFor="inv-email"
+                    label={isAr ? 'البريد المستلم (اختياري)' : 'Recipient Email (Optional)'}
+                    hint={isAr ? 'يُترك فارغاً لاستخدام بريد مالك الشركة' : 'Leave blank to use company owner email'}
+                  >
+                    <Input
+                      id="inv-email"
+                      type="email"
+                      dir="ltr"
+                      value={formRecipientEmail}
+                      onChange={(e) => setFormRecipientEmail(e.target.value)}
+                      placeholder="billing@company.com"
+                    />
+                  </FormField>
+                </GridItem>
+
+                <GridItem colSpan={12} smColSpan={6}>
+                  <FormField htmlFor="inv-due" required label={isAr ? 'تاريخ الاستحقاق' : 'Due Date'}>
+                    <Input
+                      id="inv-due"
+                      type="date"
+                      required
+                      value={formDueDate}
+                      onChange={(e) => setFormDueDate(e.target.value)}
+                    />
+                  </FormField>
+                </GridItem>
+              </Grid>
+
+              {/* Line Items */}
+              <div className="space-y-3 rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-900/50">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-ink-primary">
+                    {isAr ? 'بنود الفاتورة' : 'Invoice Line Items'}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setFormLines((prev) => [
+                        ...prev,
+                        {
+                          id: String(Date.now()),
+                          description_ar: '',
+                          description_en: '',
+                          quantity: '1',
+                          unit_price: '0',
+                        },
+                      ])
+                    }
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {isAr ? 'إضافة بند' : 'Add Line'}
+                  </Button>
+                </div>
+
+                {formLines.map((line, index) => (
+                  <div key={line.id} className="grid grid-cols-12 items-end gap-2">
+                    <div className="col-span-6">
+                      <Label className="text-[11px]">{isAr ? 'وصف البند' : 'Description'}</Label>
+                      <Input
+                        required
+                        value={line.description_ar}
+                        onChange={(e) =>
+                          setFormLines((prev) =>
+                            prev.map((l, i) =>
+                              i === index
+                                ? { ...l, description_ar: e.target.value, description_en: e.target.value }
+                                : l
+                            )
+                          )
+                        }
+                        placeholder={isAr ? 'مثال: اشتراك باقة الأعمال' : 'e.g., Business Plan Subscription'}
+                      />
+                    </div>
+                    <div className="col-span-2">
+                      <Label className="text-[11px]">{isAr ? 'الكمية' : 'Qty'}</Label>
+                      <Input
+                        type="number"
+                        step="1"
+                        min="1"
+                        required
+                        value={line.quantity}
+                        onChange={(e) =>
+                          setFormLines((prev) =>
+                            prev.map((l, i) => (i === index ? { ...l, quantity: e.target.value } : l))
+                          )
+                        }
+                        className="tabular-nums"
+                      />
+                    </div>
+                    <div className="col-span-3">
+                      <Label className="text-[11px]">{isAr ? 'السعر' : 'Unit Price'}</Label>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        required
+                        value={line.unit_price}
+                        onChange={(e) =>
+                          setFormLines((prev) =>
+                            prev.map((l, i) => (i === index ? { ...l, unit_price: e.target.value } : l))
+                          )
+                        }
+                        className="tabular-nums"
+                      />
+                    </div>
+                    <div className="col-span-1 flex justify-end">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        disabled={formLines.length === 1}
+                        onClick={() => setFormLines((prev) => prev.filter((_, i) => i !== index))}
+                        aria-label={isAr ? 'حذف البند' : 'Remove line'}
+                      >
+                        <Trash2 className="h-4 w-4 text-rose-500" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+
+                {/* Exact live decimal.js summary */}
+                <div className="mt-3 space-y-1.5 border-t border-slate-200/80 pt-3 text-xs dark:border-slate-800">
+                  <div className="flex justify-between text-ink-secondary">
+                    <span>{isAr ? 'المبلغ قبل الضريبة' : 'Subtotal'}</span>
+                    <FinancialAmount amount={liveTotals.subtotal} currency="SAR" locale={amountLocale} />
+                  </div>
+                  <div className="flex justify-between text-ink-secondary">
+                    <span>{isAr ? 'ضريبة القيمة المضافة (15%)' : 'VAT (15%)'}</span>
+                    <FinancialAmount amount={liveTotals.taxAmount} currency="SAR" locale={amountLocale} />
+                  </div>
+                  <div className="flex justify-between text-sm font-bold text-ink-primary">
+                    <span>{isAr ? 'الإجمالي المستحق' : 'Grand Total'}</span>
+                    <FinancialAmount amount={liveTotals.total} currency="SAR" locale={amountLocale} />
                   </div>
                 </div>
-              ))}
-
-              {/* Exact live decimal.js summary */}
-              <div className="mt-3 space-y-1 border-t border-border-default pt-3 text-xs">
-                <div className="flex justify-between text-ink-secondary">
-                  <span>{isAr ? 'المبلغ قبل الضريبة' : 'Subtotal'}</span>
-                  <FinancialAmount amount={liveTotals.subtotal} currency="SAR" locale={amountLocale} />
-                </div>
-                <div className="flex justify-between text-ink-secondary">
-                  <span>{isAr ? 'ضريبة القيمة المضافة (15%)' : 'VAT (15%)'}</span>
-                  <FinancialAmount amount={liveTotals.taxAmount} currency="SAR" locale={amountLocale} />
-                </div>
-                <div className="flex justify-between text-sm font-bold text-ink-primary">
-                  <span>{isAr ? 'الإجمالي المستحق' : 'Grand Total'}</span>
-                  <FinancialAmount amount={liveTotals.total} currency="SAR" locale={amountLocale} />
-                </div>
               </div>
-            </div>
 
-            <div>
-              <Label htmlFor="inv-notes">{isAr ? 'ملاحظات الفاتورة' : 'Invoice Notes'}</Label>
-              <Textarea
-                id="inv-notes"
-                rows={2}
-                value={formNotesAr}
-                onChange={(e) => setFormNotesAr(e.target.value)}
-                className="mt-1"
-              />
-            </div>
+              <FormField htmlFor="inv-notes" label={isAr ? 'ملاحظات الفاتورة' : 'Invoice Notes'}>
+                <Textarea
+                  id="inv-notes"
+                  rows={2}
+                  value={formNotesAr}
+                  onChange={(e) => setFormNotesAr(e.target.value)}
+                />
+              </FormField>
 
-            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-brand-primary/20 bg-brand-primary-soft/40 p-3 text-sm font-medium text-ink-primary">
-              <input
-                type="checkbox"
+              <SwitchCard
+                icon={<Mail className="h-4 w-4" />}
+                title={isAr ? 'إرسال فوري بالبريد الإلكتروني' : 'Email Invoice Immediately'}
+                description={isAr ? 'إرسال نسخة من الفاتورة لبريد الشركة فور الإصدار' : 'Send invoice copy to company email upon issuance'}
                 checked={formSendEmail}
-                onChange={(e) => setFormSendEmail(e.target.checked)}
-                className="h-4 w-4 rounded accent-brand-primary"
+                onCheckedChange={setFormSendEmail}
               />
-              <Mail className="h-4 w-4 text-brand-primary" />
-              {isAr
-                ? 'إرسال فوري بالبريد الإلكتروني للشركة فور الإصدار'
-                : 'Email invoice immediately to company upon issuance'}
-            </label>
-          </form>
+            </DialogBody>
 
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setCreateOpen(false)}>
-              {isAr ? 'إلغاء' : 'Cancel'}
-            </Button>
-            <Button type="submit" form="sa-create-invoice-form" variant="primary" loading={creating}>
-              <Receipt className="h-4 w-4" />
-              {isAr ? 'إصدار الفاتورة' : 'Issue Invoice'}
-            </Button>
-          </DialogFooter>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+                {isAr ? 'إلغاء' : 'Cancel'}
+              </Button>
+              <Button type="submit" variant="primary" loading={creating}>
+                <Receipt className="h-4 w-4" />
+                {isAr ? 'إصدار الفاتورة' : 'Issue Invoice'}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
 
@@ -891,48 +928,51 @@ export function BillingInvoicesPage(): React.JSX.Element {
 
       {/* Mark Paid Dialog */}
       <Dialog open={payDialogOpen} onOpenChange={setPayDialogOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent size="sm">
           <DialogHeader>
             <DialogTitle>{isAr ? 'توثيق سداد الفاتورة' : 'Record Invoice Payment'}</DialogTitle>
             <DialogDescription>
               {selectedInvoice?.invoice_number}
             </DialogDescription>
           </DialogHeader>
-          <form id="sa-mark-paid-form" onSubmit={(e) => void handleMarkPaid(e)} className="space-y-3">
-            <div>
-              <Label htmlFor="pay-method">{isAr ? 'وسيلة التحصيل' : 'Payment Method'}</Label>
-              <select
-                id="pay-method"
-                value={payMethod}
-                onChange={(e) => setPayMethod(e.target.value)}
-                className="mt-1 flex h-10 w-full rounded-brand border border-border-default bg-surface-card px-3 text-sm text-ink-primary"
-              >
-                <option value="bank_transfer">{isAr ? 'تحويل بنكي' : 'Bank Transfer'}</option>
-                <option value="moyasar">{isAr ? 'مُيسّر (مدى / بطاقة)' : 'Moyasar'}</option>
-                <option value="tap">{isAr ? 'تاب للمدفوعات' : 'Tap Payments'}</option>
-                <option value="stripe">{isAr ? 'سترايب' : 'Stripe'}</option>
-                <option value="paytabs">{isAr ? 'باي تابس' : 'PayTabs'}</option>
-              </select>
-            </div>
-            <div>
-              <Label htmlFor="pay-ref">{isAr ? 'رقم المرجع البنكي / العملية' : 'Payment Reference'}</Label>
-              <Input
-                id="pay-ref"
-                value={payReference}
-                onChange={(e) => setPayReference(e.target.value)}
-                placeholder="TRX-2026-8841"
-                className="mt-1"
-              />
-            </div>
+          <form
+            id="sa-mark-paid-form"
+            onSubmit={(e) => void handleMarkPaid(e)}
+            className="flex min-h-0 flex-1 flex-col overflow-hidden"
+          >
+            <DialogBody>
+              <FormField htmlFor="pay-method" label={isAr ? 'وسيلة التحصيل' : 'Payment Method'}>
+                <StyledSelect
+                  id="pay-method"
+                  value={payMethod}
+                  onChange={(e) => setPayMethod(e.target.value)}
+                >
+                  <option value="bank_transfer">{isAr ? 'تحويل بنكي' : 'Bank Transfer'}</option>
+                  <option value="moyasar">{isAr ? 'مُيسّر (مدى / بطاقة)' : 'Moyasar'}</option>
+                  <option value="tap">{isAr ? 'تاب للمدفوعات' : 'Tap Payments'}</option>
+                  <option value="stripe">{isAr ? 'سترايب' : 'Stripe'}</option>
+                  <option value="paytabs">{isAr ? 'باي تابس' : 'PayTabs'}</option>
+                </StyledSelect>
+              </FormField>
+              <FormField htmlFor="pay-ref" label={isAr ? 'رقم المرجع البنكي / العملية' : 'Payment Reference'}>
+                <Input
+                  id="pay-ref"
+                  dir="ltr"
+                  value={payReference}
+                  onChange={(e) => setPayReference(e.target.value)}
+                  placeholder="TRX-2026-8841"
+                />
+              </FormField>
+            </DialogBody>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setPayDialogOpen(false)}>
+                {isAr ? 'إلغاء' : 'Cancel'}
+              </Button>
+              <Button type="submit" variant="primary" loading={actionLoading === 'paid'}>
+                {isAr ? 'تأكيد السداد' : 'Confirm Payment'}
+              </Button>
+            </DialogFooter>
           </form>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setPayDialogOpen(false)}>
-              {isAr ? 'إلغاء' : 'Cancel'}
-            </Button>
-            <Button type="submit" form="sa-mark-paid-form" variant="primary" loading={actionLoading === 'paid'}>
-              {isAr ? 'تأكيد السداد' : 'Confirm Payment'}
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

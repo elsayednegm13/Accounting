@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\Operations\ExpenseService;
 use App\Services\TenantHub\TenantFileService;
 use App\Services\TenantHub\TenantRbacService;
+use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -64,7 +65,12 @@ class ExpenseController extends Controller
             });
         }
 
-        return ApiResponse::success(['expenses' => $query->get()], 'Expenses loaded.');
+        $paged = ApiPaginator::paginate($query, $request);
+
+        return ApiResponse::success([
+            'expenses' => $paged['items'],
+            'meta' => $paged['meta'],
+        ], 'Expenses loaded.');
     }
 
     public function store(Request $request): JsonResponse

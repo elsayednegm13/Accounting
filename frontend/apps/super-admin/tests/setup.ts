@@ -1,4 +1,10 @@
 import '@testing-library/jest-dom/vitest';
+import { afterEach } from 'vitest';
+import { clearSuperAdminApiCache } from '../src/lib/api';
+
+afterEach(() => {
+  clearSuperAdminApiCache();
+});
 
 if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
   Object.defineProperty(window, 'matchMedia', {

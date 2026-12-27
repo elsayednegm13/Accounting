@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\Operations\InvoiceService;
 use App\Services\Operations\ZatcaQrService;
 use App\Services\TenantHub\TenantRbacService;
+use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -62,7 +63,12 @@ class InvoiceController extends Controller
             });
         }
 
-        return ApiResponse::success(['invoices' => $query->get()], 'Invoices loaded.');
+        $paged = ApiPaginator::paginate($query, $request);
+
+        return ApiResponse::success([
+            'invoices' => $paged['items'],
+            'meta' => $paged['meta'],
+        ], 'Invoices loaded.');
     }
 
     public function store(Request $request): JsonResponse

@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\PurchaseReturn;
 use App\Models\User;
 use App\Services\Purchasing\PurchaseReturnService;
+use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -38,7 +39,12 @@ class PurchaseReturnController extends Controller
             $query->where('branch_id', (string) $request->query('branch_id'));
         }
 
-        return ApiResponse::success(['returns' => $query->get()], 'Purchase returns loaded.');
+        $paged = ApiPaginator::paginate($query, $request);
+
+        return ApiResponse::success([
+            'returns' => $paged['items'],
+            'meta' => $paged['meta'],
+        ], 'Purchase returns loaded.');
     }
 
     public function store(Request $request): JsonResponse

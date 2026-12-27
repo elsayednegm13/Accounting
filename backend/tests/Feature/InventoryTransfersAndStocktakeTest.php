@@ -297,7 +297,12 @@ it('executes drift-safe stocktake with live sales during count, posts balanced 5
             ['item_id' => $lossItemId, 'quantity' => 2],
         ],
     ], $headers)->assertOk();
-    expect($previewRes->json('data.html'))->toContain('<svg')->toContain('628100009001');
+    expect($previewRes->json('data.html'))
+        ->toContain('<svg')
+        ->toContain('628100009001')
+        ->toContain('1124.14 1256.39')
+        ->toContain('data-currency-symbol="SAR"')
+        ->toContain('height: 8.5mm');
 
     $pdfRes = $this->postJson('/api/v1/tenant/inventory/barcode-labels/pdf', [
         'label_size' => '50x25mm',

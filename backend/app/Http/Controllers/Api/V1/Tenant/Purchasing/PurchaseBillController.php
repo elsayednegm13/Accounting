@@ -11,6 +11,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Purchasing\PurchaseBillService;
 use App\Services\TenantHub\TenantRbacService;
+use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -47,7 +48,12 @@ class PurchaseBillController extends Controller
             $query->where('contact_id', (string) $request->query('contact_id'));
         }
 
-        return ApiResponse::success(['bills' => $query->get()], 'Purchase bills loaded.');
+        $paged = ApiPaginator::paginate($query, $request);
+
+        return ApiResponse::success([
+            'bills' => $paged['items'],
+            'meta' => $paged['meta'],
+        ], 'Purchase bills loaded.');
     }
 
     public function store(Request $request): JsonResponse

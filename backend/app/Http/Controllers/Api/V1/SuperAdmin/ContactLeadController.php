@@ -9,6 +9,7 @@ use App\Models\ContactLead;
 use App\Models\PlatformSubscription;
 use App\Models\SuperAdmin;
 use App\Services\Platform\ContactLeadService;
+use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -47,8 +48,11 @@ class ContactLeadController extends Controller
             });
         }
 
+        $paged = ApiPaginator::paginate($query, $request);
+
         return ApiResponse::success([
-            'leads' => $query->limit(150)->get(),
+            'leads' => $paged['items'],
+            'meta' => $paged['meta'],
         ], 'Contact leads fetched.');
     }
 

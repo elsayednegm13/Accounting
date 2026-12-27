@@ -42,9 +42,9 @@ import { PurchaseOrdersPage } from './pages/purchasing/PurchaseOrdersPage';
 import { PurchaseReturnsPage } from './pages/purchasing/PurchaseReturnsPage';
 
 function ProtectedTenantRoutes(): React.JSX.Element {
-  const { bootstrap, loading } = useTenantAuth();
+  const { bootstrap, authStatus } = useTenantAuth();
 
-  if (loading) {
+  if (authStatus === 'checking') {
     return (
       <div className="flex h-screen items-center justify-center bg-surface-canvas text-sm text-ink-secondary">
         جاري تحميل مساحة الشركة...
@@ -52,7 +52,7 @@ function ProtectedTenantRoutes(): React.JSX.Element {
     );
   }
 
-  if (!bootstrap) {
+  if (authStatus !== 'authenticated' || !bootstrap) {
     return <Navigate to="/login" replace />;
   }
 

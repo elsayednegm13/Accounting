@@ -14,6 +14,7 @@ use App\Models\TaxRate;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Operations\InventoryService;
+use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -67,7 +68,12 @@ class ItemController extends Controller
             });
         }
 
-        return ApiResponse::success(['items' => $query->get()], 'Items loaded.');
+        $paged = ApiPaginator::paginate($query, $request);
+
+        return ApiResponse::success([
+            'items' => $paged['items'],
+            'meta' => $paged['meta'],
+        ], 'Items loaded.');
     }
 
     public function store(Request $request): JsonResponse

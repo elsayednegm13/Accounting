@@ -48,6 +48,11 @@ function safeStorageRemove(key: string): void {
   }
 }
 
+export function getTenantTokenStorageKey(slug?: string): string {
+  const normalized = (slug ?? getActiveTenantSlug()).toLowerCase().trim() || 'default';
+  return `${TENANT_TOKEN_KEY}:${normalized}`;
+}
+
 /**
  * Extract tenant slug from host subdomain (e.g. `ofoq-trading.localhost` or `ofoq-trading.domain.com`).
  */
@@ -89,8 +94,13 @@ export function isSubdomainTenant(): boolean {
 }
 
 export function getActiveTenantSlug(): string {
+  const previousStored = safeStorageGet(TENANT_SLUG_STORAGE_KEY)?.toLowerCase().trim() ?? null;
+
   const fromSubdomain = extractSubdomainSlug();
   if (fromSubdomain) {
+    if (previousStored && previousStored !== fromSubdomain) {
+      safeStorageRemove(TENANT_TOKEN_KEY);
+    }
     return fromSubdomain;
   }
 
@@ -98,14 +108,17 @@ export function getActiveTenantSlug(): string {
     const params = new URLSearchParams(window.location.search);
     const fromQuery = params.get('tenant')?.toLowerCase().trim();
     if (fromQuery && !RESERVED_SUBDOMAINS.has(fromQuery)) {
+      if (previousStored && previousStored !== fromQuery) {
+        // Switching to a different tenant must never inherit an unscoped legacy token
+        safeStorageRemove(TENANT_TOKEN_KEY);
+      }
       safeStorageSet(TENANT_SLUG_STORAGE_KEY, fromQuery);
       return fromQuery;
     }
   }
 
-  const stored = safeStorageGet(TENANT_SLUG_STORAGE_KEY)?.toLowerCase().trim();
-  if (stored && !RESERVED_SUBDOMAINS.has(stored)) {
-    return stored;
+  if (previousStored && !RESERVED_SUBDOMAINS.has(previousStored)) {
+    return previousStored;
   }
 
   return ((import.meta.env.VITE_DEFAULT_TENANT_SLUG as string | undefined) ?? 'ofoq-trading').toLowerCase().trim();
@@ -113,19 +126,53 @@ export function getActiveTenantSlug(): string {
 
 export function setActiveTenantSlug(slug: string): void {
   const normalized = slug.toLowerCase().trim();
-  if (normalized) {
-    safeStorageSet(TENANT_SLUG_STORAGE_KEY, normalized);
+  if (!normalized) {
+    return;
   }
+  const previous = safeStorageGet(TENANT_SLUG_STORAGE_KEY)?.toLowerCase().trim();
+  if (previous && previous !== normalized) {
+    safeStorageRemove(TENANT_TOKEN_KEY);
+  }
+  safeStorageSet(TENANT_SLUG_STORAGE_KEY, normalized);
 }
 
-export function getTenantToken(): string | null {
-  return safeStorageGet(TENANT_TOKEN_KEY);
+/**
+ * Retrieve the Sanctum Bearer token strictly isolated by tenant slug (`tenant_auth_token:{slug}`).
+ * Safely migrates an old unscoped `tenant_auth_token` ONLY if no cross-tenant switch occurred.
+ */
+export function getTenantToken(slug?: string): string | null {
+  const targetSlug = (slug ?? getActiveTenantSlug()).toLowerCase().trim();
+  const scopedKey = getTenantTokenStorageKey(targetSlug);
+  const scopedToken = safeStorageGet(scopedKey);
+  if (scopedToken) {
+    return scopedToken;
+  }
+
+  const legacyToken = safeStorageGet(TENANT_TOKEN_KEY);
+  if (!legacyToken) {
+    return null;
+  }
+
+  // Only migrate legacy unscoped token when the stored slug matches (or was never set)
+  const storedSlug = safeStorageGet(TENANT_SLUG_STORAGE_KEY)?.toLowerCase().trim();
+  if (!storedSlug || storedSlug === targetSlug) {
+    safeStorageSet(scopedKey, legacyToken);
+    safeStorageRemove(TENANT_TOKEN_KEY);
+    return legacyToken;
+  }
+
+  // Cross-tenant mismatch: discard legacy unscoped token to prevent 403 cross-tenant requests
+  safeStorageRemove(TENANT_TOKEN_KEY);
+  return null;
 }
 
-export function setTenantToken(token: string | null): void {
+export function setTenantToken(token: string | null, slug?: string): void {
+  const scopedKey = getTenantTokenStorageKey(slug);
   if (token) {
-    safeStorageSet(TENANT_TOKEN_KEY, token);
+    safeStorageSet(scopedKey, token);
+    safeStorageRemove(TENANT_TOKEN_KEY);
   } else {
+    safeStorageRemove(scopedKey);
     safeStorageRemove(TENANT_TOKEN_KEY);
   }
 }

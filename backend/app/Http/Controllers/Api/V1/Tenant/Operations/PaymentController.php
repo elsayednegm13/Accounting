@@ -7,8 +7,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Payment;
 use App\Models\User;
 use App\Services\Operations\PaymentService;
+use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class PaymentController extends Controller
@@ -52,20 +54,20 @@ class PaymentController extends Controller
             });
         }
 
-        $payments = $query->get();
+        $summaryRows = (clone $query)
+            ->reorder()
+            ->select('direction', DB::raw('COALESCE(SUM(amount), 0) as total_amount'))
+            ->groupBy('direction')
+            ->pluck('total_amount', 'direction');
 
-        $totalInbound = '0.0000';
-        $totalOutbound = '0.0000';
-        foreach ($payments as $p) {
-            if ($p->direction === Payment::DIRECTION_INBOUND) {
-                $totalInbound = bcadd($totalInbound, (string) $p->amount, 4);
-            } else {
-                $totalOutbound = bcadd($totalOutbound, (string) $p->amount, 4);
-            }
-        }
+        $totalInbound = bcadd((string) ($summaryRows[Payment::DIRECTION_INBOUND] ?? '0'), '0', 4);
+        $totalOutbound = bcadd((string) ($summaryRows[Payment::DIRECTION_OUTBOUND] ?? '0'), '0', 4);
+
+        $paged = ApiPaginator::paginate($query, $request);
 
         return ApiResponse::success([
-            'payments' => $payments,
+            'payments' => $paged['items'],
+            'meta' => $paged['meta'],
             'summary' => [
                 'total_inbound' => $totalInbound,
                 'total_outbound' => $totalOutbound,

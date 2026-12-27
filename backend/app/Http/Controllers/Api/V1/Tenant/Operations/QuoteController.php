@@ -9,6 +9,7 @@ use App\Models\Invoice;
 use App\Models\Quote;
 use App\Models\User;
 use App\Services\Operations\QuoteService;
+use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -45,7 +46,12 @@ class QuoteController extends Controller
             });
         }
 
-        return ApiResponse::success(['quotes' => $query->get()], 'Quotes loaded.');
+        $paged = ApiPaginator::paginate($query, $request);
+
+        return ApiResponse::success([
+            'quotes' => $paged['items'],
+            'meta' => $paged['meta'],
+        ], 'Quotes loaded.');
     }
 
     public function store(Request $request): JsonResponse

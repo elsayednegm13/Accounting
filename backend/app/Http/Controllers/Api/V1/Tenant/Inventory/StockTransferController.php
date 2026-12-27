@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\StockTransfer;
 use App\Models\User;
 use App\Services\Inventory\StockTransferService;
+use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -39,7 +40,12 @@ class StockTransferController extends Controller
             });
         }
 
-        return ApiResponse::success(['transfers' => $query->get()], 'Stock transfers loaded.');
+        $paged = ApiPaginator::paginate($query, $request);
+
+        return ApiResponse::success([
+            'transfers' => $paged['items'],
+            'meta' => $paged['meta'],
+        ], 'Stock transfers loaded.');
     }
 
     public function store(Request $request): JsonResponse

@@ -13,11 +13,13 @@ import {
   Button,
   DataTable,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  FormField,
   Grid,
   GridItem,
   Input,
@@ -31,6 +33,8 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
+  StyledSelect,
+  SwitchCard,
   Tabs,
   TabsContent,
   TabsList,
@@ -46,6 +50,7 @@ import {
   type ContactLeadRecord,
   type ContactLeadStatus,
   type ContactLeadType,
+  type PaginationMeta,
   type PlanRecord,
 } from '../lib/api';
 
@@ -78,6 +83,9 @@ export function LeadsInboxPage(): React.JSX.Element {
 
   const [loading, setLoading] = React.useState(true);
   const [leads, setLeads] = React.useState<ContactLeadRecord[]>([]);
+  const [meta, setMeta] = React.useState<PaginationMeta | null>(null);
+  const [page, setPage] = React.useState(1);
+  const [perPage, setPerPage] = React.useState(15);
   const [plans, setPlans] = React.useState<PlanRecord[]>([]);
   const [typeFilter, setTypeFilter] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState('');
@@ -114,18 +122,22 @@ export function LeadsInboxPage(): React.JSX.Element {
     send_email: true,
   });
 
-  const loadAll = React.useCallback(async (): Promise<void> => {
+  const loadAll = React.useCallback(async (bypassCache = false): Promise<void> => {
     setLoading(true);
     try {
       const [leadsRes, cfgRes, plansRes] = await Promise.all([
         superAdminApi.listLeads({
           inquiry_type: typeFilter || undefined,
           status: statusFilter || undefined,
+          page,
+          per_page: perPage,
+          bypassCache,
         }),
         superAdminApi.getContactFormConfig(),
         superAdminApi.listPlans(),
       ]);
       setLeads(leadsRes.leads);
+      setMeta(leadsRes.meta ?? null);
       setFormConfig(cfgRes.config);
       setPlans(plansRes.plans);
     } catch (err) {
@@ -133,7 +145,7 @@ export function LeadsInboxPage(): React.JSX.Element {
     } finally {
       setLoading(false);
     }
-  }, [typeFilter, statusFilter, isAr]);
+  }, [typeFilter, statusFilter, page, perPage, isAr]);
 
   React.useEffect(() => {
     void loadAll();
@@ -305,7 +317,7 @@ export function LeadsInboxPage(): React.JSX.Element {
             : 'Manage website inquiries and quote requests, reply via email, and convert directly to companies and invoices.'
         }
         actions={
-          <Button variant="outline" size="sm" onClick={() => void loadAll()} loading={loading}>
+          <Button variant="outline" size="sm" onClick={() => void loadAll(true)} loading={loading}>
             <RefreshCw className="h-3.5 w-3.5" />
             {isAr ? 'تحديث' : 'Refresh'}
           </Button>
@@ -329,23 +341,31 @@ export function LeadsInboxPage(): React.JSX.Element {
             title={isAr ? 'الطلبات الواردة من الموقع التعريفي' : 'Incoming Website Inquiries'}
             headerAction={
               <div className="flex flex-wrap items-center gap-2">
-                <select
+                <StyledSelect
+                  size="sm"
+                  wrapperClassName="w-40"
                   aria-label={isAr ? 'تصفية حسب النوع' : 'Filter by type'}
                   value={typeFilter}
-                  onChange={(e) => setTypeFilter(e.target.value)}
-                  className="h-9 rounded-brand border border-border-default bg-surface-card px-3 text-xs text-ink-primary"
+                  onChange={(e) => {
+                    setTypeFilter(e.target.value);
+                    setPage(1);
+                  }}
                 >
                   <option value="">{isAr ? 'جميع الأنواع' : 'All Types'}</option>
                   <option value="quote_request">{isAr ? 'طلب عرض سعر' : 'Quote Request'}</option>
                   <option value="sales">{isAr ? 'مبيعات' : 'Sales'}</option>
                   <option value="demo_request">{isAr ? 'طلب عرض توضيحي' : 'Demo Request'}</option>
                   <option value="general">{isAr ? 'تواصل عام' : 'General'}</option>
-                </select>
-                <select
+                </StyledSelect>
+                <StyledSelect
+                  size="sm"
+                  wrapperClassName="w-40"
                   aria-label={isAr ? 'تصفية حسب الحالة' : 'Filter by status'}
                   value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  className="h-9 rounded-brand border border-border-default bg-surface-card px-3 text-xs text-ink-primary"
+                  onChange={(e) => {
+                    setStatusFilter(e.target.value);
+                    setPage(1);
+                  }}
                 >
                   <option value="">{isAr ? 'جميع الحالات' : 'All Statuses'}</option>
                   <option value="new">{isAr ? 'جديد' : 'New'}</option>
@@ -353,7 +373,7 @@ export function LeadsInboxPage(): React.JSX.Element {
                   <option value="quoted">{isAr ? 'تم إرسال العرض' : 'Quoted'}</option>
                   <option value="converted">{isAr ? 'تم التحويل' : 'Converted'}</option>
                   <option value="archived">{isAr ? 'مؤرشف' : 'Archived'}</option>
-                </select>
+                </StyledSelect>
               </div>
             }
           >
@@ -363,6 +383,23 @@ export function LeadsInboxPage(): React.JSX.Element {
               getRowKey={(r) => r.id}
               loading={loading}
               emptyTitle={isAr ? 'لا توجد رسائل أو طلبات عروض أسعار حالياً' : 'No inquiries yet'}
+              serverPagination={
+                meta
+                  ? {
+                      page: meta.current_page,
+                      perPage: meta.per_page,
+                      total: meta.total,
+                      lastPage: meta.last_page,
+                      from: meta.from,
+                      to: meta.to,
+                      onPageChange: (next) => setPage(next),
+                      onPerPageChange: (nextSize) => {
+                        setPerPage(nextSize);
+                        setPage(1);
+                      },
+                    }
+                  : undefined
+              }
             />
           </SectionCard>
         </TabsContent>
@@ -385,20 +422,14 @@ export function LeadsInboxPage(): React.JSX.Element {
                   { key: 'show_employees_field', ar: 'إظهار حقل عدد الموظفين', en: 'Show Employees Count' },
                   { key: 'show_plan_selector', ar: 'إظهار اختيار الباقة المرغوبة', en: 'Show Plan Selector' },
                 ].map((field) => (
-                  <label
+                  <SwitchCard
                     key={field.key}
-                    className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-border-default bg-surface-muted/40 p-3 text-sm text-ink-primary"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={Boolean(formConfig[field.key as keyof ContactFormConfigRecord])}
-                      onChange={(e) =>
-                        setFormConfig((prev) => ({ ...prev, [field.key]: e.target.checked }))
-                      }
-                      className="h-4 w-4 rounded accent-brand-primary"
-                    />
-                    {isAr ? field.ar : field.en}
-                  </label>
+                    title={isAr ? field.ar : field.en}
+                    checked={Boolean(formConfig[field.key as keyof ContactFormConfigRecord])}
+                    onCheckedChange={(checked) =>
+                      setFormConfig((prev) => ({ ...prev, [field.key]: checked }))
+                    }
+                  />
                 ))}
               </div>
 
@@ -579,7 +610,7 @@ export function LeadsInboxPage(): React.JSX.Element {
 
       {/* Convert Lead to Company & Invoice Dialog */}
       <Dialog open={convertOpen} onOpenChange={setConvertOpen}>
-        <DialogContent className="max-w-lg">
+        <DialogContent size="md">
           <DialogHeader>
             <DialogTitle>{isAr ? 'تحويل الطلب إلى شركة وفاتورة اشتراك' : 'Convert Lead to Company & Invoice'}</DialogTitle>
             <DialogDescription>
@@ -588,98 +619,109 @@ export function LeadsInboxPage(): React.JSX.Element {
                 : 'Provisions the company workspace, activates subscription, and issues the invoice automatically.'}
             </DialogDescription>
           </DialogHeader>
-          <form id="sa-convert-lead-form" onSubmit={(e) => void handleConvert(e)} className="space-y-3">
-            <div>
-              <Label htmlFor="conv-company">{isAr ? 'اسم الشركة' : 'Company Name'}</Label>
-              <Input
-                id="conv-company"
-                required
-                value={convertForm.company_name}
-                onChange={(e) => setConvertForm((f) => ({ ...f, company_name: e.target.value }))}
-                className="mt-1"
-              />
-            </div>
-            <div>
-              <Label htmlFor="conv-slug">{isAr ? 'النطاق الفرعي للشركة' : 'Company Subdomain'}</Label>
-              <Input
-                id="conv-slug"
-                required
-                dir="ltr"
-                value={convertForm.slug}
-                onChange={(e) => setConvertForm((f) => ({ ...f, slug: e.target.value }))}
-                placeholder="riyadh-hospitality"
-                className="mt-1 font-mono"
-              />
-              {convertForm.slug !== '' && !slugCheck.valid && (
-                <p className="mt-1 text-xs text-rose-600">
-                  {slugCheck.reason === 'reserved'
-                    ? isAr ? 'هذا النطاق محجوز للنظام ولا يمكن استخدامه.' : 'This subdomain is reserved.'
-                    : isAr ? 'استخدم أحرفاً إنجليزية صغيرة وأرقاماً وشرطة فقط (3-63 حرفاً).' : 'Use lowercase letters, numbers, and hyphens (3-63 chars).'}
-                </p>
-              )}
-            </div>
-            <Grid cols={12} gap="sm">
-              <GridItem colSpan={12} smColSpan={6}>
-                <Label htmlFor="conv-plan">{isAr ? 'الباقة' : 'Plan'}</Label>
-                <select
-                  id="conv-plan"
-                  required
-                  value={convertForm.plan_id}
-                  onChange={(e) => setConvertForm((f) => ({ ...f, plan_id: e.target.value }))}
-                  className="mt-1 flex h-10 w-full rounded-brand border border-border-default bg-surface-card px-3 text-sm text-ink-primary"
-                >
-                  {plans.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {isAr ? p.name_ar : p.name_en}
-                    </option>
-                  ))}
-                </select>
-              </GridItem>
-              <GridItem colSpan={12} smColSpan={6}>
-                <Label htmlFor="conv-cycle">{isAr ? 'الدورة' : 'Cycle'}</Label>
-                <select
-                  id="conv-cycle"
-                  value={convertForm.billing_cycle}
-                  onChange={(e) => setConvertForm((f) => ({ ...f, billing_cycle: e.target.value as 'monthly' | 'yearly' }))}
-                  className="mt-1 flex h-10 w-full rounded-brand border border-border-default bg-surface-card px-3 text-sm text-ink-primary"
-                >
-                  <option value="monthly">{isAr ? 'شهري' : 'Monthly'}</option>
-                  <option value="yearly">{isAr ? 'سنوي' : 'Yearly'}</option>
-                </select>
-              </GridItem>
-              <GridItem colSpan={12} smColSpan={6}>
-                <Label htmlFor="conv-price">{isAr ? 'السعر المتفق عليه (قبل الضريبة)' : 'Agreed Price (Excl. Tax)'}</Label>
+          <form
+            id="sa-convert-lead-form"
+            onSubmit={(e) => void handleConvert(e)}
+            className="flex min-h-0 flex-1 flex-col overflow-hidden"
+          >
+            <DialogBody>
+              <FormField htmlFor="conv-company" required label={isAr ? 'اسم الشركة' : 'Company Name'}>
                 <Input
-                  id="conv-price"
-                  type="number"
-                  step="0.01"
-                  value={convertForm.custom_price}
-                  onChange={(e) => setConvertForm((f) => ({ ...f, custom_price: e.target.value }))}
-                  className="mt-1 tabular-nums"
-                />
-              </GridItem>
-              <GridItem colSpan={12} smColSpan={6}>
-                <Label htmlFor="conv-pass">{isAr ? 'كلمة المرور المبدئية للمالك' : 'Initial Owner Password'}</Label>
-                <Input
-                  id="conv-pass"
-                  type="password"
+                  id="conv-company"
                   required
-                  minLength={8}
-                  value={convertForm.admin_password}
-                  onChange={(e) => setConvertForm((f) => ({ ...f, admin_password: e.target.value }))}
-                  className="mt-1"
+                  value={convertForm.company_name}
+                  onChange={(e) => setConvertForm((f) => ({ ...f, company_name: e.target.value }))}
                 />
-              </GridItem>
-            </Grid>
+              </FormField>
+
+              <FormField
+                htmlFor="conv-slug"
+                required
+                label={isAr ? 'النطاق الفرعي للشركة' : 'Company Subdomain'}
+                error={
+                  convertForm.slug !== '' && !slugCheck.valid
+                    ? slugCheck.reason === 'reserved'
+                      ? isAr ? 'هذا النطاق محجوز للنظام ولا يمكن استخدامه.' : 'This subdomain is reserved.'
+                      : isAr ? 'استخدم أحرفاً إنجليزية صغيرة وأرقاماً وشرطة فقط (3-63 حرفاً).' : 'Use lowercase letters, numbers, and hyphens (3-63 chars).'
+                    : undefined
+                }
+              >
+                <Input
+                  id="conv-slug"
+                  required
+                  dir="ltr"
+                  error={convertForm.slug !== '' && !slugCheck.valid}
+                  value={convertForm.slug}
+                  onChange={(e) => setConvertForm((f) => ({ ...f, slug: e.target.value }))}
+                  placeholder="riyadh-hospitality"
+                  className="font-mono"
+                />
+              </FormField>
+
+              <Grid cols={12} gap="md">
+                <GridItem colSpan={12} smColSpan={6}>
+                  <FormField htmlFor="conv-plan" required label={isAr ? 'الباقة' : 'Plan'}>
+                    <StyledSelect
+                      id="conv-plan"
+                      required
+                      value={convertForm.plan_id}
+                      onChange={(e) => setConvertForm((f) => ({ ...f, plan_id: e.target.value }))}
+                    >
+                      {plans.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {isAr ? p.name_ar : p.name_en}
+                        </option>
+                      ))}
+                    </StyledSelect>
+                  </FormField>
+                </GridItem>
+                <GridItem colSpan={12} smColSpan={6}>
+                  <FormField htmlFor="conv-cycle" label={isAr ? 'الدورة' : 'Cycle'}>
+                    <StyledSelect
+                      id="conv-cycle"
+                      value={convertForm.billing_cycle}
+                      onChange={(e) => setConvertForm((f) => ({ ...f, billing_cycle: e.target.value as 'monthly' | 'yearly' }))}
+                    >
+                      <option value="monthly">{isAr ? 'شهري' : 'Monthly'}</option>
+                      <option value="yearly">{isAr ? 'سنوي' : 'Yearly'}</option>
+                    </StyledSelect>
+                  </FormField>
+                </GridItem>
+                <GridItem colSpan={12} smColSpan={6}>
+                  <FormField htmlFor="conv-price" label={isAr ? 'السعر المتفق عليه (قبل الضريبة)' : 'Agreed Price (Excl. Tax)'}>
+                    <Input
+                      id="conv-price"
+                      type="number"
+                      step="0.01"
+                      value={convertForm.custom_price}
+                      onChange={(e) => setConvertForm((f) => ({ ...f, custom_price: e.target.value }))}
+                      className="tabular-nums"
+                    />
+                  </FormField>
+                </GridItem>
+                <GridItem colSpan={12} smColSpan={6}>
+                  <FormField htmlFor="conv-pass" required label={isAr ? 'كلمة المرور المبدئية للمالك' : 'Initial Owner Password'}>
+                    <Input
+                      id="conv-pass"
+                      type="password"
+                      required
+                      minLength={8}
+                      value={convertForm.admin_password}
+                      onChange={(e) => setConvertForm((f) => ({ ...f, admin_password: e.target.value }))}
+                    />
+                  </FormField>
+                </GridItem>
+              </Grid>
+            </DialogBody>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setConvertOpen(false)}>
+                {isAr ? 'إلغاء' : 'Cancel'}
+              </Button>
+              <Button type="submit" variant="primary" loading={converting}>
+                {isAr ? 'تأكيد التأسيس وإصدار الفاتورة' : 'Confirm & Issue Invoice'}
+              </Button>
+            </DialogFooter>
           </form>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setConvertOpen(false)}>
-              {isAr ? 'إلغاء' : 'Cancel'}
-            </Button>
-            <Button type="submit" form="sa-convert-lead-form" variant="primary" loading={converting}>
-              {isAr ? 'تأكيد التأسيس وإصدار الفاتورة' : 'Confirm & Issue Invoice'}
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

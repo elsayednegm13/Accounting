@@ -18,6 +18,11 @@ export const RESERVED_SUBDOMAINS = new Set([
   'static',
 ]);
 
+export function getPosTokenStorageKey(slug?: string): string {
+  const normalized = (slug ?? getActivePosTenantSlug()).trim().toLowerCase() || 'default';
+  return `${POS_TOKEN_KEY}:${normalized}`;
+}
+
 export function extractSubdomainSlug(hostname: string, baseDomain = 'localhost'): string | null {
   const host = hostname.toLowerCase().trim();
   const base = baseDomain.toLowerCase().trim();
@@ -38,9 +43,13 @@ export function extractSubdomainSlug(hostname: string, baseDomain = 'localhost')
 
 export function getActivePosTenantSlug(): string {
   if (typeof window !== 'undefined') {
+    const previousStored = window.localStorage.getItem(POS_SLUG_KEY)?.trim().toLowerCase() ?? null;
     const params = new URLSearchParams(window.location.search);
     const fromQuery = params.get('tenant')?.trim().toLowerCase();
     if (fromQuery && !RESERVED_SUBDOMAINS.has(fromQuery)) {
+      if (previousStored && previousStored !== fromQuery) {
+        window.localStorage.removeItem(POS_TOKEN_KEY);
+      }
       window.localStorage.setItem(POS_SLUG_KEY, fromQuery);
       return fromQuery;
     }
@@ -48,12 +57,14 @@ export function getActivePosTenantSlug(): string {
     const baseDomain = (import.meta.env.VITE_TENANT_BASE_DOMAIN as string | undefined) ?? 'localhost';
     const fromHost = extractSubdomainSlug(window.location.hostname, baseDomain);
     if (fromHost) {
+      if (previousStored && previousStored !== fromHost) {
+        window.localStorage.removeItem(POS_TOKEN_KEY);
+      }
       return fromHost;
     }
 
-    const stored = window.localStorage.getItem(POS_SLUG_KEY);
-    if (stored) {
-      return stored;
+    if (previousStored) {
+      return previousStored;
     }
   }
 
@@ -62,20 +73,48 @@ export function getActivePosTenantSlug(): string {
 
 export function setPosTenantSlug(slug: string): void {
   if (typeof window !== 'undefined') {
-    window.localStorage.setItem(POS_SLUG_KEY, slug.trim().toLowerCase());
+    const normalized = slug.trim().toLowerCase();
+    const previous = window.localStorage.getItem(POS_SLUG_KEY)?.trim().toLowerCase();
+    if (previous && previous !== normalized) {
+      window.localStorage.removeItem(POS_TOKEN_KEY);
+    }
+    window.localStorage.setItem(POS_SLUG_KEY, normalized);
   }
 }
 
-export function getPosToken(): string | null {
+export function getPosToken(slug?: string): string | null {
   if (typeof window === 'undefined') return null;
-  return window.localStorage.getItem(POS_TOKEN_KEY);
+  const targetSlug = (slug ?? getActivePosTenantSlug()).trim().toLowerCase();
+  const scopedKey = getPosTokenStorageKey(targetSlug);
+  const scoped = window.localStorage.getItem(scopedKey);
+  if (scoped) {
+    return scoped;
+  }
+
+  const legacy = window.localStorage.getItem(POS_TOKEN_KEY);
+  if (!legacy) {
+    return null;
+  }
+
+  const storedSlug = window.localStorage.getItem(POS_SLUG_KEY)?.trim().toLowerCase();
+  if (!storedSlug || storedSlug === targetSlug) {
+    window.localStorage.setItem(scopedKey, legacy);
+    window.localStorage.removeItem(POS_TOKEN_KEY);
+    return legacy;
+  }
+
+  window.localStorage.removeItem(POS_TOKEN_KEY);
+  return null;
 }
 
-export function setPosToken(token: string | null): void {
+export function setPosToken(token: string | null, slug?: string): void {
   if (typeof window === 'undefined') return;
+  const scopedKey = getPosTokenStorageKey(slug);
   if (token) {
-    window.localStorage.setItem(POS_TOKEN_KEY, token);
+    window.localStorage.setItem(scopedKey, token);
+    window.localStorage.removeItem(POS_TOKEN_KEY);
   } else {
+    window.localStorage.removeItem(scopedKey);
     window.localStorage.removeItem(POS_TOKEN_KEY);
   }
 }

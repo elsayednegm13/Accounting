@@ -10,6 +10,7 @@ use App\Models\SupportTicket;
 use App\Models\SupportTicketMessage;
 use App\Models\Tenant;
 use App\Services\Platform\SupportTicketService;
+use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -53,9 +54,12 @@ class SupportTicketController extends Controller
             });
         }
 
-        $tickets = $query->latest('created_at')->get();
+        $paged = ApiPaginator::paginate($query->latest('created_at'), $request);
 
-        return ApiResponse::success(['tickets' => $tickets], 'Support tickets fetched.');
+        return ApiResponse::success([
+            'tickets' => $paged['items'],
+            'meta' => $paged['meta'],
+        ], 'Support tickets fetched.');
     }
 
     public function store(Request $request): JsonResponse

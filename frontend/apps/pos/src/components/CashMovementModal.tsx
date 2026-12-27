@@ -13,6 +13,7 @@ import {
   FinancialAmount,
   Input,
   Label,
+  StyledSelect,
   cn,
   notify,
   useAccountingUi,
@@ -194,13 +195,12 @@ export function CashMovementModal({
 
               <div className="space-y-1.5">
                 <Label required>{isAr ? 'الحساب المقابل' : 'Counter Account'}</Label>
-                <select
+                <StyledSelect
                   aria-label={isAr ? 'الحساب المقابل' : 'Counter Account'}
                   data-testid="cash-movement-account-select"
                   value={counterAccountId}
                   onChange={(e) => setCounterAccountId(e.target.value)}
                   required
-                  className="h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-xs text-ink-primary"
                 >
                   <option value="">{isAr ? 'اختر الحساب...' : 'Select account...'}</option>
                   {counterAccounts.map((acc) => (
@@ -208,7 +208,7 @@ export function CashMovementModal({
                       {acc.code} — {isAr ? acc.name_ar : acc.name_en}
                     </option>
                   ))}
-                </select>
+                </StyledSelect>
               </div>
             </div>
 

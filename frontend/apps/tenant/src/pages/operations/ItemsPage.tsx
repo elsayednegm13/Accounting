@@ -58,6 +58,7 @@ import {
   type ItemCategoryDto,
   type ItemDto,
   type ItemModifierGroupDto,
+  type PaginationMeta,
   type TaxRateDto,
   type TenantBranch,
 } from '../../lib/api';
@@ -194,6 +195,9 @@ export function ItemsPage(): React.JSX.Element {
   const canPrintBarcodes = hasPermission('inventory.barcodes.print') && inventoryEnabled;
 
   const [items, setItems] = React.useState<ItemDto[]>([]);
+  const [meta, setMeta] = React.useState<PaginationMeta | null>(null);
+  const [page, setPage] = React.useState(1);
+  const [perPage, setPerPage] = React.useState(15);
   const [categories, setCategories] = React.useState<ItemCategoryDto[]>([]);
   const [modifierGroups, setModifierGroups] = React.useState<ItemModifierGroupDto[]>([]);
   const [taxRates, setTaxRates] = React.useState<TaxRateDto[]>([]);
@@ -275,11 +279,12 @@ export function ItemsPage(): React.JSX.Element {
     setLoading(true);
     try {
       const [itemsRes, catsRes, modsRes] = await Promise.all([
-        tenantApi.listItems(),
+        tenantApi.listItems({ page, per_page: perPage }),
         tenantApi.listItemCategories(),
         tenantApi.listModifierGroups(),
       ]);
       setItems(itemsRes.items);
+      setMeta(itemsRes.meta ?? null);
       setCategories(catsRes.categories);
       setModifierGroups(modsRes.modifier_groups);
 
@@ -310,7 +315,7 @@ export function ItemsPage(): React.JSX.Element {
     } finally {
       setLoading(false);
     }
-  }, [hasFeature, hasPermission, inventoryEnabled, isAr]);
+  }, [page, perPage, hasFeature, hasPermission, inventoryEnabled, isAr]);
 
   React.useEffect(() => {
     void loadAll();
@@ -1036,6 +1041,23 @@ export function ItemsPage(): React.JSX.Element {
                 getRowKey={(r) => r.id}
                 loading={loading}
                 searchPlaceholder={isAr ? 'ابحث بالاسم أو رمز الصنف أو الباركود...' : 'Search by name, code, or barcode...'}
+                serverPagination={
+                  meta
+                    ? {
+                        page: meta.current_page,
+                        perPage: meta.per_page,
+                        total: meta.total,
+                        lastPage: meta.last_page,
+                        from: meta.from,
+                        to: meta.to,
+                        onPageChange: (next) => setPage(next),
+                        onPerPageChange: (nextSize) => {
+                          setPerPage(nextSize);
+                          setPage(1);
+                        },
+                      }
+                    : undefined
+                }
               />
             )}
           </SectionCard>

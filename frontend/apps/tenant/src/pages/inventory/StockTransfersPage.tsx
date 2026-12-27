@@ -17,6 +17,7 @@ import {
   Button,
   DataTable,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -24,6 +25,7 @@ import {
   DialogTitle,
   DocumentPreviewCard,
   FinancialAmount,
+  FormField,
   Grid,
   GridItem,
   Input,
@@ -37,6 +39,7 @@ import {
   SheetHeader,
   SheetTitle,
   StatusRibbon,
+  StyledSelect,
   Textarea,
   notify,
   useAccountingUi,
@@ -324,7 +327,7 @@ export function StockTransfersPage(): React.JSX.Element {
 
       {/* Create Transfer Dialog */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent size="lg">
           <DialogHeader>
             <DialogTitle>{isAr ? 'إنشاء تحويل مخزني بين الفروع' : 'Create Branch Stock Transfer'}</DialogTitle>
             <DialogDescription>
@@ -334,167 +337,171 @@ export function StockTransfersPage(): React.JSX.Element {
             </DialogDescription>
           </DialogHeader>
 
-          <form id="inv-transfer-form" onSubmit={(e) => void handleCreate(e)} className="space-y-4">
-            {/* Visual Guided Mode Cards */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => setTransferMode('two_step')}
-                className={`flex flex-col gap-1.5 rounded-xl border p-3.5 text-start transition-all ${
-                  transferMode === 'two_step'
-                    ? 'border-brand-primary bg-brand-primary-soft/60 ring-1 ring-brand-primary'
-                    : 'border-edge-subtle bg-surface-card hover:bg-surface-muted/50'
-                }`}
-              >
-                <div className="flex items-center gap-2 text-sm font-bold text-ink-primary">
-                  <Truck className="h-4 w-4 text-brand-primary" />
-                  <span>{isAr ? 'تحويل بخطوتين (شحن ← استلام)' : 'Two-Step (Ship → Receive)'}</span>
-                </div>
-                <p className="text-xs text-ink-secondary">
-                  {isAr
-                    ? 'تُثبت البضاعة في حساب «بضاعة في الطريق» حتى يؤكد الفرع المستلم استلامها.'
-                    : 'Tracks goods in Inventory In Transit until destination branch confirms receipt.'}
-                </p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setTransferMode('instant')}
-                className={`flex flex-col gap-1.5 rounded-xl border p-3.5 text-start transition-all ${
-                  transferMode === 'instant'
-                    ? 'border-brand-primary bg-brand-primary-soft/60 ring-1 ring-brand-primary'
-                    : 'border-edge-subtle bg-surface-card hover:bg-surface-muted/50'
-                }`}
-              >
-                <div className="flex items-center gap-2 text-sm font-bold text-ink-primary">
-                  <Zap className="h-4 w-4 text-brand-primary" />
-                  <span>{isAr ? 'تحويل واستلام فوري' : 'Instant Transfer & Receive'}</span>
-                </div>
-                <p className="text-xs text-ink-secondary">
-                  {isAr
-                    ? 'يخصم من الفرع المُرسل ويضيف للفرع المُستلم فوراً في خطوة واحدة مع قيد متوازن.'
-                    : 'Deducts from source and receives into destination atomically in one step.'}
-                </p>
-              </button>
-            </div>
-
-            <Grid cols={12} gap="sm">
-              <GridItem colSpan={12} smColSpan={6}>
-                <Label htmlFor="trf-from">{isAr ? 'من فرع (المُرسل)' : 'From Branch'}</Label>
-                <select
-                  id="trf-from"
-                  required
-                  value={fromBranchId}
-                  onChange={(e) => setFromBranchId(e.target.value)}
-                  className="mt-1 flex h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-3 text-sm text-ink-primary"
-                >
-                  <option value="">{isAr ? 'اختر الفرع المُرسل...' : 'Select source branch...'}</option>
-                  {branches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {isAr ? b.name_ar : b.name_en}
-                    </option>
-                  ))}
-                </select>
-              </GridItem>
-              <GridItem colSpan={12} smColSpan={6}>
-                <Label htmlFor="trf-to">{isAr ? 'إلى فرع (المُستلم)' : 'To Branch'}</Label>
-                <select
-                  id="trf-to"
-                  required
-                  value={toBranchId}
-                  onChange={(e) => setToBranchId(e.target.value)}
-                  className="mt-1 flex h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-3 text-sm text-ink-primary"
-                >
-                  <option value="">{isAr ? 'اختر الفرع المُستلم...' : 'Select destination branch...'}</option>
-                  {branches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {isAr ? b.name_ar : b.name_en}
-                    </option>
-                  ))}
-                </select>
-              </GridItem>
-            </Grid>
-
-            <div className="space-y-2 rounded-xl border border-edge-subtle bg-surface-muted/40 p-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-ink-primary">{isAr ? 'الأصناف المحوّلة' : 'Transfer Items'}</span>
-                <Button
+          <form
+            id="inv-transfer-form"
+            onSubmit={(e) => void handleCreate(e)}
+            className="flex min-h-0 flex-1 flex-col overflow-hidden"
+          >
+            <DialogBody>
+              {/* Visual Guided Mode Cards */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <button
                   type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    setDraftLines((prev) => [...prev, { id: String(Date.now()), item_id: items[0]?.id ?? '', quantity: '1' }])
-                  }
+                  onClick={() => setTransferMode('two_step')}
+                  className={`flex flex-col gap-1.5 rounded-xl border p-3.5 text-start transition-all cursor-pointer ${
+                    transferMode === 'two_step'
+                      ? 'border-brand-primary bg-brand-primary-soft/60 ring-1 ring-brand-primary'
+                      : 'border-edge-subtle bg-surface-card hover:bg-surface-muted/50'
+                  }`}
                 >
-                  <Plus className="h-3.5 w-3.5" />
-                  {isAr ? 'إضافة صنف' : 'Add Item'}
-                </Button>
+                  <div className="flex items-center gap-2 text-sm font-bold text-ink-primary">
+                    <Truck className="h-4 w-4 text-brand-primary" />
+                    <span>{isAr ? 'تحويل بخطوتين (شحن ← استلام)' : 'Two-Step (Ship → Receive)'}</span>
+                  </div>
+                  <p className="text-xs text-ink-secondary">
+                    {isAr
+                      ? 'تُثبت البضاعة في حساب «بضاعة في الطريق» حتى يؤكد الفرع المستلم استلامها.'
+                      : 'Tracks goods in Inventory In Transit until destination branch confirms receipt.'}
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTransferMode('instant')}
+                  className={`flex flex-col gap-1.5 rounded-xl border p-3.5 text-start transition-all cursor-pointer ${
+                    transferMode === 'instant'
+                      ? 'border-brand-primary bg-brand-primary-soft/60 ring-1 ring-brand-primary'
+                      : 'border-edge-subtle bg-surface-card hover:bg-surface-muted/50'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 text-sm font-bold text-ink-primary">
+                    <Zap className="h-4 w-4 text-brand-primary" />
+                    <span>{isAr ? 'تحويل واستلام فوري' : 'Instant Transfer & Receive'}</span>
+                  </div>
+                  <p className="text-xs text-ink-secondary">
+                    {isAr
+                      ? 'يخصم من الفرع المُرسل ويضيف للفرع المُستلم فوراً في خطوة واحدة مع قيد متوازن.'
+                      : 'Deducts from source and receives into destination atomically in one step.'}
+                  </p>
+                </button>
               </div>
-              {draftLines.map((line, idx) => (
-                <div key={line.id} className="grid grid-cols-12 items-end gap-2">
-                  <div className="col-span-8">
-                    <Label className="text-[11px]">{isAr ? 'المنتج' : 'Product'}</Label>
-                    <select
+
+              <Grid cols={12} gap="md">
+                <GridItem colSpan={12} smColSpan={6}>
+                  <FormField htmlFor="trf-from" required label={isAr ? 'من فرع (المُرسل)' : 'From Branch'}>
+                    <StyledSelect
+                      id="trf-from"
                       required
-                      value={line.item_id}
-                      onChange={(e) =>
-                        setDraftLines((prev) => prev.map((l, i) => (i === idx ? { ...l, item_id: e.target.value } : l)))
-                      }
-                      className="mt-1 flex h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-3 text-sm text-ink-primary"
+                      value={fromBranchId}
+                      onChange={(e) => setFromBranchId(e.target.value)}
                     >
-                      <option value="">{isAr ? 'اختر منتجاً...' : 'Select product...'}</option>
-                      {items.map((it) => (
-                        <option key={it.id} value={it.id}>
-                          {isAr ? it.name_ar : it.name_en} ({it.sku})
+                      <option value="">{isAr ? 'اختر الفرع المُرسل...' : 'Select source branch...'}</option>
+                      {branches.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {isAr ? b.name_ar : b.name_en}
                         </option>
                       ))}
-                    </select>
-                  </div>
-                  <div className="col-span-3">
-                    <Label className="text-[11px]">{isAr ? 'الكمية' : 'Qty'}</Label>
-                    <Input
-                      type="number"
-                      step="0.01"
-                      min="0.01"
+                    </StyledSelect>
+                  </FormField>
+                </GridItem>
+                <GridItem colSpan={12} smColSpan={6}>
+                  <FormField htmlFor="trf-to" required label={isAr ? 'إلى فرع (المُستلم)' : 'To Branch'}>
+                    <StyledSelect
+                      id="trf-to"
                       required
-                      value={line.quantity}
-                      onChange={(e) =>
-                        setDraftLines((prev) => prev.map((l, i) => (i === idx ? { ...l, quantity: e.target.value } : l)))
-                      }
-                      className="mt-1 tabular-nums"
-                    />
-                  </div>
-                  <div className="col-span-1 flex justify-end">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      disabled={draftLines.length === 1}
-                      onClick={() => setDraftLines((prev) => prev.filter((_, i) => i !== idx))}
+                      value={toBranchId}
+                      onChange={(e) => setToBranchId(e.target.value)}
                     >
-                      <Trash2 className="h-4 w-4 text-rose-500" />
-                    </Button>
-                  </div>
+                      <option value="">{isAr ? 'اختر الفرع المُستلم...' : 'Select destination branch...'}</option>
+                      {branches.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {isAr ? b.name_ar : b.name_en}
+                        </option>
+                      ))}
+                    </StyledSelect>
+                  </FormField>
+                </GridItem>
+              </Grid>
+
+              <div className="space-y-3 rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-900/50">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-ink-primary">{isAr ? 'الأصناف المحوّلة' : 'Transfer Items'}</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setDraftLines((prev) => [...prev, { id: String(Date.now()), item_id: items[0]?.id ?? '', quantity: '1' }])
+                    }
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {isAr ? 'إضافة صنف' : 'Add Item'}
+                  </Button>
                 </div>
-              ))}
-            </div>
+                {draftLines.map((line, idx) => (
+                  <div key={line.id} className="grid grid-cols-12 items-end gap-2">
+                    <div className="col-span-8">
+                      <Label className="text-[11px]">{isAr ? 'المنتج' : 'Product'}</Label>
+                      <StyledSelect
+                        required
+                        value={line.item_id}
+                        onChange={(e) =>
+                          setDraftLines((prev) => prev.map((l, i) => (i === idx ? { ...l, item_id: e.target.value } : l)))
+                        }
+                      >
+                        <option value="">{isAr ? 'اختر منتجاً...' : 'Select product...'}</option>
+                        {items.map((it) => (
+                          <option key={it.id} value={it.id}>
+                            {isAr ? it.name_ar : it.name_en} ({it.sku})
+                          </option>
+                        ))}
+                      </StyledSelect>
+                    </div>
+                    <div className="col-span-3">
+                      <Label className="text-[11px]">{isAr ? 'الكمية' : 'Qty'}</Label>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        required
+                        value={line.quantity}
+                        onChange={(e) =>
+                          setDraftLines((prev) => prev.map((l, i) => (i === idx ? { ...l, quantity: e.target.value } : l)))
+                        }
+                        className="tabular-nums"
+                      />
+                    </div>
+                    <div className="col-span-1 flex justify-end">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        disabled={draftLines.length === 1}
+                        onClick={() => setDraftLines((prev) => prev.filter((_, i) => i !== idx))}
+                      >
+                        <Trash2 className="h-4 w-4 text-rose-500" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
 
-            <div>
-              <Label htmlFor="trf-notes">{isAr ? 'ملاحظات التحويل' : 'Notes'}</Label>
-              <Textarea id="trf-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className="mt-1" />
-            </div>
+              <FormField htmlFor="trf-notes" label={isAr ? 'ملاحظات التحويل' : 'Notes'}>
+                <Textarea id="trf-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
+              </FormField>
+            </DialogBody>
+
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+                {isAr ? 'إلغاء' : 'Cancel'}
+              </Button>
+              <Button type="submit" variant="primary" loading={saving}>
+                {transferMode === 'instant'
+                  ? isAr ? 'تنفيذ التحويل الفوري' : 'Execute Instant Transfer'
+                  : isAr ? 'حفظ كمسودة تحويل' : 'Save Transfer Draft'}
+              </Button>
+            </DialogFooter>
           </form>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setCreateOpen(false)}>
-              {isAr ? 'إلغاء' : 'Cancel'}
-            </Button>
-            <Button type="submit" form="inv-transfer-form" variant="primary" loading={saving}>
-              {transferMode === 'instant'
-                ? isAr ? 'تنفيذ التحويل الفوري' : 'Execute Instant Transfer'
-                : isAr ? 'حفظ كمسودة تحويل' : 'Save Transfer Draft'}
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
 

@@ -15,20 +15,22 @@ import {
   Button,
   DataTable,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
   FinancialAmount,
+  FormField,
   Grid,
   GridItem,
   Input,
   KpiCard,
-  Label,
   PageHeader,
   SectionCard,
   StaggerGrid,
+  StyledSelect,
   Tabs,
   TabsContent,
   TabsList,
@@ -526,7 +528,7 @@ export function InventoryHubPage(): React.JSX.Element {
 
       {/* Receive New Stock Batch Dialog */}
       <Dialog open={batchDialogOpen} onOpenChange={setBatchDialogOpen}>
-        <DialogContent className="max-w-lg">
+        <DialogContent size="md">
           <DialogHeader>
             <DialogTitle>{isAr ? 'استلام تشغيلة ومخزون جديد' : 'Receive New Stock Batch'}</DialogTitle>
             <DialogDescription>
@@ -535,108 +537,117 @@ export function InventoryHubPage(): React.JSX.Element {
                 : 'Weighted average cost is recalculated automatically for the destination branch.'}
             </DialogDescription>
           </DialogHeader>
-          <form id="inv-batch-form" onSubmit={(e) => void handleSaveBatch(e)} className="space-y-4">
-            <Grid cols={12} gap="sm">
-              <GridItem colSpan={12}>
-                <Label htmlFor="batch-item">{isAr ? 'المنتج' : 'Product'}</Label>
-                <select
-                  id="batch-item"
-                  required
-                  value={batchForm.item_id}
-                  onChange={(e) => setBatchForm((f) => ({ ...f, item_id: e.target.value }))}
-                  className="mt-1 flex h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-3 text-sm text-ink-primary"
-                >
-                  <option value="">{isAr ? 'اختر المنتج...' : 'Select product...'}</option>
-                  {items.map((it) => (
-                    <option key={it.id} value={it.id}>
-                      {isAr ? it.name_ar : it.name_en} ({it.sku})
-                    </option>
-                  ))}
-                </select>
-              </GridItem>
-              <GridItem colSpan={12} smColSpan={6}>
-                <Label htmlFor="batch-branch">{isAr ? 'الفرع المستلم' : 'Branch'}</Label>
-                <select
-                  id="batch-branch"
-                  value={batchForm.branch_id}
-                  onChange={(e) => setBatchForm((f) => ({ ...f, branch_id: e.target.value }))}
-                  className="mt-1 flex h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-3 text-sm text-ink-primary"
-                >
-                  {branches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {isAr ? b.name_ar : b.name_en}
-                    </option>
-                  ))}
-                </select>
-              </GridItem>
-              <GridItem colSpan={12} smColSpan={6}>
-                <Label htmlFor="batch-number">{isAr ? 'رقم التشغيلة' : 'Batch Number'}</Label>
-                <Input
-                  id="batch-number"
-                  required
-                  dir="ltr"
-                  value={batchForm.batch_number}
-                  onChange={(e) => setBatchForm((f) => ({ ...f, batch_number: e.target.value }))}
-                  className="mt-1 font-mono"
-                />
-              </GridItem>
-              <GridItem colSpan={12} smColSpan={6}>
-                <Label htmlFor="batch-qty">{isAr ? 'الكمية المستلمة' : 'Quantity'}</Label>
-                <Input
-                  id="batch-qty"
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  required
-                  value={batchForm.quantity}
-                  onChange={(e) => setBatchForm((f) => ({ ...f, quantity: e.target.value }))}
-                  className="mt-1 tabular-nums"
-                />
-              </GridItem>
-              <GridItem colSpan={12} smColSpan={6}>
-                <Label htmlFor="batch-cost">{isAr ? 'تكلفة الوحدة' : 'Unit Cost'}</Label>
-                <Input
-                  id="batch-cost"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  required
-                  value={batchForm.unit_cost}
-                  onChange={(e) => setBatchForm((f) => ({ ...f, unit_cost: e.target.value }))}
-                  className="mt-1 tabular-nums"
-                />
-              </GridItem>
-              <GridItem colSpan={12} smColSpan={6}>
-                <Label htmlFor="batch-mfg">{isAr ? 'تاريخ الإنتاج' : 'Manufacture Date'}</Label>
-                <Input
-                  id="batch-mfg"
-                  type="date"
-                  value={batchForm.manufacture_date}
-                  onChange={(e) => setBatchForm((f) => ({ ...f, manufacture_date: e.target.value }))}
-                  className="mt-1"
-                />
-              </GridItem>
-              <GridItem colSpan={12} smColSpan={6}>
-                <Label htmlFor="batch-exp">{isAr ? 'تاريخ الانتهاء' : 'Expiry Date'}</Label>
-                <Input
-                  id="batch-exp"
-                  type="date"
-                  required
-                  value={batchForm.expiry_date}
-                  onChange={(e) => setBatchForm((f) => ({ ...f, expiry_date: e.target.value }))}
-                  className="mt-1"
-                />
-              </GridItem>
-            </Grid>
+          <form
+            id="inv-batch-form"
+            onSubmit={(e) => void handleSaveBatch(e)}
+            className="flex min-h-0 flex-1 flex-col overflow-hidden"
+          >
+            <DialogBody>
+              <Grid cols={12} gap="md">
+                <GridItem colSpan={12}>
+                  <FormField htmlFor="batch-item" required label={isAr ? 'المنتج' : 'Product'}>
+                    <StyledSelect
+                      id="batch-item"
+                      required
+                      value={batchForm.item_id}
+                      onChange={(e) => setBatchForm((f) => ({ ...f, item_id: e.target.value }))}
+                    >
+                      <option value="">{isAr ? 'اختر المنتج...' : 'Select product...'}</option>
+                      {items.map((it) => (
+                        <option key={it.id} value={it.id}>
+                          {isAr ? it.name_ar : it.name_en} ({it.sku})
+                        </option>
+                      ))}
+                    </StyledSelect>
+                  </FormField>
+                </GridItem>
+                <GridItem colSpan={12} smColSpan={6}>
+                  <FormField htmlFor="batch-branch" label={isAr ? 'الفرع المستلم' : 'Branch'}>
+                    <StyledSelect
+                      id="batch-branch"
+                      value={batchForm.branch_id}
+                      onChange={(e) => setBatchForm((f) => ({ ...f, branch_id: e.target.value }))}
+                    >
+                      {branches.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {isAr ? b.name_ar : b.name_en}
+                        </option>
+                      ))}
+                    </StyledSelect>
+                  </FormField>
+                </GridItem>
+                <GridItem colSpan={12} smColSpan={6}>
+                  <FormField htmlFor="batch-number" required label={isAr ? 'رقم التشغيلة' : 'Batch Number'}>
+                    <Input
+                      id="batch-number"
+                      required
+                      dir="ltr"
+                      value={batchForm.batch_number}
+                      onChange={(e) => setBatchForm((f) => ({ ...f, batch_number: e.target.value }))}
+                      className="font-mono"
+                    />
+                  </FormField>
+                </GridItem>
+                <GridItem colSpan={12} smColSpan={6}>
+                  <FormField htmlFor="batch-qty" required label={isAr ? 'الكمية المستلمة' : 'Quantity'}>
+                    <Input
+                      id="batch-qty"
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      required
+                      value={batchForm.quantity}
+                      onChange={(e) => setBatchForm((f) => ({ ...f, quantity: e.target.value }))}
+                      className="tabular-nums"
+                    />
+                  </FormField>
+                </GridItem>
+                <GridItem colSpan={12} smColSpan={6}>
+                  <FormField htmlFor="batch-cost" required label={isAr ? 'تكلفة الوحدة' : 'Unit Cost'}>
+                    <Input
+                      id="batch-cost"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      required
+                      value={batchForm.unit_cost}
+                      onChange={(e) => setBatchForm((f) => ({ ...f, unit_cost: e.target.value }))}
+                      className="tabular-nums"
+                    />
+                  </FormField>
+                </GridItem>
+                <GridItem colSpan={12} smColSpan={6}>
+                  <FormField htmlFor="batch-mfg" label={isAr ? 'تاريخ الإنتاج' : 'Manufacture Date'}>
+                    <Input
+                      id="batch-mfg"
+                      type="date"
+                      value={batchForm.manufacture_date}
+                      onChange={(e) => setBatchForm((f) => ({ ...f, manufacture_date: e.target.value }))}
+                    />
+                  </FormField>
+                </GridItem>
+                <GridItem colSpan={12} smColSpan={6}>
+                  <FormField htmlFor="batch-exp" required label={isAr ? 'تاريخ الانتهاء' : 'Expiry Date'}>
+                    <Input
+                      id="batch-exp"
+                      type="date"
+                      required
+                      value={batchForm.expiry_date}
+                      onChange={(e) => setBatchForm((f) => ({ ...f, expiry_date: e.target.value }))}
+                    />
+                  </FormField>
+                </GridItem>
+              </Grid>
+            </DialogBody>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setBatchDialogOpen(false)}>
+                {isAr ? 'إلغاء' : 'Cancel'}
+              </Button>
+              <Button type="submit" variant="primary" loading={savingBatch}>
+                {isAr ? 'تأكيد الاستلام' : 'Confirm Receipt'}
+              </Button>
+            </DialogFooter>
           </form>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setBatchDialogOpen(false)}>
-              {isAr ? 'إلغاء' : 'Cancel'}
-            </Button>
-            <Button type="submit" form="inv-batch-form" variant="primary" loading={savingBatch}>
-              {isAr ? 'تأكيد الاستلام' : 'Confirm Receipt'}
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

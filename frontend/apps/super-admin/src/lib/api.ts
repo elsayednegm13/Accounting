@@ -1,6 +1,30 @@
-import type { GccCurrency } from '@accounting/shared';
+import {
+  createQueryCache,
+  extractMutationScope,
+  resolveSmartTtlMs,
+  type GccCurrency,
+} from '@accounting/shared';
 
 export const SA_TOKEN_STORAGE_KEY = 'sa_auth_token';
+
+export interface PaginationMeta {
+  current_page: number;
+  last_page: number;
+  per_page: number;
+  total: number;
+  from: number | null;
+  to: number | null;
+}
+
+const superAdminQueryCache = createQueryCache({ defaultTtlMs: 0, maxEntries: 150 });
+
+export function clearSuperAdminApiCache(): void {
+  superAdminQueryCache.clear();
+}
+
+export function invalidateSuperAdminApiCache(scopeOrPrefix?: string): void {
+  superAdminQueryCache.invalidate(scopeOrPrefix);
+}
 
 const GCC_CURRENCY_SET = new Set<GccCurrency>(['SAR', 'AED', 'KWD', 'BHD', 'QAR', 'OMR', 'USD']);
 
@@ -103,38 +127,64 @@ export function setSuperAdminToken(token: string | null): void {
   }
 }
 
+export interface ApiRequestOptions extends RequestInit {
+  bypassCache?: boolean;
+}
+
 export async function apiRequest<T>(
   path: string,
-  options: RequestInit = {}
+  options: ApiRequestOptions = {}
 ): Promise<T> {
+  const { bypassCache, ...fetchOptions } = options;
+  const method = (fetchOptions.method ?? 'GET').toUpperCase();
   const token = getSuperAdminToken();
-  const headers = new Headers(options.headers);
-  headers.set('Accept', 'application/json');
 
-  if (options.body && !headers.has('Content-Type')) {
-    headers.set('Content-Type', 'application/json');
+  const execFetch = async (): Promise<T> => {
+    const headers = new Headers(fetchOptions.headers);
+    headers.set('Accept', 'application/json');
+
+    if (fetchOptions.body && !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json');
+    }
+
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
+
+    const response = await fetch(`${getApiBaseUrl()}${path}`, {
+      ...fetchOptions,
+      headers,
+    });
+
+    const payload = (await response.json().catch(() => null)) as ApiEnvelope<T> | null;
+
+    if (!response.ok || !payload?.success) {
+      throw new ApiError(
+        payload?.message || `Request failed with status ${response.status}`,
+        response.status,
+        payload?.errors ?? null
+      );
+    }
+
+    return payload.data;
+  };
+
+  if (method === 'GET') {
+    const cacheKey = `${token ? token.slice(0, 12) : 'anon'}::${path}`;
+    const ttlMs = resolveSmartTtlMs(path);
+    return superAdminQueryCache.getOrFetch(cacheKey, execFetch, {
+      ttlMs,
+      bypassCache,
+      scope: path.split('?')[0] ?? path,
+    });
   }
 
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`);
+  const result = await execFetch();
+  superAdminQueryCache.invalidate(extractMutationScope(path));
+  if (path.includes('/plans') || path.includes('/tenants') || path.includes('/invoices') || path.includes('/leads')) {
+    superAdminQueryCache.invalidateMatching(['/super-admin/plans', '/super-admin/tenants', '/super-admin/dashboard']);
   }
-
-  const response = await fetch(`${getApiBaseUrl()}${path}`, {
-    ...options,
-    headers,
-  });
-
-  const payload = (await response.json().catch(() => null)) as ApiEnvelope<T> | null;
-
-  if (!response.ok || !payload?.success) {
-    throw new ApiError(
-      payload?.message || `Request failed with status ${response.status}`,
-      response.status,
-      payload?.errors ?? null
-    );
-  }
-
-  return payload.data;
+  return result;
 }
 
 export async function apiFetchBlobUrl(path: string): Promise<{ url: string; mimeType: string }> {
@@ -541,12 +591,16 @@ export const superAdminApi = {
   deletePlan: (id: string) =>
     apiRequest<null>(`/super-admin/plans/${id}`, { method: 'DELETE' }),
 
-  listTenants: (params?: { search?: string; status?: string }) => {
+  listTenants: (params?: { search?: string; status?: string; page?: number; per_page?: number; bypassCache?: boolean }) => {
     const qs = new URLSearchParams();
     if (params?.search) qs.set('search', params.search);
     if (params?.status) qs.set('status', params.status);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.per_page) qs.set('per_page', String(params.per_page));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return apiRequest<{ tenants: TenantRecord[] }>(`/super-admin/tenants${suffix}`);
+    return apiRequest<{ tenants: TenantRecord[]; meta?: PaginationMeta }>(`/super-admin/tenants${suffix}`, {
+      bypassCache: params?.bypassCache,
+    });
   },
   createTenant: (body: Record<string, unknown>) =>
     apiRequest<{ tenant: TenantRecord; admin_user: { id: string; name: string; email: string } }>(
@@ -569,15 +623,19 @@ export const superAdminApi = {
       { method: 'PUT', body: JSON.stringify({ settings }) }
     ),
 
-  listTickets: (params?: { source?: string; department?: string; priority?: string; status?: string; search?: string }) => {
+  listTickets: (params?: { source?: string; department?: string; priority?: string; status?: string; search?: string; page?: number; per_page?: number; bypassCache?: boolean }) => {
     const qs = new URLSearchParams();
     if (params?.source) qs.set('source', params.source);
     if (params?.department) qs.set('department', params.department);
     if (params?.priority) qs.set('priority', params.priority);
     if (params?.status) qs.set('status', params.status);
     if (params?.search) qs.set('search', params.search);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.per_page) qs.set('per_page', String(params.per_page));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return apiRequest<{ tickets: SupportTicketRecord[] }>(`/super-admin/tickets${suffix}`);
+    return apiRequest<{ tickets: SupportTicketRecord[]; meta?: PaginationMeta }>(`/super-admin/tickets${suffix}`, {
+      bypassCache: params?.bypassCache,
+    });
   },
   getTicket: (id: string) =>
     apiRequest<{ ticket: SupportTicketRecord }>(`/super-admin/tickets/${id}`),
@@ -642,13 +700,16 @@ export const superAdminApi = {
     apiFetchBlobUrl(`/super-admin/checkout-sessions/${sessionId}/receipt`),
 
   // Phase 11 — Platform Billing Invoices
-  listInvoices: (params?: { status?: string; search?: string }) => {
+  listInvoices: (params?: { status?: string; search?: string; page?: number; per_page?: number; bypassCache?: boolean }) => {
     const qs = new URLSearchParams();
     if (params?.status) qs.set('status', params.status);
     if (params?.search) qs.set('search', params.search);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.per_page) qs.set('per_page', String(params.per_page));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return apiRequest<{ invoices: PlatformInvoiceRecord[]; summary: PlatformInvoicesSummary }>(
-      `/super-admin/invoices${suffix}`
+    return apiRequest<{ invoices: PlatformInvoiceRecord[]; summary: PlatformInvoicesSummary; meta?: PaginationMeta }>(
+      `/super-admin/invoices${suffix}`,
+      { bypassCache: params?.bypassCache }
     );
   },
   createInvoice: (body: Record<string, unknown>) =>
@@ -704,13 +765,17 @@ export const superAdminApi = {
   },
 
   // Phase 11 — Leads & Contact Form Config
-  listLeads: (params?: { inquiry_type?: string; status?: string; search?: string }) => {
+  listLeads: (params?: { inquiry_type?: string; status?: string; search?: string; page?: number; per_page?: number; bypassCache?: boolean }) => {
     const qs = new URLSearchParams();
     if (params?.inquiry_type) qs.set('inquiry_type', params.inquiry_type);
     if (params?.status) qs.set('status', params.status);
     if (params?.search) qs.set('search', params.search);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.per_page) qs.set('per_page', String(params.per_page));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return apiRequest<{ leads: ContactLeadRecord[] }>(`/super-admin/leads${suffix}`);
+    return apiRequest<{ leads: ContactLeadRecord[]; meta?: PaginationMeta }>(`/super-admin/leads${suffix}`, {
+      bypassCache: params?.bypassCache,
+    });
   },
   updateLead: (id: string, body: Record<string, unknown>) =>
     apiRequest<{ lead: ContactLeadRecord }>(`/super-admin/leads/${id}`, {

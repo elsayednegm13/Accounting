@@ -20,7 +20,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { Toaster, toast } from 'sonner';
-import { formatFinancialAmount } from '@accounting/shared';
+import { PriceDisplay } from './PriceDisplay';
 import {
   applySiteBrandingToDocument,
   asGccCurrency,
@@ -314,10 +314,11 @@ export function CheckoutPageClient({
               <div>
                 <p className="text-xs text-ink-muted">{isAr ? 'المبلغ الإجمالي' : 'Total Amount'}</p>
                 <p className="mt-0.5 text-sm font-extrabold text-brand-primary tabular-nums">
-                  {formatFinancialAmount(bankSubmittedSession.total || pricing.total, {
-                    currency,
-                    locale,
-                  })}
+                  <PriceDisplay
+                    amount={bankSubmittedSession.total || pricing.total}
+                    currency={currency}
+                    locale={locale}
+                  />
                 </p>
               </div>
             </div>
@@ -416,7 +417,7 @@ export function CheckoutPageClient({
                     data-testid="checkout-subtotal"
                     className="font-semibold text-ink-primary tabular-nums"
                   >
-                    {formatFinancialAmount(pricing.subtotal, { currency, locale })}
+                    <PriceDisplay amount={pricing.subtotal} currency={currency} locale={locale} />
                   </span>
                 </div>
 
@@ -430,7 +431,7 @@ export function CheckoutPageClient({
                     data-testid="checkout-vat"
                     className="font-semibold text-ink-primary tabular-nums"
                   >
-                    {formatFinancialAmount(pricing.taxAmount, { currency, locale })}
+                    <PriceDisplay amount={pricing.taxAmount} currency={currency} locale={locale} />
                   </span>
                 </div>
 
@@ -442,7 +443,7 @@ export function CheckoutPageClient({
                     data-testid="checkout-total"
                     className="text-xl font-extrabold text-brand-primary tabular-nums"
                   >
-                    {formatFinancialAmount(pricing.total, { currency, locale })}
+                    <PriceDisplay amount={pricing.total} currency={currency} locale={locale} />
                   </span>
                 </div>
               </div>

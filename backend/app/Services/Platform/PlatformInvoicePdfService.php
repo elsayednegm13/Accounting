@@ -5,6 +5,7 @@ namespace App\Services\Platform;
 use App\Models\PlatformInvoice;
 use App\Models\PlatformSetting;
 use App\Services\Print\GotenbergPdfService;
+use App\Support\SaudiRiyalSvg;
 use chillerlan\QRCode\Common\EccLevel;
 use chillerlan\QRCode\Output\QRMarkupSVG;
 use chillerlan\QRCode\QRCode;
@@ -60,14 +61,15 @@ class PlatformInvoicePdfService
             $qrSvg = (new QRCode($options))->render($invoice->zatca_qr_tlv);
         }
 
+        $currency = strtoupper((string) ($invoice->currency ?: 'SAR'));
         $lineRowsHtml = '';
         $items = is_array($invoice->line_items) ? $invoice->line_items : [];
         foreach ($items as $idx => $line) {
             $descAr = htmlspecialchars((string) ($line['description_ar'] ?? $line['description'] ?? 'اشتراك المنصة'), ENT_QUOTES, 'UTF-8');
             $descEn = htmlspecialchars((string) ($line['description_en'] ?? ''), ENT_QUOTES, 'UTF-8');
             $qty = number_format((float) ($line['quantity'] ?? 1), 2);
-            $unitPrice = number_format((float) ($line['unit_price'] ?? 0), 2);
-            $lineTotal = number_format((float) ($line['total'] ?? $line['subtotal'] ?? 0), 2);
+            $unitPriceHtml = SaudiRiyalSvg::formatMoneyHtml(number_format((float) ($line['unit_price'] ?? 0), 2), $currency);
+            $lineTotalHtml = SaudiRiyalSvg::formatMoneyHtml(number_format((float) ($line['total'] ?? $line['subtotal'] ?? 0), 2), $currency);
             $rowNum = $idx + 1;
 
             $lineRowsHtml .= <<<HTML
@@ -78,8 +80,8 @@ class PlatformInvoicePdfService
                     <div class="item-en">{$descEn}</div>
                 </td>
                 <td class="num">{$qty}</td>
-                <td class="num">{$unitPrice} {$invoice->currency}</td>
-                <td class="num strong">{$lineTotal} {$invoice->currency}</td>
+                <td class="num">{$unitPriceHtml}</td>
+                <td class="num strong">{$lineTotalHtml}</td>
             </tr>
 HTML;
         }
@@ -90,10 +92,10 @@ HTML;
         $invoiceNumber = htmlspecialchars((string) $invoice->invoice_number, ENT_QUOTES, 'UTF-8');
         $issueDate = $invoice->issue_date ? $invoice->issue_date->format('Y-m-d') : now()->format('Y-m-d');
         $dueDate = $invoice->due_date ? $invoice->due_date->format('Y-m-d') : $issueDate;
-        $subtotalFormatted = number_format((float) $invoice->subtotal, 2);
+        $subtotalHtml = SaudiRiyalSvg::formatMoneyHtml(number_format((float) $invoice->subtotal, 2), $currency);
         $taxRateFormatted = number_format((float) $invoice->tax_rate, 0);
-        $taxAmountFormatted = number_format((float) $invoice->tax_amount, 2);
-        $totalFormatted = number_format((float) $invoice->total, 2);
+        $taxAmountHtml = SaudiRiyalSvg::formatMoneyHtml(number_format((float) $invoice->tax_amount, 2), $currency);
+        $totalHtml = SaudiRiyalSvg::formatMoneyHtml(number_format((float) $invoice->total, 2), $currency);
         $notesAr = htmlspecialchars((string) ($invoice->notes_ar ?? ''), ENT_QUOTES, 'UTF-8');
         $notesEn = htmlspecialchars((string) ($invoice->notes_en ?? ''), ENT_QUOTES, 'UTF-8');
 
@@ -231,15 +233,15 @@ HTML;
     <div class="totals">
       <div class="totals-row">
         <span>المجموع قبل الضريبة | Subtotal</span>
-        <span class="num">{$subtotalFormatted} {$invoice->currency}</span>
+        <span class="num">{$subtotalHtml}</span>
       </div>
       <div class="totals-row">
         <span>ضريبة القيمة المضافة ({$taxRateFormatted}%) | VAT</span>
-        <span class="num">{$taxAmountFormatted} {$invoice->currency}</span>
+        <span class="num">{$taxAmountHtml}</span>
       </div>
       <div class="totals-row grand">
         <span>الإجمالي المستحق | Grand Total</span>
-        <span class="num">{$totalFormatted} {$invoice->currency}</span>
+        <span class="num">{$totalHtml}</span>
       </div>
     </div>
   </div>

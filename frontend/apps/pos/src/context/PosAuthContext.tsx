@@ -2,6 +2,7 @@ import * as React from 'react';
 import { notify, useAccountingUi } from '@accounting/ui';
 import {
   posApi,
+  PosApiError,
   type PosBootstrapUser,
   type PosRegisterDto,
   type PosSessionDto,
@@ -17,9 +18,12 @@ import {
 import { getKvState, getPosDb, setKvState } from '../offline/posDb';
 import { downloadSnapshot, getPendingSyncCount, syncPendingOrders } from '../offline/syncEngine';
 
+export type PosAuthStatus = 'checking' | 'authenticated' | 'unauthenticated';
+
 export interface PosAuthContextValue {
   tenantSlug: string;
   bootstrap: PosBootstrapUser | null;
+  authStatus: PosAuthStatus;
   registers: PosRegisterDto[];
   activeRegister: PosRegisterDto | null;
   openSession: PosSessionDto | null;
@@ -61,7 +65,13 @@ export function PosAuthProvider({
   const [registers, setRegisters] = React.useState<PosRegisterDto[]>(initialRegister ? [initialRegister] : []);
   const [activeRegister, setActiveRegister] = React.useState<PosRegisterDto | null>(initialRegister ?? null);
   const [openSession, setOpenSession] = React.useState<PosSessionDto | null>(initialSession ?? null);
-  const [loading, setLoading] = React.useState<boolean>(initialBootstrap === undefined);
+  const [authStatus, setAuthStatus] = React.useState<PosAuthStatus>(() => {
+    if (initialBootstrap !== undefined) {
+      return initialBootstrap ? 'authenticated' : 'unauthenticated';
+    }
+    return getPosToken(getActivePosTenantSlug()) ? 'checking' : 'unauthenticated';
+  });
+  const loading = authStatus === 'checking';
   const [isOnline, setIsOnline] = React.useState<boolean>(
     typeof navigator === 'undefined' ? true : navigator.onLine
   );
@@ -165,14 +175,14 @@ export function PosAuthProvider({
       return;
     }
 
-    const token = getPosToken();
+    const token = getPosToken(tenantSlug);
     if (!token) {
-      setLoading(false);
+      setAuthStatus('unauthenticated');
       return;
     }
 
     (async () => {
-      setLoading(true);
+      setAuthStatus('checking');
       const db = getPosDb(tenantSlug);
       try {
         const b = await posApi.getBootstrap();
@@ -180,25 +190,34 @@ export function PosAuthProvider({
         applyBranding(b);
         await setKvState(db, 'bootstrap', b);
         await refreshSnapshot();
-      } catch {
-        // Offline launch: resume from cached IndexedDB bootstrap & session!
-        const cachedB = await getKvState<PosBootstrapUser>(db, 'bootstrap');
-        if (cachedB) {
-          setBootstrap(cachedB);
-          applyBranding(cachedB);
-          const cachedRegs = (await getKvState<PosRegisterDto[]>(db, 'registers')) ?? [];
-          const cachedReg = await getKvState<PosRegisterDto>(db, 'active_register');
-          const cachedSess = await getKvState<PosSessionDto>(db, 'open_session');
-          setRegisters(cachedRegs);
-          setActiveRegister(cachedReg);
-          setOpenSession(cachedSess);
-        } else {
-          setPosToken(null);
+        setAuthStatus('authenticated');
+      } catch (err) {
+        // Explicit 401/403 from server means token is invalid/revoked or belongs to another tenant
+        if (err instanceof PosApiError && (err.status === 401 || err.status === 403)) {
+          setPosToken(null, tenantSlug);
           setBootstrap(null);
+          setAuthStatus('unauthenticated');
+        } else {
+          // Offline launch: resume from cached IndexedDB bootstrap & session!
+          const cachedB = await getKvState<PosBootstrapUser>(db, 'bootstrap');
+          if (cachedB) {
+            setBootstrap(cachedB);
+            applyBranding(cachedB);
+            const cachedRegs = (await getKvState<PosRegisterDto[]>(db, 'registers')) ?? [];
+            const cachedReg = await getKvState<PosRegisterDto>(db, 'active_register');
+            const cachedSess = await getKvState<PosSessionDto>(db, 'open_session');
+            setRegisters(cachedRegs);
+            setActiveRegister(cachedReg);
+            setOpenSession(cachedSess);
+            setAuthStatus('authenticated');
+          } else {
+            setPosToken(null, tenantSlug);
+            setBootstrap(null);
+            setAuthStatus('unauthenticated');
+          }
         }
       } finally {
         await refreshPendingCount();
-        setLoading(false);
       }
     })();
   }, [applyBranding, initialBootstrap, refreshPendingCount, refreshSnapshot, tenantSlug]);
@@ -208,10 +227,11 @@ export function PosAuthProvider({
     const res = await posApi.login({ email, password, tenantSlug: cleanSlug });
     setPosTenantSlug(cleanSlug);
     setTenantSlugState(cleanSlug);
-    setPosToken(res.token);
+    setPosToken(res.token, cleanSlug);
     const b = await posApi.getBootstrap();
     setBootstrap(b);
     applyBranding(b);
+    setAuthStatus('authenticated');
     const db = getPosDb(cleanSlug);
     await setKvState(db, 'bootstrap', b);
     const snap = await downloadSnapshot(cleanSlug);
@@ -231,9 +251,10 @@ export function PosAuthProvider({
     } catch {
       // ignore if offline
     }
-    setPosToken(null);
+    setPosToken(null, tenantSlug);
     setBootstrap(null);
     setOpenSession(null);
+    setAuthStatus('unauthenticated');
   };
 
   const selectRegister = async (register: PosRegisterDto): Promise<void> => {
@@ -263,6 +284,7 @@ export function PosAuthProvider({
   const value: PosAuthContextValue = {
     tenantSlug,
     bootstrap,
+    authStatus,
     registers,
     activeRegister,
     openSession,

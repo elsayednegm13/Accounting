@@ -52,6 +52,7 @@ import {
   type AccountDto,
   type CostCenterDto,
   type JournalEntryDto,
+  type PaginationMeta,
   type TrialBalanceDto,
 } from '../../lib/api';
 
@@ -86,6 +87,9 @@ export function JournalsPage(): React.JSX.Element {
   const canPost = hasPermission('accounting.journals.post') && !isReadOnly;
 
   const [journals, setJournals] = React.useState<JournalEntryDto[]>([]);
+  const [meta, setMeta] = React.useState<PaginationMeta | null>(null);
+  const [page, setPage] = React.useState(1);
+  const [perPage, setPerPage] = React.useState(15);
   const [accounts, setAccounts] = React.useState<AccountDto[]>([]);
   const [costCenters, setCostCenters] = React.useState<CostCenterDto[]>([]);
   const [trialBalance, setTrialBalance] = React.useState<TrialBalanceDto | null>(null);
@@ -115,12 +119,13 @@ export function JournalsPage(): React.JSX.Element {
     setLoading(true);
     try {
       const [jRes, aRes, tbRes, ccRes] = await Promise.all([
-        tenantApi.listJournals(),
+        tenantApi.listJournals({ page, per_page: perPage }),
         tenantApi.listAccounts({ postable_only: true }),
         tenantApi.getTrialBalance(),
         tenantApi.listCostCenters({ is_active: true }).catch(() => ({ cost_centers: [] })),
       ]);
       setJournals(jRes.journals);
+      setMeta(jRes.meta ?? null);
       setAccounts(aRes.accounts);
       setCostCenters(ccRes.cost_centers);
       setTrialBalance(tbRes);
@@ -129,7 +134,7 @@ export function JournalsPage(): React.JSX.Element {
     } finally {
       setLoading(false);
     }
-  }, [isAr]);
+  }, [page, perPage, isAr]);
 
   React.useEffect(() => {
     void loadData();
@@ -381,6 +386,23 @@ export function JournalsPage(): React.JSX.Element {
             getRowKey={(j) => j.id}
             loading={loading}
             searchPlaceholder={isAr ? 'ابحث برقم أو بيان القيد...' : 'Search journal entries...'}
+            serverPagination={
+              meta
+                ? {
+                    page: meta.current_page,
+                    perPage: meta.per_page,
+                    total: meta.total,
+                    lastPage: meta.last_page,
+                    from: meta.from,
+                    to: meta.to,
+                    onPageChange: (next) => setPage(next),
+                    onPerPageChange: (nextSize) => {
+                      setPerPage(nextSize);
+                      setPage(1);
+                    },
+                  }
+                : undefined
+            }
             emptyTitle={isAr ? 'لا توجد قيود محاسبية بعد' : 'No journal entries yet'}
             onRowClick={(j) => void openDetails(j)}
           />

@@ -1,13 +1,17 @@
 import * as React from 'react';
 import {
+  clearSuperAdminApiCache,
   getSuperAdminToken,
   setSuperAdminToken,
   superAdminApi,
   type SuperAdminProfile,
 } from '../lib/api';
 
+export type SuperAdminAuthStatus = 'checking' | 'authenticated' | 'unauthenticated';
+
 interface AuthContextValue {
   admin: SuperAdminProfile | null;
+  authStatus: SuperAdminAuthStatus;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -19,32 +23,36 @@ const AuthContext = React.createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
   const [admin, setAdmin] = React.useState<SuperAdminProfile | null>(null);
-  const [loading, setLoading] = React.useState<boolean>(() => Boolean(getSuperAdminToken()));
+  const [authStatus, setAuthStatus] = React.useState<SuperAdminAuthStatus>(() =>
+    getSuperAdminToken() ? 'checking' : 'unauthenticated'
+  );
+
+  const loading = authStatus === 'checking';
 
   React.useEffect(() => {
     const token = getSuperAdminToken();
     if (!token) {
-      setLoading(false);
+      setAuthStatus('unauthenticated');
       return;
     }
 
     let cancelled = false;
+    setAuthStatus('checking');
+
     superAdminApi
       .me()
       .then((res) => {
         if (!cancelled) {
           setAdmin(res.super_admin);
+          setAuthStatus('authenticated');
         }
       })
       .catch(() => {
         if (!cancelled) {
           setSuperAdminToken(null);
+          clearSuperAdminApiCache();
           setAdmin(null);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
+          setAuthStatus('unauthenticated');
         }
       });
 
@@ -54,9 +62,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
   }, []);
 
   const login = React.useCallback(async (email: string, password: string): Promise<void> => {
+    clearSuperAdminApiCache();
     const res = await superAdminApi.login(email, password);
     setSuperAdminToken(res.token);
     setAdmin(res.super_admin);
+    setAuthStatus('authenticated');
   }, []);
 
   const logout = React.useCallback(async (): Promise<void> => {
@@ -66,7 +76,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
       // Clear local session even if server token already expired.
     } finally {
       setSuperAdminToken(null);
+      clearSuperAdminApiCache();
       setAdmin(null);
+      setAuthStatus('unauthenticated');
     }
   }, []);
 
@@ -76,6 +88,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
     try {
       const res = await superAdminApi.me();
       setAdmin(res.super_admin);
+      setAuthStatus('authenticated');
     } catch {
       // Ignore transient refresh failures
     }
@@ -86,8 +99,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
   }, []);
 
   const value = React.useMemo<AuthContextValue>(
-    () => ({ admin, loading, login, logout, refreshAdmin, setAdminProfile }),
-    [admin, loading, login, logout, refreshAdmin, setAdminProfile]
+    () => ({ admin, authStatus, loading, login, logout, refreshAdmin, setAdminProfile }),
+    [admin, authStatus, loading, login, logout, refreshAdmin, setAdminProfile]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

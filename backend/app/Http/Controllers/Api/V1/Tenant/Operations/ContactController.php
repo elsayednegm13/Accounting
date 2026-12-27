@@ -13,6 +13,7 @@ use App\Models\Invoice;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Operations\ContactLedgerService;
+use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -52,23 +53,30 @@ class ContactController extends Controller
             });
         }
 
-        $contacts = $query->get();
+        $paged = ApiPaginator::paginate($query, $request);
+        $contacts = $paged['items'];
+        $contactIds = $contacts->pluck('id')->all();
 
-        // Batch aggregate open balances without N+1 queries
-        $arMap = Invoice::query()
-            ->select('contact_id', DB::raw('COALESCE(SUM(balance_due), 0) as due'))
-            ->where('document_type', Invoice::DOC_INVOICE)
-            ->whereIn('status', [Invoice::STATUS_POSTED, Invoice::STATUS_PARTIALLY_PAID])
-            ->groupBy('contact_id')
-            ->pluck('due', 'contact_id');
+        // Batch aggregate open balances without N+1 queries (scoped to current page)
+        $arMap = $contactIds !== []
+            ? Invoice::query()
+                ->select('contact_id', DB::raw('COALESCE(SUM(balance_due), 0) as due'))
+                ->where('document_type', Invoice::DOC_INVOICE)
+                ->whereIn('status', [Invoice::STATUS_POSTED, Invoice::STATUS_PARTIALLY_PAID])
+                ->whereIn('contact_id', $contactIds)
+                ->groupBy('contact_id')
+                ->pluck('due', 'contact_id')
+            : collect();
 
-        $apMap = Expense::query()
-            ->select('contact_id', DB::raw('COALESCE(SUM(balance_due), 0) as due'))
-            ->where('payment_source', Expense::SOURCE_PAYABLE)
-            ->whereIn('status', [Expense::STATUS_POSTED, Expense::STATUS_PARTIALLY_PAID])
-            ->whereNotNull('contact_id')
-            ->groupBy('contact_id')
-            ->pluck('due', 'contact_id');
+        $apMap = $contactIds !== []
+            ? Expense::query()
+                ->select('contact_id', DB::raw('COALESCE(SUM(balance_due), 0) as due'))
+                ->where('payment_source', Expense::SOURCE_PAYABLE)
+                ->whereIn('status', [Expense::STATUS_POSTED, Expense::STATUS_PARTIALLY_PAID])
+                ->whereIn('contact_id', $contactIds)
+                ->groupBy('contact_id')
+                ->pluck('due', 'contact_id')
+            : collect();
 
         $enriched = $contacts->map(static function (Contact $c) use ($arMap, $apMap): array {
             $arr = $c->toArray();
@@ -76,9 +84,12 @@ class ContactController extends Controller
             $arr['payable_due'] = bcadd((string) ($apMap[$c->id] ?? '0'), '0', 4);
 
             return $arr;
-        });
+        })->values();
 
-        return ApiResponse::success(['contacts' => $enriched], 'Contacts loaded.');
+        return ApiResponse::success([
+            'contacts' => $enriched,
+            'meta' => $paged['meta'],
+        ], 'Contacts loaded.');
     }
 
     public function store(Request $request): JsonResponse

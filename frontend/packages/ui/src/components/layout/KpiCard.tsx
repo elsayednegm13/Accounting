@@ -148,18 +148,23 @@ export function KpiCard({
         )}
       </div>
 
-      <div className="flex items-end justify-between gap-2">
+      <div className="flex items-end justify-between gap-4">
         <div
           dir={isNumericOrRatioString ? 'ltr' : undefined}
           className={cn(
-            'min-w-0 text-xl font-extrabold tracking-tight text-ink-primary whitespace-nowrap tabular-nums text-start sm:text-2xl',
+            'min-w-0 flex-1 font-extrabold tracking-tight text-ink-primary whitespace-nowrap tabular-nums text-start leading-tight',
+            sparklineData && sparklineData.length >= 2
+              ? 'text-lg sm:text-xl xl:text-2xl'
+              : 'text-xl sm:text-2xl',
             isNumericOrRatioString && 'inline-block'
           )}
         >
           {value}
         </div>
         {sparklineData && sparklineData.length >= 2 && (
-          <MiniSparkline data={sparklineData} stroke={SPARKLINE_STROKE[accentTone]} />
+          <div className="flex w-24 shrink-0 justify-end">
+            <MiniSparkline data={sparklineData} stroke={SPARKLINE_STROKE[accentTone]} />
+          </div>
         )}
       </div>
 

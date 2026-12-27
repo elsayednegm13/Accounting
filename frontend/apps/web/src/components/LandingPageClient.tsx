@@ -33,7 +33,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { Toaster, toast } from 'sonner';
-import { formatFinancialAmount } from '@accounting/shared';
+import { PriceDisplay } from './PriceDisplay';
 import {
   applySiteBrandingToDocument,
   asGccCurrency,
@@ -508,7 +508,7 @@ export function LandingPageClient({
                     <span>{isAr ? 'مبيعات اليوم المتزامنة' : 'Synced Daily Sales'}</span>
                   </div>
                   <p className="mt-1.5 text-lg font-extrabold text-ink-primary tabular-nums">
-                    {formatFinancialAmount('48750.00', { currency: 'SAR', locale })}
+                    <PriceDisplay amount="48750.00" currency="SAR" locale={locale} />
                   </p>
                   <p className="mt-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
                     {isAr ? '+18.4% مقارنة بالأمس' : '+18.4% vs yesterday'}
@@ -768,7 +768,7 @@ export function LandingPageClient({
                       {isAr ? 'إجمالي المبيعات الشهرية' : 'Monthly Revenue'}
                     </p>
                     <p className="mt-1 text-base font-extrabold text-ink-primary tabular-nums">
-                      {formatFinancialAmount('342800.00', { currency: 'SAR', locale })}
+                      <PriceDisplay amount="342800.00" currency="SAR" locale={locale} />
                     </p>
                   </div>
                   <div>
@@ -776,7 +776,7 @@ export function LandingPageClient({
                       {isAr ? 'ضريبة القيمة المضافة المستحقة' : 'Net VAT Payable'}
                     </p>
                     <p className="mt-1 text-base font-extrabold text-brand-primary tabular-nums">
-                      {formatFinancialAmount('38420.00', { currency: 'SAR', locale })}
+                      <PriceDisplay amount="38420.00" currency="SAR" locale={locale} />
                     </p>
                   </div>
                   <div>
@@ -977,7 +977,7 @@ export function LandingPageClient({
                       data-testid={`plan-price-${plan.code}`}
                       className="text-3xl font-extrabold tracking-tight text-ink-primary tabular-nums"
                     >
-                      {formatFinancialAmount(price, { currency, locale })}
+                      <PriceDisplay amount={price} currency={currency} locale={locale} />
                     </span>
                     <span className="text-xs font-medium text-ink-muted">
                       / {billingCycle === 'yearly' ? (isAr ? 'سنوياً' : 'year') : (isAr ? 'شهرياً' : 'month')}
