@@ -38,15 +38,23 @@ import {
 import { useTenantAuth } from '../context/TenantAuthContext';
 import { asGccCurrency, tenantApi, type AccountingOverviewDto } from '../lib/api';
 
-function QuotaBar({ used, max }: { used: number; max: number }): React.JSX.Element {
-  const pct = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
+function resolveLocalizedCompanyName(
+  rawName: string,
+  settings: Record<string, unknown> | undefined,
+  isAr: boolean
+): string {
+  const splitParts = rawName.includes('|') ? rawName.split('|').map((s) => s.trim()) : null;
+  if (isAr) {
+    return (
+      (typeof settings?.name_ar === 'string' && settings.name_ar.trim()) ||
+      splitParts?.[0] ||
+      rawName
+    );
+  }
   return (
-    <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
-      <div
-        className="h-full rounded-full bg-brand-primary transition-all duration-500"
-        style={{ width: `${pct}%` }}
-      />
-    </div>
+    (typeof settings?.name_en === 'string' && settings.name_en.trim()) ||
+    splitParts?.[1] ||
+    rawName
   );
 }
 
@@ -130,54 +138,74 @@ export function DashboardPage(): React.JSX.Element {
   }
 
   const { tenant, quotas, user } = bootstrap;
+  const localizedCompanyName = resolveLocalizedCompanyName(
+    tenant.name,
+    tenant.settings as Record<string, unknown> | undefined,
+    isAr
+  );
   const hasTreasuryDonut = Boolean(overview && overview.treasuries.length > 0 && totalLiquidity > 0);
+  const storageUsedFormatted = Number.isFinite(usedMb) ? usedMb.toFixed(2) : '0.00';
+  const storageMaxFormatted = Number(quotas.limits.max_storage_mb || 0).toLocaleString('en-US');
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Executive Welcome Hero Card */}
-      <section className="relative overflow-hidden rounded-2xl border border-edge-subtle/90 bg-gradient-to-br from-brand-primary/[0.08] via-surface-card to-surface-card p-6 shadow-[var(--shadow-card)]">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="min-w-0 space-y-2 text-start">
+      {/* Executive Dark Hero Command Banner */}
+      <section
+        style={{
+          background: 'linear-gradient(135deg, #0B1626 0%, #0E2936 55%, #0F4C47 100%)',
+        }}
+        className="relative overflow-hidden rounded-3xl border border-white/10 p-6 text-white shadow-xl shadow-slate-900/15 sm:p-7"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-20 -end-16 h-64 w-64 rounded-full blur-3xl"
+          style={{ background: 'rgba(20, 184, 166, 0.25)' }}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 start-1/3 h-56 w-56 rounded-full blur-3xl"
+          style={{ background: 'rgba(14, 165, 233, 0.16)' }}
+        />
+
+        <div className="relative z-10 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="min-w-0 space-y-2.5 text-start">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge
-                variant={
-                  tenant.status === 'active'
-                    ? 'success'
-                    : tenant.status === 'readonly'
-                      ? 'warning'
-                      : 'info'
-                }
-                dot
-              >
-                {getTenantStatusLabel(tenant.status, appLocale)}
-              </Badge>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-200">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                <span>{getTenantStatusLabel(tenant.status, appLocale)}</span>
+              </span>
               {tenant.plan && (
-                <Badge variant="brand">
+                <span className="inline-flex items-center rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold text-white">
                   {isAr ? tenant.plan.name_ar : tenant.plan.name_en}
-                </Badge>
+                </span>
               )}
-              <Badge variant="outline">
-                <Sparkles className="h-3 w-3 text-brand-primary" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/25 bg-sky-500/10 px-3 py-1 text-xs font-medium text-sky-200">
+                <Sparkles className="h-3 w-3 text-sky-300" />
                 <span>
                   {workspaceMode === 'founder'
                     ? tBusiness('founderMode', appLocale)
                     : tBusiness('accountantMode', appLocale)}
                 </span>
-              </Badge>
+              </span>
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-ink-primary sm:text-[26px]">
+
+            <h1 className="text-2xl font-extrabold tracking-tight text-white sm:text-[28px]">
               {isAr ? `مرحباً، ${user.name}` : `Welcome, ${user.name}`}
             </h1>
-            <p className="max-w-2xl text-sm text-ink-secondary">
+            <p className="max-w-2xl text-sm leading-relaxed text-slate-300">
               {isAr
-                ? `مركز القيادة التنفيذي لمنشأة ${tenant.name} — متابعة الأداء المالي، الفواتير، وحدود الباقة في لمحة واحدة.`
-                : `Executive workspace hub for ${tenant.name} — financial performance, invoicing, and plan quotas at a glance.`}
+                ? `مركز القيادة التنفيذي لمنشأة ${localizedCompanyName} — متابعة الأداء المالي، الفواتير الضريبية، المخزون، وحدود الباقة في لمحة واحدة.`
+                : `Executive command center for ${localizedCompanyName} — monitor financial performance, tax invoicing, inventory, and plan quotas at a glance.`}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             {hasPermission('operations.invoices.manage') && (
-              <Button size="md" asChild>
+              <Button
+                size="md"
+                asChild
+                className="bg-emerald-500 text-slate-950 font-bold hover:bg-emerald-400 shadow-lg shadow-emerald-500/25"
+              >
                 <Link to="/operations/invoices">
                   <Plus className="h-4 w-4" />
                   <span>{isAr ? 'إصدار فاتورة جديدة' : 'New Tax Invoice'}</span>
@@ -185,7 +213,12 @@ export function DashboardPage(): React.JSX.Element {
               </Button>
             )}
             {hasFeature('accounting_core') && hasPermission('accounting.view') && (
-              <Button variant="outline" size="md" asChild>
+              <Button
+                variant="outline"
+                size="md"
+                asChild
+                className="border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white"
+              >
                 <Link to="/accounting">
                   <Scale className="h-4 w-4" />
                   <span>{isAr ? 'لوحة السيولة والمحاسبة' : 'Cash & Liquidity'}</span>
@@ -196,45 +229,45 @@ export function DashboardPage(): React.JSX.Element {
         </div>
       </section>
 
-      {/* Executive KPI Row with Sparklines */}
+      {/* Equal-Height Executive KPI Row with Embedded Progress Bars */}
       <StaggerGrid className="grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <AnimatedCard hoverLift>
+        <AnimatedCard hoverLift className="h-full">
           <KpiCard
             title={isAr ? 'الموظفون النشطون' : 'Team Members'}
             value={`${quotas.usage.users} / ${quotas.limits.max_users}`}
             icon={<Users className="h-5 w-5" />}
             accentTone="brand"
             sparklineData={[1, Math.max(1, quotas.usage.users - 1), quotas.usage.users, quotas.usage.users]}
+            progress={{ used: quotas.usage.users, max: quotas.limits.max_users }}
             subtitle={isAr ? 'استهلاك مقاعد الباقة' : 'Plan seat usage'}
           />
-          <QuotaBar used={quotas.usage.users} max={quotas.limits.max_users} />
         </AnimatedCard>
 
-        <AnimatedCard hoverLift>
+        <AnimatedCard hoverLift className="h-full">
           <KpiCard
             title={isAr ? 'الفروع المعتمدة' : 'Active Branches'}
             value={`${quotas.usage.branches} / ${quotas.limits.max_branches}`}
             icon={<Building2 className="h-5 w-5" />}
             accentTone="sky"
             sparklineData={[1, quotas.usage.branches, quotas.usage.branches]}
+            progress={{ used: quotas.usage.branches, max: quotas.limits.max_branches }}
             subtitle={isAr ? 'حد الفروع المسموح' : 'Branch quota'}
           />
-          <QuotaBar used={quotas.usage.branches} max={quotas.limits.max_branches} />
         </AnimatedCard>
 
-        <AnimatedCard hoverLift>
+        <AnimatedCard hoverLift className="h-full">
           <KpiCard
             title={isAr ? 'مساحة الملفات المحفوظة (م.ب)' : 'Private Storage (MB)'}
-            value={`${quotas.usage.storage_mb} / ${quotas.limits.max_storage_mb}`}
+            value={`${storageUsedFormatted} / ${storageMaxFormatted}`}
             icon={<HardDrive className="h-5 w-5" />}
             accentTone="emerald"
             sparklineData={[0, usedMb * 0.4, usedMb * 0.75, Math.max(0.5, usedMb)]}
+            progress={{ used: usedMb, max: quotas.limits.max_storage_mb }}
             subtitle={isAr ? 'مخزن خاص ومعزول للمستندات' : 'Isolated private vault'}
           />
-          <QuotaBar used={usedMb} max={quotas.limits.max_storage_mb} />
         </AnimatedCard>
 
-        <AnimatedCard hoverLift>
+        <AnimatedCard hoverLift className="h-full">
           <KpiCard
             title={isAr ? 'تنبيهات غير مقروءة' : 'Unread Notifications'}
             value={String(unreadCount)}
@@ -255,6 +288,7 @@ export function DashboardPage(): React.JSX.Element {
                 ? 'مقارنة مرئية لتدفق الإيرادات والمصروفات التشغيلية وفق القيود المعتمدة'
                 : 'Visual comparison of operating revenue and expense trends'
             }
+            className="h-full"
           >
             <FinancialAreaChart
               data={trendSeriesData}
@@ -290,6 +324,7 @@ export function DashboardPage(): React.JSX.Element {
                   ? 'نظرة سريعة على الموارد النشطة في منشأتك'
                   : 'Active seats, branches, and registers'
             }
+            className="h-full"
           >
             <FinancialDonutChart
               data={donutData}
@@ -302,7 +337,7 @@ export function DashboardPage(): React.JSX.Element {
                   ? formatFinancialAmount(totalLiquidity, { currency, locale, decimals: 0 })
                   : String(quotas.usage.users + quotas.usage.branches)
               }
-              height={220}
+              height={240}
             />
           </SectionCard>
         </GridItem>
@@ -323,7 +358,7 @@ export function DashboardPage(): React.JSX.Element {
               {hasPermission('operations.invoices.view') && (
                 <Link
                   to="/operations/invoices"
-                  className="group flex items-center gap-3.5 rounded-xl border border-edge-subtle/90 bg-surface-muted/20 p-3.5 transition-all hover:border-brand-primary/50 hover:bg-brand-primary-soft/30"
+                  className="group flex items-center gap-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 transition-all hover:border-brand-primary/50 hover:bg-brand-primary-soft/30 dark:border-slate-800 dark:bg-slate-900/40"
                 >
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-primary-soft text-brand-primary">
                     <ReceiptText className="h-5 w-5" />
@@ -343,7 +378,7 @@ export function DashboardPage(): React.JSX.Element {
               {hasPermission('company.settings.view') && (
                 <Link
                   to="/settings"
-                  className="group flex items-center gap-3.5 rounded-xl border border-edge-subtle/90 bg-surface-muted/20 p-3.5 transition-all hover:border-brand-primary/50 hover:bg-brand-primary-soft/30"
+                  className="group flex items-center gap-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 transition-all hover:border-brand-primary/50 hover:bg-brand-primary-soft/30 dark:border-slate-800 dark:bg-slate-900/40"
                 >
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-primary-soft text-brand-primary">
                     <Settings className="h-5 w-5" />
@@ -363,7 +398,7 @@ export function DashboardPage(): React.JSX.Element {
               {hasPermission('branches.view') && (
                 <Link
                   to="/branches"
-                  className="group flex items-center gap-3.5 rounded-xl border border-edge-subtle/90 bg-surface-muted/20 p-3.5 transition-all hover:border-brand-primary/50 hover:bg-brand-primary-soft/30"
+                  className="group flex items-center gap-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 transition-all hover:border-brand-primary/50 hover:bg-brand-primary-soft/30 dark:border-slate-800 dark:bg-slate-900/40"
                 >
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-primary-soft text-brand-primary">
                     <Building2 className="h-5 w-5" />
@@ -383,7 +418,7 @@ export function DashboardPage(): React.JSX.Element {
               {hasPermission('users.view') && (
                 <Link
                   to="/team"
-                  className="group flex items-center gap-3.5 rounded-xl border border-edge-subtle/90 bg-surface-muted/20 p-3.5 transition-all hover:border-brand-primary/50 hover:bg-brand-primary-soft/30"
+                  className="group flex items-center gap-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 transition-all hover:border-brand-primary/50 hover:bg-brand-primary-soft/30 dark:border-slate-800 dark:bg-slate-900/40"
                 >
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-primary-soft text-brand-primary">
                     <ShieldCheck className="h-5 w-5" />
@@ -403,7 +438,7 @@ export function DashboardPage(): React.JSX.Element {
               {hasFeature('internal_chat') && hasPermission('chat.access') && (
                 <Link
                   to="/chat"
-                  className="group flex items-center gap-3.5 rounded-xl border border-edge-subtle/90 bg-surface-muted/20 p-3.5 transition-all hover:border-brand-primary/50 hover:bg-brand-primary-soft/30"
+                  className="group flex items-center gap-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 transition-all hover:border-brand-primary/50 hover:bg-brand-primary-soft/30 dark:border-slate-800 dark:bg-slate-900/40"
                 >
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-primary-soft text-brand-primary">
                     <MessageSquare className="h-5 w-5" />
@@ -422,7 +457,7 @@ export function DashboardPage(): React.JSX.Element {
 
               <Link
                 to="/support"
-                className="group flex items-center gap-3.5 rounded-xl border border-edge-subtle/90 bg-surface-muted/20 p-3.5 transition-all hover:border-brand-primary/50 hover:bg-brand-primary-soft/30"
+                className="group flex items-center gap-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 transition-all hover:border-brand-primary/50 hover:bg-brand-primary-soft/30 dark:border-slate-800 dark:bg-slate-900/40"
               >
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-primary-soft text-brand-primary">
                   <LifeBuoy className="h-5 w-5" />
@@ -455,7 +490,7 @@ export function DashboardPage(): React.JSX.Element {
                 {isAr ? 'لا توجد إشعارات حديثة في الوقت الحالي.' : 'No recent notifications.'}
               </p>
             ) : (
-              <ul className="flex flex-col divide-y divide-edge-subtle/75">
+              <ul className="flex flex-col divide-y divide-slate-100 dark:divide-slate-800">
                 {notifications.slice(0, 6).map((n) => (
                   <li key={n.id} className="py-3 text-start">
                     <p className="text-sm font-semibold text-ink-primary">

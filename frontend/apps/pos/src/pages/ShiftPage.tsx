@@ -1,9 +1,10 @@
 import * as React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChefHat, LogOut, MonitorSmartphone, Play, RefreshCw, Wifi, WifiOff } from 'lucide-react';
+import { ChefHat, LogOut, Play, RefreshCw, Wifi, WifiOff } from 'lucide-react';
 import { getPosRegisterModeLabel } from '@accounting/shared';
 import {
   Badge,
+  BrandMark,
   Button,
   FinancialAmount,
   Input,
@@ -57,16 +58,24 @@ export function ShiftPage(): React.JSX.Element {
     }
   };
 
+  const localizedTenantName = React.useMemo(() => {
+    const raw = bootstrap?.tenant.name ?? '';
+    const settings = (bootstrap?.tenant.settings ?? {}) as Record<string, unknown>;
+    const splitParts = raw.includes('|') ? raw.split('|').map((s) => s.trim()) : null;
+    if (isAr) {
+      return (typeof settings.name_ar === 'string' && settings.name_ar.trim()) || splitParts?.[0] || raw;
+    }
+    return (typeof settings.name_en === 'string' && settings.name_en.trim()) || splitParts?.[1] || raw;
+  }, [bootstrap?.tenant.name, bootstrap?.tenant.settings, isAr]);
+
   return (
-    <div className="min-h-screen bg-surface-canvas p-4 sm:p-8">
+    <div className="min-h-screen bg-[var(--ui-canvas)] p-4 sm:p-8">
       <div className="mx-auto max-w-3xl space-y-6">
-        <header className="flex flex-wrap items-center justify-between gap-3 rounded-brand border border-edge-subtle bg-surface-card p-4">
+        <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-[var(--ui-surface)] p-4 shadow-[var(--ui-shadow-card)] dark:border-slate-800">
           <div className="flex items-center gap-3 text-start">
-            <div className="flex h-10 w-10 items-center justify-center rounded-brand bg-brand-primary text-brand-primary-foreground">
-              <MonitorSmartphone className="h-5 w-5" />
-            </div>
+            <BrandMark variant="pos" size="md" name={localizedTenantName} />
             <div>
-              <h1 className="text-base font-bold text-ink-primary">{bootstrap?.tenant.name}</h1>
+              <h1 className="text-base font-bold text-ink-primary">{localizedTenantName}</h1>
               <p className="text-xs text-ink-secondary">{bootstrap?.user.name}</p>
             </div>
           </div>

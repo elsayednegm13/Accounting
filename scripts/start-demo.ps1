@@ -162,7 +162,7 @@ function Start-TrackedProcess {
     )
 
     if ($Port -gt 0 -and (Test-PortListening -Port $Port)) {
-        Write-WarnLine "Service '$Name' skipped — port $Port is already listening."
+        Write-WarnLine "Service '$Name' skipped - port $Port is already listening."
         if ($ExistingByName.ContainsKey($Name)) {
             return $ExistingByName[$Name]
         }
@@ -179,7 +179,7 @@ function Start-TrackedProcess {
     if ($Port -eq 0 -and $ExistingByName.ContainsKey($Name)) {
         $prevPid = $ExistingByName[$Name].pid
         if ($null -ne $prevPid -and (Get-Process -Id ([int]$prevPid) -ErrorAction SilentlyContinue)) {
-            Write-WarnLine "Worker '$Name' is already running (PID $prevPid) — skipping duplicate launch."
+            Write-WarnLine "Worker '$Name' is already running (PID $prevPid) - skipping duplicate launch."
             return $ExistingByName[$Name]
         }
     }
@@ -287,7 +287,7 @@ try {
         $tenantCount = 0
         if ($LASTEXITCODE -eq 0 -and [int]::TryParse(($tenantCountRaw | Out-String).Trim(), [ref]$tenantCount)) {
             if ($tenantCount -eq 0) {
-                Write-WarnLine "Database has 0 tenants — running DatabaseSeeder automatically..."
+                Write-WarnLine "Database has 0 tenants - running DatabaseSeeder automatically..."
                 & $phpCmd artisan db:seed --force
                 if ($LASTEXITCODE -ne 0) { throw "db:seed failed." }
                 Write-Ok "Initial demo data seeded."
@@ -367,6 +367,14 @@ $tracked += Start-TrackedProcess `
     -Port 0 `
     -ExistingByName $existingByName
 
+# Clear stale Next.js production/dev `.next` cache before starting `dev:web`
+# to prevent vendor-chunk mismatch errors (`Cannot find module './vendor-chunks/motion-dom@...'`).
+$webNextCacheDir = Join-Path $FrontendDir 'apps\web\.next'
+if (-not (Test-PortListening -Port 3000) -and (Test-Path $webNextCacheDir)) {
+    Write-WarnLine "Cleaning stale Next.js cache at frontend/apps/web/.next before launching dev:web..."
+    Remove-Item -Path $webNextCacheDir -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 $tracked += Start-TrackedProcess `
     -Name 'web' `
     -FilePath $pnpmCmd `
@@ -434,7 +442,7 @@ foreach ($fe in @(
     @{ Name = 'pos'; Port = 5176 }
 )) {
     if (-not (Wait-PortListening -Name $fe.Name -Port $fe.Port -TimeoutSeconds 25)) {
-        Write-WarnLine "Frontend '$($fe.Name)' is still compiling on port $($fe.Port) — check scripts/logs/$($fe.Name).out.log if needed."
+        Write-WarnLine "Frontend '$($fe.Name)' is still compiling on port $($fe.Port) - check scripts/logs/$($fe.Name).out.log if needed."
     }
 }
 
@@ -444,7 +452,7 @@ $saPassword = Get-EnvFileValue -EnvPath $BackendEnvPath -Key 'SEED_SUPER_ADMIN_P
 
 Write-Host ""
 Write-Host "================================================================================" -ForegroundColor Green
-Write-Host "  ACCOUNTING SaaS & DUAL POS — LOCAL DEMO ENVIRONMENT READY" -ForegroundColor Green
+Write-Host "  ACCOUNTING SaaS & DUAL POS - LOCAL DEMO ENVIRONMENT READY" -ForegroundColor Green
 Write-Host "================================================================================" -ForegroundColor Green
 Write-Host ""
 Write-Host "  [Service URLs]" -ForegroundColor Yellow

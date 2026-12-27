@@ -8,12 +8,14 @@ import {
   Globe,
   Minus,
   Moon,
+  Package,
   PauseCircle,
   Plus,
   RefreshCw,
   RotateCcw,
   Search,
   ShoppingCart,
+  Sparkles,
   Sun,
   Trash2,
   UtensilsCrossed,
@@ -24,6 +26,7 @@ import {
 import { calculateDocumentTotals, formatHumanDate, toDecimal } from '@accounting/shared';
 import {
   Badge,
+  BrandMark,
   Button,
   Dialog,
   DialogBody,
@@ -410,9 +413,26 @@ export function PosTerminalPage(): React.JSX.Element {
     });
   }, [items, search, selectedCategoryId]);
 
+  const localizedTenantName = React.useMemo(() => {
+    const raw = bootstrap?.tenant.name ?? '';
+    const settings = (bootstrap?.tenant.settings ?? {}) as Record<string, unknown>;
+    const splitParts = raw.includes('|') ? raw.split('|').map((s) => s.trim()) : null;
+    if (isAr) {
+      return (typeof settings.name_ar === 'string' && settings.name_ar.trim()) || splitParts?.[0] || raw;
+    }
+    return (typeof settings.name_en === 'string' && settings.name_en.trim()) || splitParts?.[1] || raw;
+  }, [bootstrap?.tenant.name, bootstrap?.tenant.settings, isAr]);
+
+  const categoryAccentColors = ['#0F766E', '#0284C7', '#D97706', '#7C3AED', '#059669'];
+  const getCategoryAccent = (categoryId?: string | null): string => {
+    if (!categoryId) return categoryAccentColors[0]!;
+    const idx = categories.findIndex((c) => c.id === categoryId);
+    return categoryAccentColors[(idx >= 0 ? idx : 0) % categoryAccentColors.length] ?? '#0F766E';
+  };
+
   if (!activeRegister || !openSession) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-surface-canvas p-6">
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[var(--ui-canvas)] p-6">
         <p className="text-sm text-ink-secondary">
           {isAr ? 'يجب اختيار جهاز كاشير وفتح وردية قبل البيع.' : 'Please select a POS register and open a shift first.'}
         </p>
@@ -422,18 +442,18 @@ export function PosTerminalPage(): React.JSX.Element {
   }
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-surface-canvas text-ink-primary">
+    <div className="flex h-screen flex-col overflow-hidden bg-[var(--ui-canvas)] text-ink-primary">
       {/* POS Top Focus Bar */}
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-edge-subtle bg-surface-card px-3 py-2 shadow-xs">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-[var(--ui-surface)] px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-primary to-brand-accent text-xs font-bold text-brand-primary-foreground shadow-xs">
-            {isAr ? 'بيع' : 'POS'}
-          </div>
+          <BrandMark variant="pos" size="sm" name={localizedTenantName} />
           <div className="min-w-0 text-start">
             <p className="truncate text-xs font-bold text-ink-primary">
-              {bootstrap?.tenant.name} · {isAr ? activeRegister.name_ar : activeRegister.name_en}
+              {localizedTenantName} · {isAr ? activeRegister.name_ar : activeRegister.name_en}
             </p>
-            <p className="font-mono text-[11px] text-ink-muted">{openSession.session_number}</p>
+            <p className="font-mono text-[11px] text-ink-muted" dir="ltr">
+              {openSession.session_number}
+            </p>
           </div>
         </div>
 
@@ -521,11 +541,10 @@ export function PosTerminalPage(): React.JSX.Element {
       {/* Main Split Workspace (CSS Grid 12 cols) */}
       <main className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-12">
         {/* Catalog Side (8 cols) */}
-        <section className="flex min-h-0 flex-col border-e border-edge-subtle p-3 lg:col-span-8">
-          {/* Search + Barcode Entry */}
+        <section className="flex min-h-0 flex-col border-e border-slate-200/80 p-3.5 dark:border-slate-800 lg:col-span-8">
+          {/* Search + Barcode Entry (RTL-safe flex startAddon — zero icon-over-text overlap!) */}
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 min-w-[200px]">
-              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+            <div className="flex-1 min-w-[200px]">
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -541,22 +560,22 @@ export function PosTerminalPage(): React.JSX.Element {
                     }
                   }
                 }}
+                startAddon={<Search className="h-4 w-4 text-ink-muted" />}
                 placeholder={isAr ? 'ابحث باسم الصنف أو امسح الباركود...' : 'Search item name or scan barcode...'}
-                className="ps-9 h-10"
               />
             </div>
           </div>
 
           {/* Categories Pills */}
-          <div className="mb-3 flex shrink-0 gap-1.5 overflow-x-auto pb-1">
+          <div className="mb-3 flex shrink-0 gap-2 overflow-x-auto pb-1">
             <button
               type="button"
               onClick={() => setSelectedCategoryId('all')}
               className={cn(
-                'shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer',
+                'shrink-0 rounded-full px-4 py-1.5 text-xs font-bold transition-all cursor-pointer',
                 selectedCategoryId === 'all'
-                  ? 'bg-brand-primary text-brand-primary-foreground'
-                  : 'border border-edge-subtle bg-surface-card text-ink-secondary hover:bg-surface-muted'
+                  ? 'bg-brand-primary text-brand-primary-foreground shadow-sm'
+                  : 'border border-slate-200/90 bg-[var(--ui-surface)] text-ink-secondary hover:bg-surface-muted dark:border-slate-800'
               )}
             >
               {isAr ? 'الكل' : 'All'} ({items.length})
@@ -567,10 +586,10 @@ export function PosTerminalPage(): React.JSX.Element {
                 type="button"
                 onClick={() => setSelectedCategoryId(cat.id)}
                 className={cn(
-                  'shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer',
+                  'shrink-0 rounded-full px-4 py-1.5 text-xs font-bold transition-all cursor-pointer',
                   selectedCategoryId === cat.id
-                    ? 'bg-brand-primary text-brand-primary-foreground'
-                    : 'border border-edge-subtle bg-surface-card text-ink-secondary hover:bg-surface-muted'
+                    ? 'bg-brand-primary text-brand-primary-foreground shadow-sm'
+                    : 'border border-slate-200/90 bg-[var(--ui-surface)] text-ink-secondary hover:bg-surface-muted dark:border-slate-800'
                 )}
               >
                 {isAr ? cat.name_ar : cat.name_en}
@@ -578,75 +597,104 @@ export function PosTerminalPage(): React.JSX.Element {
             ))}
           </div>
 
-          {/* Touch-Friendly Items Grid */}
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
-              {filteredItems.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  data-testid={`pos-item-card-${item.sku}`}
-                  onClick={() => handleSelectItem(item)}
-                  className="flex flex-col justify-between gap-2 rounded-brand border border-edge-subtle bg-surface-card p-3 text-start shadow-xs transition-all hover:border-brand-primary hover:shadow-sm active:scale-[0.98] cursor-pointer"
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-1">
-                      <span className="font-mono text-[10px] text-ink-muted">{item.sku}</span>
-                      {(item.modifier_groups?.length ?? 0) > 0 && (
-                        <Badge variant="info" className="text-[10px]">+</Badge>
-                      )}
-                    </div>
-                    <p className="mt-1 line-clamp-2 text-sm font-semibold text-ink-primary">
-                      {isAr ? item.name_ar : item.name_en}
-                    </p>
-                  </div>
-                  <div className="space-y-1.5 pt-1 border-t border-edge-subtle/60">
-                    <div className="flex items-center justify-between gap-1">
-                      <FinancialAmount
-                        amount={item.sale_price}
-                        currency={currency}
-                        locale={locale}
-                        className="text-sm font-bold text-brand-primary"
-                      />
-                      {(item.branch_stock_qty !== undefined && item.branch_stock_qty !== null) || item.track_inventory ? (() => {
-                        const qtyNum = Number(item.branch_stock_qty ?? item.current_stock ?? 0);
-                        const stockClass =
-                          qtyNum <= 0
-                            ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'
-                            : qtyNum <= 5
-                              ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
-                              : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300';
-                        return (
+          {/* Visual Retail Product Cards Grid */}
+          <div className="min-h-0 flex-1 overflow-y-auto pe-1">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+              {filteredItems.map((item) => {
+                const accent = getCategoryAccent(item.category_id);
+                const isService = item.type === 'service';
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    data-testid={`pos-item-card-${item.sku}`}
+                    onClick={() => handleSelectItem(item)}
+                    className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/80 bg-[var(--ui-surface)] text-start shadow-[var(--ui-shadow-card)] transition-all duration-150 hover:-translate-y-0.5 hover:border-brand-primary/60 hover:shadow-[var(--ui-shadow-card-hover)] active:scale-[0.98] dark:border-slate-800 cursor-pointer"
+                  >
+                    {/* Top Category Color Strip */}
+                    <span
+                      aria-hidden="true"
+                      className="block h-1.5 w-full"
+                      style={{ backgroundColor: accent }}
+                    />
+
+                    <div className="flex flex-1 flex-col justify-between gap-3 p-3.5">
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
                           <span
-                            data-testid={`pos-item-stock-${item.sku}`}
-                            className={cn(
-                              'rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums',
-                              stockClass
-                            )}
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white shadow-xs"
+                            style={{ backgroundColor: accent }}
                           >
-                            {isAr ? `متاح: ${qtyNum.toFixed(0)}` : `Qty: ${qtyNum.toFixed(0)}`}
+                            {isService ? (
+                              <Sparkles className="h-4 w-4" />
+                            ) : (
+                              <Package className="h-4 w-4" />
+                            )}
                           </span>
-                        );
-                      })() : null}
-                    </div>
-                    {item.track_batch_expiry && item.nearest_expiry_date && (
-                      <div
-                        data-testid={`pos-item-expiry-${item.sku}`}
-                        className="inline-flex items-center rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
-                      >
-                        {isAr ? 'أقرب انتهاء: ' : 'Exp: '}
-                        {formatHumanDate(item.nearest_expiry_date, isAr ? 'ar' : 'en')}
+                          <div className="flex items-center gap-1">
+                            {!isAr && (
+                              <span className="font-mono text-[10px] text-ink-muted">{item.sku}</span>
+                            )}
+                            {(item.modifier_groups?.length ?? 0) > 0 && (
+                              <Badge variant="info" className="text-[10px]">+</Badge>
+                            )}
+                          </div>
+                        </div>
+
+                        <p className="mt-2.5 line-clamp-2 text-sm font-bold leading-snug text-ink-primary">
+                          {isAr ? item.name_ar : item.name_en}
+                        </p>
                       </div>
-                    )}
-                  </div>
-                </button>
-              ))}
+
+                      <div className="space-y-1.5 border-t border-slate-100 pt-2.5 dark:border-slate-800/80">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <FinancialAmount
+                            amount={item.sale_price}
+                            currency={currency}
+                            locale={locale}
+                            className="text-sm font-extrabold text-brand-primary"
+                          />
+                          {(item.branch_stock_qty !== undefined && item.branch_stock_qty !== null) || item.track_inventory ? (() => {
+                            const qtyNum = Number(item.branch_stock_qty ?? item.current_stock ?? 0);
+                            const stockClass =
+                              qtyNum <= 0
+                                ? 'bg-rose-50 text-rose-700 ring-1 ring-rose-500/20 dark:bg-rose-950/40 dark:text-rose-300'
+                                : qtyNum <= 5
+                                  ? 'bg-amber-50 text-amber-700 ring-1 ring-amber-500/20 dark:bg-amber-950/40 dark:text-amber-300'
+                                  : 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-500/20 dark:bg-emerald-950/40 dark:text-emerald-300';
+                            return (
+                              <span
+                                data-testid={`pos-item-stock-${item.sku}`}
+                                className={cn(
+                                  'rounded-full px-2 py-0.5 text-[10px] font-bold whitespace-nowrap tabular-nums',
+                                  stockClass
+                                )}
+                              >
+                                {isAr ? `متاح: ${qtyNum.toFixed(0)}` : `Qty: ${qtyNum.toFixed(0)}`}
+                              </span>
+                            );
+                          })() : null}
+                        </div>
+                        {item.track_batch_expiry && item.nearest_expiry_date && (
+                          <div
+                            data-testid={`pos-item-expiry-${item.sku}`}
+                            className="inline-flex items-center rounded-md bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-amber-500/20 dark:bg-amber-950/40 dark:text-amber-300"
+                          >
+                            {isAr ? 'أقرب انتهاء: ' : 'Exp: '}
+                            {formatHumanDate(item.nearest_expiry_date, isAr ? 'ar' : 'en')}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </section>
 
         {/* Cart & Checkout Side (4 cols) */}
-        <aside className="flex min-h-0 flex-col bg-surface-card lg:col-span-4">
+        <aside className="flex min-h-0 flex-col bg-[var(--ui-surface)] shadow-[-4px_0_24px_-12px_rgba(15,23,42,0.08)] lg:col-span-4">
           {/* F&B Service Type + Table Selector + Customer */}
           <div className="shrink-0 space-y-2 border-b border-edge-subtle p-3">
             {fnbEnabled && (
@@ -797,8 +845,8 @@ export function PosTerminalPage(): React.JSX.Element {
           </div>
 
           {/* Totals & Checkout Footer */}
-          <div className="shrink-0 space-y-3 border-t border-edge-subtle bg-surface-muted/40 p-3">
-            <div className="space-y-1 text-xs">
+          <div className="shrink-0 space-y-3 border-t border-slate-200/80 bg-gradient-to-b from-slate-50/70 to-slate-100/80 p-4 dark:border-slate-800 dark:from-slate-900/60 dark:to-slate-900">
+            <div className="space-y-1.5 text-xs">
               <div className="flex justify-between text-ink-secondary">
                 <span>{isAr ? 'المجموع قبل الضريبة' : 'Subtotal'}</span>
                 <FinancialAmount amount={cartTotals.subtotal} currency={currency} locale={locale} />
@@ -807,10 +855,10 @@ export function PosTerminalPage(): React.JSX.Element {
                 <span>{isAr ? 'ضريبة القيمة المضافة' : 'VAT'}</span>
                 <FinancialAmount amount={cartTotals.taxAmount} currency={currency} locale={locale} />
               </div>
-              <div className="flex justify-between border-t border-edge-subtle pt-1.5 text-base font-bold">
+              <div className="flex justify-between border-t border-slate-200/90 pt-2 text-base font-extrabold dark:border-slate-700">
                 <span>{isAr ? 'الإجمالي' : 'Grand Total'}</span>
                 <span data-testid="cart-grand-total" className="text-brand-primary">
-                  <FinancialAmount amount={cartTotals.total} currency={currency} locale={locale} className="text-base font-bold" />
+                  <FinancialAmount amount={cartTotals.total} currency={currency} locale={locale} className="text-lg font-extrabold" />
                 </span>
               </div>
             </div>
@@ -827,7 +875,7 @@ export function PosTerminalPage(): React.JSX.Element {
               </Button>
               <Button
                 type="button"
-                className="col-span-2 h-11 text-sm font-bold"
+                className="col-span-2 h-11 bg-emerald-600 text-sm font-extrabold text-white shadow-lg shadow-emerald-600/20 hover:bg-emerald-700"
                 disabled={cart.length === 0}
                 data-testid="open-checkout-btn"
                 onClick={handleOpenCheckout}

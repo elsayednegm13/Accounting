@@ -15,7 +15,7 @@ export interface AppShellProps {
 }
 
 /**
- * Elevated FinTech Dashboard AppShell enforcing a strict zero-breakage Flex-Scroll chain:
+ * Executive Dark-Sidebar FinTech AppShell enforcing a strict zero-breakage Flex-Scroll chain:
  * outer h-screen overflow-hidden flex -> inner min-h-0 flex-1 overflow-y-auto.
  */
 export function AppShell({
@@ -41,22 +41,22 @@ export function AppShell({
   };
 
   return (
-    <div className={cn('flex h-screen w-full overflow-hidden bg-surface-canvas text-ink-primary', className)}>
+    <div className={cn('flex h-screen w-full overflow-hidden bg-[var(--ui-canvas)] text-ink-primary', className)}>
       {sidebar !== undefined && (
         <aside
           aria-label="Sidebar navigation"
           className={cn(
-            'hidden md:flex shrink-0 flex-col border-e border-edge-subtle/90 bg-surface-sidebar shadow-[1px_0_12px_rgba(15,23,42,0.03)] dark:shadow-none transition-[width] duration-200 ease-out',
-            isCollapsed ? 'w-[4.5rem]' : 'w-[17rem]'
+            'hidden md:flex shrink-0 flex-col border-e border-white/[0.08] bg-[#0B1220] text-slate-200 dark:bg-[#050811] shadow-[4px_0_24px_-12px_rgba(2,6,23,0.45)] transition-[width] duration-200 ease-out',
+            isCollapsed ? 'w-[4.5rem]' : 'w-[17.5rem]'
           )}
         >
-          <div className="flex h-16 shrink-0 items-center justify-between border-b border-edge-subtle/80 px-3.5">
+          <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/[0.08] px-3.5">
             {!isCollapsed && <div className="min-w-0 flex-1 truncate">{sidebarHeader}</div>}
             <button
               type="button"
               onClick={toggleCollapsed}
               aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary cursor-pointer"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 cursor-pointer"
             >
               {isCollapsed ? (
                 <PanelLeftOpen className="h-4 w-4 rtl:rotate-180" />
@@ -65,9 +65,9 @@ export function AppShell({
               )}
             </button>
           </div>
-          <nav className="min-h-0 flex-1 overflow-y-auto px-2.5 py-3">{sidebar}</nav>
+          <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-4">{sidebar}</nav>
           {sidebarFooter !== undefined && (
-            <div className="shrink-0 border-t border-edge-subtle/80 bg-surface-muted/30 p-3">
+            <div className="shrink-0 border-t border-white/[0.08] bg-white/[0.02] p-3">
               {sidebarFooter}
             </div>
           )}
@@ -76,7 +76,7 @@ export function AppShell({
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {topbar !== undefined && (
-          <header className="sticky top-0 z-20 flex min-h-16 shrink-0 items-center gap-3 border-b border-edge-subtle/80 bg-surface-card/85 px-4 py-2.5 backdrop-blur-md md:px-6">
+          <header className="sticky top-0 z-20 flex min-h-16 shrink-0 items-center gap-3 border-b border-slate-200/80 bg-white/85 px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] backdrop-blur-md dark:border-slate-800/90 dark:bg-slate-900/85 md:px-6">
             {topbar}
           </header>
         )}

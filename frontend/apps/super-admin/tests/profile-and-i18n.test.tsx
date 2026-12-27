@@ -10,6 +10,7 @@ import { CampaignsPage } from '../src/pages/CampaignsPage';
 import { CmsPage } from '../src/pages/CmsPage';
 import { DashboardPage } from '../src/pages/DashboardPage';
 import { IntegrationsPage } from '../src/pages/IntegrationsPage';
+import { LoginPage } from '../src/pages/LoginPage';
 import { PlansPage } from '../src/pages/PlansPage';
 import { ProfilePage } from '../src/pages/ProfilePage';
 import { TenantsPage } from '../src/pages/TenantsPage';
@@ -216,5 +217,29 @@ describe('Phase 13 — Super Admin Profile, Active Sessions & Strict 100% Arabic
       );
       view.unmount();
     }
+  });
+
+  it('renders Split-Screen LoginPage with noValidate and displays custom Arabic inline validation instead of English browser popups', async () => {
+    const user = userEvent.setup();
+    setSuperAdminToken(null);
+
+    const { container } = render(
+      <AccountingUiProvider defaultDirection="rtl" defaultThemeMode="light" disableToaster>
+        <AuthProvider>
+          <MemoryRouter>
+            <LoginPage />
+          </MemoryRouter>
+        </AuthProvider>
+      </AccountingUiProvider>
+    );
+
+    const form = container.querySelector('form');
+    expect(form).not.toBeNull();
+    expect(form).toHaveAttribute('novalidate');
+
+    // Submit with empty password -> custom Arabic inline error renders
+    await user.click(screen.getByRole('button', { name: 'دخول آمن' }));
+    expect(await screen.findByText('يرجى إدخال كلمة المرور للمتابعة')).toBeInTheDocument();
+    expect(screen.getAllByTestId('brand-mark-emblem').length).toBeGreaterThanOrEqual(2);
   });
 });

@@ -3,6 +3,14 @@ import './styles/index.css';
 // Utilities
 export { cn } from './lib/cn';
 
+// Brand Identity
+export {
+  BrandMark,
+  type BrandMarkProps,
+  type BrandMarkSize,
+  type BrandMarkVariant,
+} from './components/brand/BrandMark';
+
 // Providers & Notifications
 export {
   AccountingUiProvider,

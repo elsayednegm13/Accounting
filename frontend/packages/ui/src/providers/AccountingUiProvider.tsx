@@ -156,6 +156,9 @@ export function AccountingUiProvider({
     for (const [varName, value] of Object.entries(activeVars)) {
       root.style.setProperty(varName, value);
     }
+    if (activeVars['--brand-accent']) {
+      root.style.setProperty('--brand-secondary', activeVars['--brand-accent']);
+    }
   }, [direction, locale, resolvedTheme, brandTheme, safePrimary]);
 
   const contextValue = React.useMemo<AccountingUiContextValue>(

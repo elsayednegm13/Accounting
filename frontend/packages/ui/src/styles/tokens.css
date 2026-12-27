@@ -1,50 +1,76 @@
 :root {
-  /* Dynamic Tenant Brand Variables (overridden at runtime by AccountingUiProvider) */
+  /* Dynamic Tenant & Platform Brand Variables (overridden at runtime by AccountingUiProvider) */
   --brand-primary: #0F766E;
   --brand-primary-foreground: #FFFFFF;
   --brand-primary-hover: #0D645D;
   --brand-primary-soft: #E6F4F1;
   --brand-primary-soft-foreground: #0F766E;
   --brand-accent: #0284C7;
+  --brand-secondary: var(--brand-accent);
   --brand-accent-foreground: #FFFFFF;
-  --radius: 0.625rem;
+  --radius: 0.75rem;
 
-  /* Elevated FinTech Light Mode Surfaces & Typography */
-  --surface-canvas: #F8FAFC;
-  --surface-card: #FFFFFF;
-  --surface-sidebar: #FFFFFF;
-  --surface-muted: #F1F5F9;
+  /* Calm Retail-FinTech Executive Surfaces — Light Mode */
+  --ui-canvas: #F3F6FA;
+  --ui-surface: #FFFFFF;
+  --ui-surface-subtle: #F8FAFC;
+  --ui-border: #E2E8F0;
+  --ui-border-strong: #CBD5E1;
+  --ui-sidebar-bg: #0B1220;
+  --ui-sidebar-border: rgba(255, 255, 255, 0.08);
+  --ui-sidebar-text: #CBD5E1;
+  --ui-sidebar-muted: #64748B;
+  --ui-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.08);
+  --ui-shadow-card-hover: 0 4px 12px -2px rgba(15, 23, 42, 0.06), 0 16px 32px -12px rgba(15, 23, 42, 0.14);
+
+  /* Backward-compatible semantic aliases consumed across all apps */
+  --surface-canvas: var(--ui-canvas);
+  --surface-card: var(--ui-surface);
+  --surface-sidebar: var(--ui-sidebar-bg);
+  --surface-muted: #EEF2F7;
   --surface-elevated: #FFFFFF;
-  --surface-overlay: rgba(15, 23, 42, 0.52);
+  --surface-overlay: rgba(15, 23, 42, 0.56);
 
   --ink-primary: #0F172A;
   --ink-secondary: #475569;
   --ink-muted: #64748B;
 
-  --edge-subtle: #E2E8F0;
-  --edge-strong: #CBD5E1;
+  --edge-subtle: var(--ui-border);
+  --edge-strong: var(--ui-border-strong);
 
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px -4px rgba(15, 23, 42, 0.06);
-  --shadow-card-hover: 0 4px 10px -2px rgba(15, 23, 42, 0.06), 0 12px 24px -8px rgba(15, 23, 42, 0.1);
+  --shadow-card: var(--ui-shadow-card);
+  --shadow-card-hover: var(--ui-shadow-card-hover);
 
   --font-sans: 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
 .dark {
-  --surface-canvas: #0B1120;
-  --surface-card: #111827;
-  --surface-sidebar: #0F172A;
-  --surface-muted: #1E293B;
+  --ui-canvas: #070B14;
+  --ui-surface: #0F172A;
+  --ui-surface-subtle: #162033;
+  --ui-border: #1E293B;
+  --ui-border-strong: #334155;
+  --ui-sidebar-bg: #050811;
+  --ui-sidebar-border: rgba(255, 255, 255, 0.07);
+  --ui-sidebar-text: #CBD5E1;
+  --ui-sidebar-muted: #64748B;
+  --ui-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.42), 0 10px 28px -12px rgba(0, 0, 0, 0.6);
+  --ui-shadow-card-hover: 0 6px 18px -4px rgba(0, 0, 0, 0.52), 0 18px 36px -12px rgba(0, 0, 0, 0.72);
+
+  --surface-canvas: var(--ui-canvas);
+  --surface-card: var(--ui-surface);
+  --surface-sidebar: var(--ui-sidebar-bg);
+  --surface-muted: var(--ui-surface-subtle);
   --surface-elevated: #1E293B;
-  --surface-overlay: rgba(2, 6, 23, 0.74);
+  --surface-overlay: rgba(2, 6, 23, 0.78);
 
   --ink-primary: #F8FAFC;
   --ink-secondary: #CBD5E1;
   --ink-muted: #94A3B8;
 
-  --edge-subtle: #1E293B;
-  --edge-strong: #334155;
+  --edge-subtle: var(--ui-border);
+  --edge-strong: var(--ui-border-strong);
 
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 6px 20px -6px rgba(0, 0, 0, 0.45);
-  --shadow-card-hover: 0 6px 16px -4px rgba(0, 0, 0, 0.45), 0 16px 32px -10px rgba(0, 0, 0, 0.6);
+  --shadow-card: var(--ui-shadow-card);
+  --shadow-card-hover: var(--ui-shadow-card-hover);
 }

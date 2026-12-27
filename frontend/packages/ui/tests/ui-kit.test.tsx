@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  BrandMark,
   Button,
   Dialog,
   DialogBody,
@@ -425,5 +426,31 @@ describe('FinTech Flagship Components (Phase 10)', () => {
     const dialogEl = screen.getByRole('dialog');
     expect(dialogEl).toHaveAttribute('data-sheet-size', '2xl');
     expect(dialogEl.className).toContain('sm:max-w-5xl');
+  });
+
+  it('renders BrandMark with inline gradient SVG emblem fallback, framed logo image, and non-wrapping KpiCard ratio + embedded progress', () => {
+    render(
+      <div>
+        <BrandMark name="منصة المحاسبة" size="lg" />
+        <BrandMark name="شركة أفق" logoUrl="https://example.test/logo.png" size="md" />
+        <KpiCard
+          title="مساحة الملفات"
+          value="0.00 / 10,240"
+          progress={{ used: 256, max: 10240 }}
+        />
+      </div>
+    );
+
+    const emblem = screen.getByTestId('brand-mark-emblem');
+    expect(emblem).toBeInTheDocument();
+    expect(emblem.getAttribute('style')).toContain('linear-gradient');
+    expect(emblem.querySelector('svg')).not.toBeNull();
+
+    const logoTile = screen.getByTestId('brand-mark-logo');
+    expect(logoTile.querySelector('img')).toHaveAttribute('src', 'https://example.test/logo.png');
+
+    const ratioEl = screen.getByText('0.00 / 10,240');
+    expect(ratioEl).toHaveAttribute('dir', 'ltr');
+    expect(ratioEl).toHaveClass('whitespace-nowrap', 'tabular-nums');
   });
 });

@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, Globe, Menu, Moon, Sparkles, Sun, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Globe, Menu, Moon, Sun, X } from 'lucide-react';
 import { getTenantPortalBaseUrl, type PublicSitePayload, type WebLocale } from '../lib/public-site';
 
 export interface SiteHeaderProps {
@@ -41,14 +41,37 @@ export function SiteHeader({
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <Link href="/" className="flex min-w-0 items-center gap-2.5">
           {logoUrl ? (
-            <img
-              src={logoUrl}
-              alt={branding.platform_name}
-              className="h-9 w-9 shrink-0 rounded-xl object-contain"
-            />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200/90 bg-white p-1 shadow-xs dark:border-white/15 dark:bg-slate-900">
+              <img
+                src={logoUrl}
+                alt={branding.platform_name}
+                className="h-full w-full object-contain"
+              />
+            </div>
           ) : (
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-primary text-brand-primary-foreground shadow-sm">
-              <Sparkles className="h-4 w-4" />
+            <div
+              style={{
+                background:
+                  'linear-gradient(135deg, var(--brand-primary, #0F766E), var(--brand-secondary, #0284C7))',
+              }}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white shadow-sm ring-1 ring-white/25"
+            >
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className="h-5 w-5">
+                <path
+                  d="M12 3L20 7.5V16.5L12 21L4 16.5V7.5L12 3Z"
+                  stroke="#FFFFFF"
+                  strokeWidth="1.9"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M4 7.5L12 12L20 7.5M12 12V21"
+                  stroke="#FFFFFF"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <circle cx="12" cy="12" r="2.2" fill="#FFFFFF" />
+              </svg>
             </div>
           )}
           <div className="min-w-0">

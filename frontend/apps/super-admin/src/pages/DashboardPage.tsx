@@ -19,7 +19,6 @@ import {
   GridItem,
   KpiCard,
   notify,
-  PageHeader,
   SectionCard,
   StaggerGrid,
   useAccountingUi,
@@ -159,20 +158,45 @@ export function DashboardPage(): React.JSX.Element {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={isAr ? 'لوحة مؤشرات المنصة' : 'Platform Overview'}
-        subtitle={
-          isAr
-            ? 'ملخص الشركات المشتركة، الإيرادات الشهرية المتكررة، التحصيل، وطلبات الدعم وعروض الأسعار.'
-            : 'Live overview of subscribed companies, recurring revenue, collections, and support inquiries.'
-        }
-        actions={
-          <Button variant="outline" size="sm" onClick={() => void load()} loading={loading}>
+      {/* Executive Platform Command Banner */}
+      <section
+        style={{
+          background: 'linear-gradient(135deg, #060D1A 0%, #0E2240 55%, #0F4B4A 100%)',
+        }}
+        className="relative overflow-hidden rounded-3xl border border-white/10 p-6 text-white shadow-xl shadow-slate-900/15 sm:p-7"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-20 -end-16 h-60 w-60 rounded-full blur-3xl"
+          style={{ background: 'rgba(14, 165, 233, 0.24)' }}
+        />
+        <div className="relative z-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1.5 text-start">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-200">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              <span>{isAr ? 'مركز القيادة التجارية والمالية' : 'Commercial & Financial Command'}</span>
+            </span>
+            <h1 className="text-2xl font-extrabold tracking-tight text-white sm:text-[28px]">
+              {isAr ? 'لوحة مؤشرات المنصة' : 'Platform Overview'}
+            </h1>
+            <p className="max-w-2xl text-sm text-slate-300">
+              {isAr
+                ? 'ملخص حي للشركات المشتركة، الإيرادات الشهرية المتكررة، التحصيل، وطلبات الدعم وعروض الأسعار.'
+                : 'Live overview of subscribed companies, recurring revenue, collections, and support inquiries.'}
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void load()}
+            loading={loading}
+            className="shrink-0 border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white"
+          >
             <RefreshCw className="h-3.5 w-3.5" />
-            {isAr ? 'تحديث' : 'Refresh'}
+            <span>{isAr ? 'تحديث البيانات' : 'Refresh'}</span>
           </Button>
-        }
-      />
+        </div>
+      </section>
 
       <StaggerGrid className="grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard

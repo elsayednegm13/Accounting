@@ -46,7 +46,7 @@ export function DataTable<T>({
   emptyTitle = 'No records found',
   emptyDescription,
   onRowClick,
-  maxHeightClassName = 'max-h-[520px]',
+  maxHeightClassName = 'max-h-[540px]',
   className,
 }: DataTableProps<T>): React.JSX.Element {
   const [query, setQuery] = React.useState('');
@@ -128,10 +128,15 @@ export function DataTable<T>({
   };
 
   return (
-    <div className={cn('flex flex-col gap-3.5', className)}>
+    <div
+      className={cn(
+        'overflow-hidden rounded-2xl border border-slate-200/80 bg-[var(--ui-surface)] shadow-[var(--ui-shadow-card)] dark:border-slate-800',
+        className
+      )}
+    >
       {(searchable || toolbar !== undefined) && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-t-2xl border-b border-slate-200/80 bg-slate-50/70 px-4 py-3 dark:border-slate-800 dark:bg-slate-900/50">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
             {searchable && (
               <div className="w-full max-w-xs">
                 <Input
@@ -146,133 +151,134 @@ export function DataTable<T>({
             {toolbar}
           </div>
           {searchable && (
-            <span className="rounded-full bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink-secondary tabular-nums">
+            <span
+              dir="ltr"
+              className="rounded-full border border-slate-200/80 bg-white px-2.5 py-1 text-xs font-semibold text-ink-secondary whitespace-nowrap tabular-nums dark:border-slate-700 dark:bg-slate-800"
+            >
               {sortedData.length} / {data.length}
             </span>
           )}
         </div>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-edge-subtle/90 bg-surface-card shadow-xs">
-        <div className={cn('overflow-auto', maxHeightClassName)}>
-          <table className="w-full border-collapse text-sm">
-            <thead className="sticky top-0 z-10 border-b border-edge-subtle bg-surface-muted/80 text-xs font-semibold text-ink-secondary backdrop-blur-xs">
+      <div className={cn('overflow-auto', maxHeightClassName)}>
+        <table className="w-full border-collapse text-sm">
+          <thead className="sticky top-0 z-10 border-b border-slate-200/80 bg-slate-50/80 text-xs font-semibold text-ink-secondary backdrop-blur-xs dark:border-slate-800 dark:bg-slate-900/80">
+            <tr>
+              {columns.map((col) => {
+                const isSorted = sortKey === col.key;
+                return (
+                  <th
+                    key={col.key}
+                    scope="col"
+                    className={cn(
+                      'px-4 py-3 whitespace-nowrap',
+                      col.numeric ? 'text-end' : 'text-start',
+                      col.className
+                    )}
+                  >
+                    {col.sortable ? (
+                      <button
+                        type="button"
+                        onClick={() => handleSort(col.key)}
+                        className={cn(
+                          'inline-flex items-center gap-1.5 font-semibold hover:text-ink-primary cursor-pointer',
+                          col.numeric && 'flex-row-reverse'
+                        )}
+                      >
+                        <span>{col.header}</span>
+                        {isSorted ? (
+                          sortDir === 'asc' ? (
+                            <ArrowUp className="h-3.5 w-3.5 text-brand-primary" />
+                          ) : (
+                            <ArrowDown className="h-3.5 w-3.5 text-brand-primary" />
+                          )
+                        ) : (
+                          <ArrowUpDown className="h-3.5 w-3.5 opacity-45" />
+                        )}
+                      </button>
+                    ) : (
+                      col.header
+                    )}
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+            {loading ? (
+              Array.from({ length: 4 }).map((_, idx) => (
+                <tr key={`skeleton-${idx}`}>
+                  {columns.map((col) => (
+                    <td key={col.key} className="px-4 py-3.5">
+                      <Skeleton className="h-4 w-full" />
+                    </td>
+                  ))}
+                </tr>
+              ))
+            ) : pagedRows.length === 0 ? (
               <tr>
-                {columns.map((col) => {
-                  const isSorted = sortKey === col.key;
-                  return (
-                    <th
+                <td colSpan={columns.length} className="p-8">
+                  <EmptyState title={emptyTitle} description={emptyDescription} />
+                </td>
+              </tr>
+            ) : (
+              pagedRows.map((row, idx) => (
+                <tr
+                  key={getRowKey(row, idx)}
+                  onClick={onRowClick ? () => onRowClick(row) : undefined}
+                  className={cn(
+                    'transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/45',
+                    onRowClick && 'cursor-pointer'
+                  )}
+                >
+                  {columns.map((col) => (
+                    <td
                       key={col.key}
-                      scope="col"
                       className={cn(
-                        'px-4 py-3 whitespace-nowrap',
-                        col.numeric ? 'text-end' : 'text-start',
+                        'px-4 py-3.5 text-ink-primary',
+                        col.numeric ? 'text-end tabular-nums' : 'text-start',
                         col.className
                       )}
                     >
-                      {col.sortable ? (
-                        <button
-                          type="button"
-                          onClick={() => handleSort(col.key)}
-                          className={cn(
-                            'inline-flex items-center gap-1.5 font-semibold hover:text-ink-primary cursor-pointer',
-                            col.numeric && 'flex-row-reverse'
-                          )}
-                        >
-                          <span>{col.header}</span>
-                          {isSorted ? (
-                            sortDir === 'asc' ? (
-                              <ArrowUp className="h-3.5 w-3.5 text-brand-primary" />
-                            ) : (
-                              <ArrowDown className="h-3.5 w-3.5 text-brand-primary" />
-                            )
-                          ) : (
-                            <ArrowUpDown className="h-3.5 w-3.5 opacity-45" />
-                          )}
-                        </button>
-                      ) : (
-                        col.header
-                      )}
-                    </th>
-                  );
-                })}
-              </tr>
-            </thead>
-
-            <tbody className="divide-y divide-edge-subtle/80">
-              {loading ? (
-                Array.from({ length: 4 }).map((_, idx) => (
-                  <tr key={`skeleton-${idx}`}>
-                    {columns.map((col) => (
-                      <td key={col.key} className="px-4 py-3.5">
-                        <Skeleton className="h-4 w-full" />
-                      </td>
-                    ))}
-                  </tr>
-                ))
-              ) : pagedRows.length === 0 ? (
-                <tr>
-                  <td colSpan={columns.length} className="p-6">
-                    <EmptyState title={emptyTitle} description={emptyDescription} />
-                  </td>
+                      {col.cell ? col.cell(row) : String(getCellSortValue(row, col))}
+                    </td>
+                  ))}
                 </tr>
-              ) : (
-                pagedRows.map((row, idx) => (
-                  <tr
-                    key={getRowKey(row, idx)}
-                    onClick={onRowClick ? () => onRowClick(row) : undefined}
-                    className={cn(
-                      'transition-colors hover:bg-brand-primary-soft/20',
-                      onRowClick && 'cursor-pointer'
-                    )}
-                  >
-                    {columns.map((col) => (
-                      <td
-                        key={col.key}
-                        className={cn(
-                          'px-4 py-3.5 text-ink-primary',
-                          col.numeric ? 'text-end tabular-nums' : 'text-start',
-                          col.className
-                        )}
-                      >
-                        {col.cell ? col.cell(row) : String(getCellSortValue(row, col))}
-                      </td>
-                    ))}
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between border-t border-edge-subtle/80 bg-surface-muted/35 px-4 py-2.5 text-xs text-ink-secondary">
-            <span className="font-medium tabular-nums">
-              {safePage} / {totalPages}
-            </span>
-            <div className="flex items-center gap-1.5">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={safePage <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                aria-label="Previous page"
-              >
-                <ChevronLeft className="h-3.5 w-3.5 rtl:rotate-180" />
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={safePage >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                aria-label="Next page"
-              >
-                <ChevronRight className="h-3.5 w-3.5 rtl:rotate-180" />
-              </Button>
-            </div>
-          </div>
-        )}
+              ))
+            )}
+          </tbody>
+        </table>
       </div>
+
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between border-t border-slate-200/80 bg-slate-50/50 px-4 py-2.5 text-xs text-ink-secondary dark:border-slate-800 dark:bg-slate-900/40">
+          <span dir="ltr" className="font-semibold tabular-nums">
+            {safePage} / {totalPages}
+          </span>
+          <div className="flex items-center gap-1.5">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={safePage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              aria-label="Previous page"
+            >
+              <ChevronLeft className="h-3.5 w-3.5 rtl:rotate-180" />
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              aria-label="Next page"
+            >
+              <ChevronRight className="h-3.5 w-3.5 rtl:rotate-180" />
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

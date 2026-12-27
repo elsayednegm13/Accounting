@@ -224,19 +224,48 @@ export function TeamPage(): React.JSX.Element {
     }
   };
 
+  const avatarPalette = [
+    'linear-gradient(135deg, #0F766E, #0284C7)',
+    'linear-gradient(135deg, #059669, #0D9488)',
+    'linear-gradient(135deg, #2563EB, #4F46E5)',
+    'linear-gradient(135deg, #D97706, #EA580C)',
+    'linear-gradient(135deg, #7C3AED, #2563EB)',
+  ];
+
+  const getAvatarBg = (name: string): string => {
+    const hash = Array.from(name).reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+    return avatarPalette[hash % avatarPalette.length] ?? avatarPalette[0]!;
+  };
+
   const userColumns: Array<DataTableColumn<TenantUserDto>> = [
     {
       key: 'name',
       header: isAr ? 'الموظف' : 'Member',
       sortable: true,
-      cell: (u) => (
-        <div>
-          <p className="font-medium text-ink-primary">{u.name}</p>
-          <p className="text-xs text-ink-muted" dir="ltr">
-            {u.email}
-          </p>
-        </div>
-      ),
+      cell: (u) => {
+        const initials = u.name
+          .trim()
+          .split(/\s+/)
+          .slice(0, 2)
+          .map((w) => w.charAt(0).toUpperCase())
+          .join('');
+        return (
+          <div className="flex items-center gap-3">
+            <div
+              style={{ background: getAvatarBg(u.name) }}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white shadow-xs ring-1 ring-black/5"
+            >
+              {initials || 'U'}
+            </div>
+            <div className="min-w-0">
+              <p className="truncate font-semibold text-ink-primary">{u.name}</p>
+              <p className="truncate text-xs text-ink-muted" dir="ltr">
+                {u.email}
+              </p>
+            </div>
+          </div>
+        );
+      },
     },
     {
       key: 'roles',
@@ -320,15 +349,6 @@ export function TeamPage(): React.JSX.Element {
         </TabsList>
 
         <TabsContent value="users" className="flex flex-col gap-4">
-          {canManageUsers && (
-            <div className="flex justify-end">
-              <Button onClick={openInviteDialog}>
-                <UserPlus className="h-4 w-4" />
-                <span>{isAr ? 'دعوة موظف جديد' : 'Invite Team Member'}</span>
-              </Button>
-            </div>
-          )}
-
           <DataTable
             columns={userColumns}
             data={users}
@@ -336,6 +356,14 @@ export function TeamPage(): React.JSX.Element {
             loading={loading}
             searchPlaceholder={isAr ? 'ابحث باسم أو بريد الموظف...' : 'Search team members...'}
             emptyTitle={isAr ? 'لا يوجد موظفون' : 'No team members'}
+            toolbar={
+              canManageUsers ? (
+                <Button size="sm" onClick={openInviteDialog}>
+                  <UserPlus className="h-4 w-4" />
+                  <span>{isAr ? 'دعوة موظف جديد' : 'Invite Team Member'}</span>
+                </Button>
+              ) : undefined
+            }
           />
         </TabsContent>
 

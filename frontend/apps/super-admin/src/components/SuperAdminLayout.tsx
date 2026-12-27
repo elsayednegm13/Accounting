@@ -16,12 +16,11 @@ import {
   Package,
   Receipt,
   Repeat,
-  ShieldCheck,
   Sun,
   UserCircle2,
 } from 'lucide-react';
 import { formatHumanDateTime } from '@accounting/shared';
-import { AppShell, Badge, Button, notify, PageTransition, useAccountingUi } from '@accounting/ui';
+import { AppShell, Badge, BrandMark, Button, notify, PageTransition, useAccountingUi } from '@accounting/ui';
 import { useAuth } from '../context/AuthContext';
 import { superAdminApi, type SuperAdminNotificationRecord } from '../lib/api';
 
@@ -150,25 +149,23 @@ export function SuperAdminLayout(): React.JSX.Element {
   return (
     <AppShell
       sidebarHeader={
-        <div className="flex items-center gap-2.5 font-bold text-ink-primary">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-primary to-brand-accent text-brand-primary-foreground shadow-sm">
-            <ShieldCheck className="h-4 w-4" />
-          </span>
+        <div className="flex items-center gap-3">
+          <BrandMark variant="admin" size="md" name={isAr ? 'بوابة إدارة المنصة' : 'Platform Admin'} />
           <div className="min-w-0 text-start">
-            <div className="truncate text-sm font-bold">
+            <div className="truncate text-sm font-bold text-white">
               {isAr ? 'بوابة إدارة المنصة' : 'Platform Admin'}
             </div>
-            <div className="truncate text-[11px] font-normal text-ink-muted">
+            <div className="truncate text-[11px] font-normal text-slate-400">
               {isAr ? 'التحكم التجاري والمالي' : 'Commercial Control'}
             </div>
           </div>
         </div>
       }
       sidebar={
-        <nav className="flex flex-col gap-4 py-1" aria-label={isAr ? 'التنقل الرئيسي' : 'Main Navigation'}>
+        <nav className="flex flex-col gap-5 py-1" aria-label={isAr ? 'التنقل الرئيسي' : 'Main Navigation'}>
           {navGroups.map((group) => (
             <div key={group.titleEn} className="space-y-1">
-              <div className="px-3 text-[11px] font-semibold tracking-wide text-ink-muted">
+              <div className="px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                 {isAr ? group.titleAr : group.titleEn}
               </div>
               <div className="flex flex-col gap-0.5">
@@ -178,19 +175,21 @@ export function SuperAdminLayout(): React.JSX.Element {
                     to={item.to}
                     end={item.end}
                     className={({ isActive }) =>
-                      `group relative flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-start text-sm font-medium transition-all ${
+                      `group relative flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-start text-[13px] font-medium transition-all ${
                         isActive
-                          ? 'bg-brand-primary-soft text-brand-primary-soft-foreground font-semibold shadow-xs'
-                          : 'text-ink-secondary hover:bg-surface-muted hover:text-ink-primary'
+                          ? 'bg-emerald-500/15 text-emerald-300 font-semibold ring-1 ring-emerald-400/25 shadow-sm'
+                          : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
                       }`
                     }
                   >
                     {({ isActive }) => (
                       <>
                         {isActive && (
-                          <span className="absolute inset-y-1.5 start-0 w-1 rounded-full bg-brand-primary" />
+                          <span className="absolute inset-y-1.5 start-0 w-1 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]" />
                         )}
-                        <item.icon className="h-4 w-4 shrink-0" />
+                        <item.icon
+                          className={`h-4 w-4 shrink-0 ${isActive ? 'text-emerald-300' : 'text-slate-400'}`}
+                        />
                         <span className="truncate">{isAr ? item.labelAr : item.labelEn}</span>
                       </>
                     )}
@@ -202,36 +201,41 @@ export function SuperAdminLayout(): React.JSX.Element {
         </nav>
       }
       sidebarFooter={
-        <div className="flex items-center justify-between gap-2 px-1">
+        <div className="flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => navigate('/profile')}
-            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1.5 text-start transition-colors hover:bg-surface-muted cursor-pointer"
+            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.04] p-2 text-start transition-colors hover:bg-white/[0.09] cursor-pointer"
           >
             {admin?.avatar_url ? (
               <img
                 src={admin.avatar_url}
                 alt={admin.name}
-                className="h-8 w-8 shrink-0 rounded-lg object-cover border border-edge-subtle"
+                className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-white/20"
               />
             ) : (
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-primary-soft text-xs font-bold text-brand-primary">
+              <div
+                style={{ background: 'linear-gradient(135deg, #0F766E, #1D4ED8)' }}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white shadow-sm"
+              >
                 {(admin?.name ?? 'A').trim().charAt(0).toUpperCase()}
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <div className="truncate text-xs font-semibold text-ink-primary">{admin?.name}</div>
-              <div className="truncate text-[11px] text-ink-muted">{admin?.email}</div>
+              <div className="truncate text-xs font-semibold text-white">{admin?.name}</div>
+              <div className="truncate text-[11px] text-slate-400" dir="ltr">
+                {admin?.email}
+              </div>
             </div>
           </button>
-          <Button
-            variant="ghost"
-            size="icon"
+          <button
+            type="button"
             onClick={() => void handleLogout()}
             aria-label={isAr ? 'تسجيل الخروج' : 'Sign out'}
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-rose-300 transition-colors hover:bg-rose-500/15 hover:text-rose-200 cursor-pointer"
           >
             <LogOut className="h-4 w-4" />
-          </Button>
+          </button>
         </div>
       }
       topbar={

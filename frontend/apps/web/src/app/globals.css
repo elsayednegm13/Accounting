@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source "../../../../packages/ui/src";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -9,29 +10,42 @@
   --brand-primary-soft: #E6F4F1;
   --brand-primary-soft-foreground: #0F766E;
   --brand-accent: #0284C7;
+  --brand-secondary: var(--brand-accent);
   --brand-accent-foreground: #FFFFFF;
   --radius: 0.75rem;
 
-  --surface-canvas: #F7F9FC;
-  --surface-card: #FFFFFF;
-  --surface-muted: #F1F5F9;
+  --ui-canvas: #F3F6FA;
+  --ui-surface: #FFFFFF;
+  --ui-surface-subtle: #F8FAFC;
+  --ui-border: #E2E8F0;
+  --ui-border-strong: #CBD5E1;
+
+  --surface-canvas: var(--ui-canvas);
+  --surface-card: var(--ui-surface);
+  --surface-muted: #EEF2F7;
   --ink-primary: #0F172A;
   --ink-secondary: #475569;
   --ink-muted: #64748B;
-  --edge-subtle: #E2E8F0;
-  --edge-strong: #CBD5E1;
+  --edge-subtle: var(--ui-border);
+  --edge-strong: var(--ui-border-strong);
   --font-sans: 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
 }
 
 .dark {
-  --surface-canvas: #090E1A;
-  --surface-card: #111827;
-  --surface-muted: #1E293B;
+  --ui-canvas: #070B14;
+  --ui-surface: #0F172A;
+  --ui-surface-subtle: #162033;
+  --ui-border: #1E293B;
+  --ui-border-strong: #334155;
+
+  --surface-canvas: var(--ui-canvas);
+  --surface-card: var(--ui-surface);
+  --surface-muted: var(--ui-surface-subtle);
   --ink-primary: #F8FAFC;
   --ink-secondary: #CBD5E1;
   --ink-muted: #94A3B8;
-  --edge-subtle: #1E293B;
-  --edge-strong: #334155;
+  --edge-subtle: var(--ui-border);
+  --edge-strong: var(--ui-border-strong);
 }
 
 @theme {
@@ -42,6 +56,7 @@
   --color-brand-primary-soft: var(--brand-primary-soft);
   --color-brand-primary-soft-foreground: var(--brand-primary-soft-foreground);
   --color-brand-accent: var(--brand-accent);
+  --color-brand-secondary: var(--brand-secondary);
   --color-surface-canvas: var(--surface-canvas);
   --color-surface-card: var(--surface-card);
   --color-surface-muted: var(--surface-muted);
@@ -54,18 +69,45 @@
 }
 
 @layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--ui-border);
+  }
+
   html {
     font-family: var(--font-sans);
-    background-color: var(--surface-canvas);
+    background-color: var(--ui-canvas);
     color: var(--ink-primary);
     scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   body {
     margin: 0;
-    background-color: var(--surface-canvas);
+    background-color: var(--ui-canvas);
     color: var(--ink-primary);
     overflow-x: hidden;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.42);
+    border-radius: 9999px;
   }
 }
 

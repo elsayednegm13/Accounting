@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "@accounting/ui/styles.css";
+@import "../../../packages/ui/src/styles/theme.css";
 @source "../../../packages/ui/src";
 
 /* Thermal Receipt Printing (80mm & 58mm) */

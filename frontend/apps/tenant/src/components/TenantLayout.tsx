@@ -47,6 +47,7 @@ import { formatHumanDateTime, normalizeAppLocale, tBusiness } from '@accounting/
 import {
   AppShell,
   Badge,
+  BrandMark,
   Button,
   DropdownMenu,
   DropdownMenuContent,
@@ -419,26 +420,26 @@ export function TenantLayout(): React.JSX.Element {
     navigate('/login', { replace: true });
   };
 
-  const tenantName = bootstrap?.tenant.name ?? (isAr ? 'مساحة الشركة' : 'Company Workspace');
-  const tenantInitial = tenantName.trim().charAt(0).toUpperCase() || 'A';
+  const tenantSettings = (bootstrap?.tenant.settings ?? {}) as Record<string, unknown>;
+  const rawName = bootstrap?.tenant.name ?? '';
+  const splitParts = rawName.includes('|') ? rawName.split('|').map((s) => s.trim()) : null;
+  const tenantName = isAr
+    ? (typeof tenantSettings.name_ar === 'string' && tenantSettings.name_ar.trim()) ||
+      splitParts?.[0] ||
+      rawName ||
+      'مساحة الشركة'
+    : (typeof tenantSettings.name_en === 'string' && tenantSettings.name_en.trim()) ||
+      splitParts?.[1] ||
+      rawName ||
+      'Company Workspace';
   const userInitial = (bootstrap?.user.name ?? 'U').trim().charAt(0).toUpperCase();
 
   const sidebarHeader = (
     <div className="flex items-center gap-3">
-      {logoObjectUrl ? (
-        <img
-          src={logoObjectUrl}
-          alt={tenantName}
-          className="h-9 w-9 rounded-xl object-cover border border-edge-subtle shadow-xs shrink-0"
-        />
-      ) : (
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-primary to-brand-primary-hover text-sm font-bold text-brand-primary-foreground shadow-xs">
-          {tenantInitial}
-        </div>
-      )}
+      <BrandMark logoUrl={logoObjectUrl} name={tenantName} size="md" />
       <div className="min-w-0 text-start">
-        <p className="truncate text-sm font-bold tracking-tight text-ink-primary">{tenantName}</p>
-        <p className="truncate text-[11px] text-ink-muted" dir="ltr">
+        <p className="truncate text-sm font-bold tracking-tight text-white">{tenantName}</p>
+        <p className="truncate font-mono text-[11px] text-slate-400" dir="ltr">
           {bootstrap?.tenant.slug}
         </p>
       </div>
@@ -449,7 +450,7 @@ export function TenantLayout(): React.JSX.Element {
     <div className="flex flex-col gap-5">
       {groupedNav.map((group) => (
         <div key={group.id} className="flex flex-col gap-1">
-          <p className="px-3 pb-1 text-[11px] font-semibold tracking-wide text-ink-muted text-start">
+          <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 text-start">
             {isAr ? group.labelAr : group.labelEn}
           </p>
           <ul className="flex flex-col gap-0.5">
@@ -462,10 +463,10 @@ export function TenantLayout(): React.JSX.Element {
                     end={item.end}
                     className={({ isActive }) =>
                       cn(
-                        'relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium transition-all duration-150',
+                        'relative flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium transition-all duration-150',
                         isActive
-                          ? 'bg-brand-primary-soft text-brand-primary-soft-foreground font-semibold shadow-2xs'
-                          : 'text-ink-secondary hover:bg-surface-muted/80 hover:text-ink-primary'
+                          ? 'bg-emerald-500/15 text-emerald-300 font-semibold ring-1 ring-emerald-400/25 shadow-sm'
+                          : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
                       )
                     }
                   >
@@ -474,13 +475,13 @@ export function TenantLayout(): React.JSX.Element {
                         {isActive && (
                           <span
                             aria-hidden="true"
-                            className="absolute inset-y-1.5 start-0 w-1 rounded-full bg-brand-primary"
+                            className="absolute inset-y-1.5 start-0 w-1 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]"
                           />
                         )}
                         <Icon
                           className={cn(
                             'h-4 w-4 shrink-0 transition-colors',
-                            isActive ? 'text-brand-primary' : 'text-ink-muted'
+                            isActive ? 'text-emerald-300' : 'text-slate-400'
                           )}
                         />
                         <span className="truncate">{isAr ? item.labelAr : item.labelEn}</span>
@@ -501,35 +502,37 @@ export function TenantLayout(): React.JSX.Element {
       <button
         type="button"
         onClick={() => navigate('/profile')}
-        className="flex items-center gap-2.5 rounded-xl border border-edge-subtle/80 bg-surface-card px-2.5 py-2 text-start shadow-2xs transition-colors hover:bg-surface-muted cursor-pointer"
+        className="flex items-center gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-2.5 py-2 text-start transition-colors hover:bg-white/[0.09] cursor-pointer"
       >
         {avatarObjectUrl ? (
           <img
             src={avatarObjectUrl}
             alt={bootstrap?.user.name ?? ''}
-            className="h-8 w-8 shrink-0 rounded-lg object-cover border border-edge-subtle"
+            className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-white/20"
           />
         ) : (
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-primary-soft text-xs font-bold text-brand-primary">
+          <div
+            style={{ background: 'linear-gradient(135deg, var(--brand-primary, #0F766E), var(--brand-secondary, #0284C7))' }}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white shadow-sm"
+          >
             {userInitial}
           </div>
         )}
         <div className="min-w-0 flex-1">
-          <p className="truncate text-xs font-semibold text-ink-primary">{bootstrap?.user.name}</p>
-          <p className="truncate text-[11px] text-ink-muted" dir="ltr">
+          <p className="truncate text-xs font-semibold text-white">{bootstrap?.user.name}</p>
+          <p className="truncate text-[11px] text-slate-400" dir="ltr">
             {bootstrap?.user.email}
           </p>
         </div>
       </button>
-      <Button
-        variant="ghost"
-        size="sm"
+      <button
+        type="button"
         onClick={handleLogout}
-        className="w-full justify-start text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
+        className="inline-flex h-8 w-full items-center justify-start gap-2 rounded-lg px-2.5 text-xs font-medium text-rose-300 transition-colors hover:bg-rose-500/15 hover:text-rose-200 cursor-pointer"
       >
-        <LogOut className="h-4 w-4" />
+        <LogOut className="h-3.5 w-3.5" />
         <span>{isAr ? 'تسجيل الخروج' : 'Sign Out'}</span>
-      </Button>
+      </button>
     </div>
   );
 
