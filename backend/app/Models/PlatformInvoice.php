@@ -28,6 +28,33 @@ class PlatformInvoice extends Model
         self::STATUS_VOID,
     ];
 
+    public const PURPOSE_SUBSCRIPTION = 'subscription';
+
+    public const PURPOSE_RENEWAL = 'renewal';
+
+    public const PURPOSE_PLAN_CHANGE = 'plan_change';
+
+    public const PURPOSE_CUSTOM = 'custom';
+
+    public const VALID_PURPOSES = [
+        self::PURPOSE_SUBSCRIPTION,
+        self::PURPOSE_RENEWAL,
+        self::PURPOSE_PLAN_CHANGE,
+        self::PURPOSE_CUSTOM,
+    ];
+
+    public const BANK_PENDING_REVIEW = 'pending_review';
+
+    public const BANK_APPROVED = 'approved';
+
+    public const BANK_REJECTED = 'rejected';
+
+    public const VALID_BANK_STATUSES = [
+        self::BANK_PENDING_REVIEW,
+        self::BANK_APPROVED,
+        self::BANK_REJECTED,
+    ];
+
     protected $table = 'platform_invoices';
 
     protected $keyType = 'string';
@@ -39,7 +66,10 @@ class PlatformInvoice extends Model
         'tenant_id',
         'subscription_id',
         'plan_id',
+        'plan_change_request_id',
         'status',
+        'invoice_purpose',
+        'billing_cycle',
         'issue_date',
         'due_date',
         'paid_at',
@@ -51,19 +81,31 @@ class PlatformInvoice extends Model
         'recipient_email',
         'payment_gateway_code',
         'payment_reference',
+        'payment_idempotency_key',
         'line_items',
         'notes_ar',
         'notes_en',
         'zatca_qr_tlv',
         'last_emailed_at',
+        'reminder_count',
+        'last_reminded_at',
+        'bank_transfer_status',
+        'bank_receipt_path',
+        'bank_receipt_original_name',
+        'bank_rejection_reason',
+        'bank_reviewed_by',
+        'bank_reviewed_at',
         'created_by',
     ];
 
     protected $attributes = [
         'status' => self::STATUS_ISSUED,
+        'invoice_purpose' => self::PURPOSE_SUBSCRIPTION,
+        'billing_cycle' => PlatformSubscription::CYCLE_MONTHLY,
         'currency' => 'SAR',
         'tax_rate' => '15.0000',
         'line_items' => '[]',
+        'reminder_count' => 0,
     ];
 
     protected function casts(): array
@@ -73,6 +115,9 @@ class PlatformInvoice extends Model
             'due_date' => 'date:Y-m-d',
             'paid_at' => 'datetime',
             'last_emailed_at' => 'datetime',
+            'last_reminded_at' => 'datetime',
+            'bank_reviewed_at' => 'datetime',
+            'reminder_count' => 'integer',
             'subtotal' => 'decimal:4',
             'tax_rate' => 'decimal:4',
             'tax_amount' => 'decimal:4',
@@ -94,6 +139,16 @@ class PlatformInvoice extends Model
     public function plan(): BelongsTo
     {
         return $this->belongsTo(Plan::class, 'plan_id');
+    }
+
+    public function planChangeRequest(): BelongsTo
+    {
+        return $this->belongsTo(PlanChangeRequest::class, 'plan_change_request_id');
+    }
+
+    public function bankReviewer(): BelongsTo
+    {
+        return $this->belongsTo(SuperAdmin::class, 'bank_reviewed_by');
     }
 
     public function creator(): BelongsTo

@@ -2,14 +2,21 @@ import * as React from 'react';
 import {
   AlertTriangle,
   Ban,
+  BellRing,
   CheckCircle2,
   Clock,
+  Copy,
   Download,
+  Eye,
+  Landmark,
   Mail,
+  Play,
   Plus,
   Receipt,
   RefreshCw,
+  SlidersHorizontal,
   Trash2,
+  XCircle,
 } from 'lucide-react';
 import {
   calculateDocumentTotals,
@@ -54,6 +61,7 @@ import {
 import {
   asGccCurrency,
   superAdminApi,
+  type BillingAutomationConfigRecord,
   type PaginationMeta,
   type PlanRecord,
   type PlatformInvoiceRecord,
@@ -122,6 +130,22 @@ export function BillingInvoicesPage(): React.JSX.Element {
   const [payDialogOpen, setPayDialogOpen] = React.useState(false);
   const [payMethod, setPayMethod] = React.useState('bank_transfer');
   const [payReference, setPayReference] = React.useState('');
+
+  // Phase 17 — Billing Automation Settings Dialog, Reminders & Invoice Bank Receipt Review
+  const [automationOpen, setAutomationOpen] = React.useState(false);
+  const [savingAutomation, setSavingAutomation] = React.useState(false);
+  const [runningCycle, setRunningCycle] = React.useState(false);
+  const [remindingId, setRemindingId] = React.useState<string | null>(null);
+  const [automationForm, setAutomationForm] = React.useState<BillingAutomationConfigRecord>({
+    allow_self_serve_upgrades: true,
+    auto_renewal_days_before: 7,
+    reminder_schedule_days: [7, 3, 1],
+    max_reminders_per_invoice: 5,
+    auto_suspend_overdue_days: 0,
+  });
+  const [receiptBlob, setReceiptBlob] = React.useState<{ url: string; mimeType: string } | null>(null);
+  const [rejectBankOpen, setRejectBankOpen] = React.useState(false);
+  const [rejectBankReason, setRejectBankReason] = React.useState('');
 
   const loadAll = React.useCallback(async (bypassCache = false): Promise<void> => {
     setLoading(true);
@@ -304,6 +328,121 @@ export function BillingInvoicesPage(): React.JSX.Element {
     }
   };
 
+  const handleSendReminder = async (invoice: PlatformInvoiceRecord): Promise<void> => {
+    setRemindingId(invoice.id);
+    try {
+      const res = await superAdminApi.sendInvoiceReminder(invoice.id);
+      if (selectedInvoice?.id === invoice.id) {
+        setSelectedInvoice(res.invoice);
+      }
+      notify.success(
+        isAr
+          ? `تم إرسال تذكير السداد مع رابط الدفع المباشر إلى ${res.invoice.recipient_email}`
+          : `Payment reminder with direct link emailed to ${res.invoice.recipient_email}`
+      );
+      await loadAll(true);
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : isAr ? 'فشل إرسال التذكير' : 'Failed to send reminder');
+    } finally {
+      setRemindingId(null);
+    }
+  };
+
+  const openAutomationDialog = async (): Promise<void> => {
+    setAutomationOpen(true);
+    try {
+      const res = await superAdminApi.getBillingAutomationSettings();
+      setAutomationForm(res.config);
+    } catch {
+      // Keep defaults if settings endpoint unavailable
+    }
+  };
+
+  const handleSaveAutomation = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault();
+    setSavingAutomation(true);
+    try {
+      const res = await superAdminApi.updateBillingAutomationSettings(automationForm);
+      setAutomationForm(res.config);
+      notify.success(isAr ? 'تم حفظ إعدادات أتمتة الفوترة والترقية الذاتية' : 'Billing automation settings saved');
+      setAutomationOpen(false);
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر حفظ الإعدادات' : 'Failed to save settings');
+    } finally {
+      setSavingAutomation(false);
+    }
+  };
+
+  const handleRunBillingCycle = async (): Promise<void> => {
+    setRunningCycle(true);
+    try {
+      const summaryRes = await superAdminApi.runBillingReminders();
+      notify.success(
+        isAr
+          ? `اكتملت دورة التذكير والتجديد: متأخرة ${summaryRes.marked_overdue} · تجديدات ${summaryRes.renewal_invoices_created} · تذكيرات ${summaryRes.reminders_sent}`
+          : `Automation cycle done: ${summaryRes.marked_overdue} overdue, ${summaryRes.renewal_invoices_created} renewals, ${summaryRes.reminders_sent} reminders`
+      );
+      await loadAll(true);
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تشغيل دورة التذكير' : 'Automation cycle failed');
+    } finally {
+      setRunningCycle(false);
+    }
+  };
+
+  const handlePreviewInvoiceReceipt = async (invoice: PlatformInvoiceRecord): Promise<void> => {
+    setActionLoading('receipt');
+    try {
+      const res = await superAdminApi.fetchInvoiceReceiptBlobUrl(invoice.id);
+      if (receiptBlob?.url) URL.revokeObjectURL(receiptBlob.url);
+      setReceiptBlob(res);
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر معاينة إيصال التحويل' : 'Failed to load receipt');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleApproveInvoiceBank = async (invoice: PlatformInvoiceRecord): Promise<void> => {
+    setActionLoading('approve-bank');
+    try {
+      const res = await superAdminApi.approveInvoiceBank(invoice.id);
+      setSelectedInvoice(res.invoice);
+      setReceiptBlob(null);
+      notify.success(isAr ? 'تم اعتماد التحويل البنكي وتفعيل اشتراك الشركة تلقائياً' : 'Bank transfer approved and tenant activated');
+      await loadAll(true);
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : isAr ? 'فشل اعتماد التحويل' : 'Bank approval failed');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleRejectInvoiceBank = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault();
+    if (!selectedInvoice) return;
+    setActionLoading('reject-bank');
+    try {
+      const res = await superAdminApi.rejectInvoiceBank(selectedInvoice.id, rejectBankReason.trim());
+      setSelectedInvoice(res.invoice);
+      setRejectBankOpen(false);
+      setRejectBankReason('');
+      notify.success(isAr ? 'تم رفض إيصال التحويل البنكي' : 'Bank transfer receipt rejected');
+      await loadAll(true);
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر رفض الإيصال' : 'Rejection failed');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleCopyPayLink = (url: string): void => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      void navigator.clipboard.writeText(url);
+      notify.success(isAr ? 'تم نسخ رابط السداد المباشر' : 'Direct payment link copied');
+    }
+  };
+
   const columns: DataTableColumn<PlatformInvoiceRecord>[] = [
     {
       key: 'invoice_number',
@@ -349,29 +488,55 @@ export function BillingInvoicesPage(): React.JSX.Element {
       key: 'status',
       header: isAr ? 'الحالة' : 'Status',
       cell: (row) => (
-        <Badge
-          dot
-          variant={
-            row.status === 'paid'
-              ? 'success'
-              : row.status === 'issued'
-                ? 'info'
-                : row.status === 'overdue'
-                  ? 'danger'
-                  : 'outline'
-          }
-        >
-          {invoiceStatusLabel(row.status, isAr)}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge
+            dot
+            variant={
+              row.status === 'paid'
+                ? 'success'
+                : row.status === 'issued'
+                  ? 'info'
+                  : row.status === 'overdue'
+                    ? 'danger'
+                    : 'outline'
+            }
+          >
+            {invoiceStatusLabel(row.status, isAr)}
+          </Badge>
+          {row.bank_transfer_status === 'pending_review' && (
+            <Badge variant="warning" dot>
+              {isAr ? 'إيصال بانتظار المراجعة' : 'Receipt Pending'}
+            </Badge>
+          )}
+          {(row.reminder_count ?? 0) > 0 && (
+            <Badge variant="outline" className="tabular-nums">
+              {isAr ? `تذكيرات: ${row.reminder_count}` : `Reminders: ${row.reminder_count}`}
+            </Badge>
+          )}
+        </div>
       ),
     },
     {
       key: 'actions',
       header: isAr ? 'إجراءات' : 'Actions',
       cell: (row) => (
-        <Button variant="outline" size="sm" onClick={() => setSelectedInvoice(row)}>
-          {isAr ? 'معاينة وإرسال' : 'Preview'}
-        </Button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(row.status === 'issued' || row.status === 'overdue') && (
+            <Button
+              variant="outline"
+              size="sm"
+              loading={remindingId === row.id}
+              data-testid={`send-reminder-${row.invoice_number}`}
+              onClick={() => void handleSendReminder(row)}
+            >
+              <BellRing className="h-3.5 w-3.5" />
+              {isAr ? 'إرسال تذكير بالسداد' : 'Send Reminder'}
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={() => setSelectedInvoice(row)}>
+            {isAr ? 'معاينة وإرسال' : 'Preview'}
+          </Button>
+        </div>
       ),
     },
   ];
@@ -386,7 +551,26 @@ export function BillingInvoicesPage(): React.JSX.Element {
             : 'Issue company subscription invoices, download printable copies, and email billing contacts.'
         }
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              data-testid="open-billing-automation-btn"
+              onClick={() => void openAutomationDialog()}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              {isAr ? 'إعدادات أتمتة الفوترة' : 'Automation Settings'}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              loading={runningCycle}
+              data-testid="run-billing-reminders-btn"
+              onClick={() => void handleRunBillingCycle()}
+            >
+              <Play className="h-3.5 w-3.5" />
+              {isAr ? 'تشغيل دورة التذكير والتجديد' : 'Run Reminder Cycle'}
+            </Button>
             <Button variant="outline" size="sm" onClick={() => void loadAll(true)} loading={loading}>
               <RefreshCw className="h-3.5 w-3.5" />
               {isAr ? 'تحديث' : 'Refresh'}
@@ -745,6 +929,57 @@ export function BillingInvoicesPage(): React.JSX.Element {
               </SheetHeader>
 
               <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-4">
+                {selectedInvoice.bank_transfer_status === 'pending_review' && (
+                  <div className="rounded-2xl border border-amber-200 bg-amber-50/85 p-4 text-start space-y-3 dark:border-amber-900/60 dark:bg-amber-950/30">
+                    <div className="flex items-center gap-2 text-xs font-bold text-amber-900 dark:text-amber-200">
+                      <Landmark className="h-4 w-4 shrink-0" />
+                      <span>{isAr ? 'إيصال تحويل بنكي بانتظار المراجعة والاعتماد' : 'Bank Transfer Receipt Pending Review'}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {selectedInvoice.has_bank_receipt && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          loading={actionLoading === 'receipt'}
+                          onClick={() => void handlePreviewInvoiceReceipt(selectedInvoice)}
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          {isAr ? 'معاينة الإيصال' : 'Preview Receipt'}
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        loading={actionLoading === 'approve-bank'}
+                        onClick={() => void handleApproveInvoiceBank(selectedInvoice)}
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        {isAr ? 'اعتماد وتفعيل تلقائي' : 'Approve & Auto-Activate'}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        onClick={() => {
+                          setRejectBankReason('');
+                          setRejectBankOpen(true);
+                        }}
+                      >
+                        <XCircle className="h-3.5 w-3.5" />
+                        {isAr ? 'رفض الإيصال' : 'Reject Receipt'}
+                      </Button>
+                    </div>
+                    {receiptBlob && (
+                      <div className="overflow-hidden rounded-xl border border-edge-subtle bg-white p-2">
+                        {receiptBlob.mimeType.includes('pdf') ? (
+                          <iframe src={receiptBlob.url} title="Receipt" className="h-72 w-full rounded-lg" />
+                        ) : (
+                          <img src={receiptBlob.url} alt="Bank Receipt" className="max-h-72 w-full object-contain rounded-lg" />
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <DocumentPreviewCard
                   header={
                     <div className="flex flex-wrap items-start justify-between gap-4">
@@ -895,6 +1130,27 @@ export function BillingInvoicesPage(): React.JSX.Element {
                     <Mail className="h-4 w-4" />
                     {isAr ? 'إرسال لبريد الشركة' : 'Email to Company'}
                   </Button>
+                  {selectedInvoice.payment_url && selectedInvoice.status !== 'paid' && selectedInvoice.status !== 'void' && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleCopyPayLink(selectedInvoice.payment_url!)}
+                    >
+                      <Copy className="h-4 w-4" />
+                      {isAr ? 'نسخ رابط السداد' : 'Copy Pay Link'}
+                    </Button>
+                  )}
+                  {(selectedInvoice.status === 'issued' || selectedInvoice.status === 'overdue') && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      loading={remindingId === selectedInvoice.id}
+                      onClick={() => void handleSendReminder(selectedInvoice)}
+                    >
+                      <BellRing className="h-4 w-4" />
+                      {isAr ? 'إرسال تذكير بالسداد' : 'Send Reminder'}
+                    </Button>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -970,6 +1226,147 @@ export function BillingInvoicesPage(): React.JSX.Element {
               </Button>
               <Button type="submit" variant="primary" loading={actionLoading === 'paid'}>
                 {isAr ? 'تأكيد السداد' : 'Confirm Payment'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Billing Automation Settings Dialog */}
+      <Dialog open={automationOpen} onOpenChange={setAutomationOpen}>
+        <DialogContent size="md">
+          <DialogHeader>
+            <DialogTitle>{isAr ? 'إعدادات أتمتة الفوترة والترقية الذاتية' : 'Billing Automation & Upgrade Settings'}</DialogTitle>
+            <DialogDescription>
+              {isAr
+                ? 'تحكم في تفعيل الترقية الذاتية الفورية للشركات وجدول التذكير والتجديد التلقائي.'
+                : 'Control global self-serve upgrades, renewal lead time, reminder caps, and optional overdue suspension.'}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={(e) => void handleSaveAutomation(e)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <DialogBody>
+              <SwitchCard
+                data-testid="toggle-self-serve-upgrades"
+                title={isAr ? 'السماح بالترقية الذاتية الفورية' : 'Allow Instant Self-Serve Upgrades'}
+                description={
+                  isAr
+                    ? 'عند التفعيل تنقل الترقية الصافية العميل مباشرة للدفع والتفعيل التلقائي؛ وعند الإيقاف تتحول جميع الطلبات لمراجعة الإدارة.'
+                    : 'When enabled, clean plan upgrades go straight to payment and auto-activation; otherwise all requests require admin review.'
+                }
+                checked={automationForm.allow_self_serve_upgrades}
+                onCheckedChange={(checked) =>
+                  setAutomationForm((prev) => ({ ...prev, allow_self_serve_upgrades: checked }))
+                }
+              />
+
+              <Grid cols={12} gap="md">
+                <GridItem colSpan={12} smColSpan={4}>
+                  <FormField
+                    htmlFor="auto-renew-days"
+                    label={isAr ? 'إصدار فاتورة التجديد قبل (يوم)' : 'Renewal Invoice Lead Days'}
+                  >
+                    <Input
+                      id="auto-renew-days"
+                      type="number"
+                      min="1"
+                      max="60"
+                      dir="ltr"
+                      value={String(automationForm.auto_renewal_days_before)}
+                      onChange={(e) =>
+                        setAutomationForm((prev) => ({
+                          ...prev,
+                          auto_renewal_days_before: Math.max(1, Number(e.target.value) || 7),
+                        }))
+                      }
+                    />
+                  </FormField>
+                </GridItem>
+                <GridItem colSpan={12} smColSpan={4}>
+                  <FormField
+                    htmlFor="max-reminders"
+                    label={isAr ? 'أقصى تذكيرات لكل فاتورة' : 'Max Reminders / Invoice'}
+                  >
+                    <Input
+                      id="max-reminders"
+                      type="number"
+                      min="1"
+                      max="20"
+                      dir="ltr"
+                      value={String(automationForm.max_reminders_per_invoice)}
+                      onChange={(e) =>
+                        setAutomationForm((prev) => ({
+                          ...prev,
+                          max_reminders_per_invoice: Math.max(1, Number(e.target.value) || 5),
+                        }))
+                      }
+                    />
+                  </FormField>
+                </GridItem>
+                <GridItem colSpan={12} smColSpan={4}>
+                  <FormField
+                    htmlFor="auto-suspend-days"
+                    label={isAr ? 'التعليق التلقائي بعد التأخر (0 = معطّل)' : 'Auto-Suspend Overdue Days (0 = Off)'}
+                  >
+                    <Input
+                      id="auto-suspend-days"
+                      type="number"
+                      min="0"
+                      max="180"
+                      dir="ltr"
+                      value={String(automationForm.auto_suspend_overdue_days)}
+                      onChange={(e) =>
+                        setAutomationForm((prev) => ({
+                          ...prev,
+                          auto_suspend_overdue_days: Math.max(0, Number(e.target.value) || 0),
+                        }))
+                      }
+                    />
+                  </FormField>
+                </GridItem>
+              </Grid>
+            </DialogBody>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setAutomationOpen(false)}>
+                {isAr ? 'إلغاء' : 'Cancel'}
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                loading={savingAutomation}
+                data-testid="save-billing-automation-btn"
+              >
+                {isAr ? 'حفظ الإعدادات' : 'Save Settings'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Reject Invoice Bank Receipt Dialog */}
+      <Dialog open={rejectBankOpen} onOpenChange={setRejectBankOpen}>
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle>{isAr ? 'رفض إيصال التحويل البنكي' : 'Reject Bank Transfer Receipt'}</DialogTitle>
+            <DialogDescription>{selectedInvoice?.invoice_number}</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={(e) => void handleRejectInvoiceBank(e)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <DialogBody>
+              <FormField htmlFor="inv-bank-reject-reason" required label={isAr ? 'سبب الرفض' : 'Rejection Reason'}>
+                <Textarea
+                  id="inv-bank-reject-reason"
+                  required
+                  rows={3}
+                  value={rejectBankReason}
+                  onChange={(e) => setRejectBankReason(e.target.value)}
+                />
+              </FormField>
+            </DialogBody>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setRejectBankOpen(false)}>
+                {isAr ? 'إلغاء' : 'Cancel'}
+              </Button>
+              <Button type="submit" variant="destructive" loading={actionLoading === 'reject-bank'}>
+                {isAr ? 'تأكيد الرفض' : 'Confirm Rejection'}
               </Button>
             </DialogFooter>
           </form>

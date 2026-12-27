@@ -1,6 +1,8 @@
 import * as React from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
+  AlertTriangle,
+  ArrowUpCircle,
   CheckCircle2,
   Eye,
   Landmark,
@@ -44,6 +46,7 @@ import {
   asGccCurrency,
   superAdminApi,
   type CheckoutSessionRecord,
+  type PlanChangeRequestRecord,
   type PlanRecord,
   type PlatformSubscriptionRecord,
   type SubscriptionStatus,
@@ -80,13 +83,29 @@ export function SubscriptionsPage(): React.JSX.Element {
   const amountLocale = isAr ? 'ar-SA' : 'en-US';
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const initialTab = searchParams.get('tab') === 'bank_transfers' ? 'bank_transfers' : 'subscriptions';
+  const rawTab = searchParams.get('tab');
+  const initialTab =
+    rawTab === 'bank_transfers'
+      ? 'bank_transfers'
+      : rawTab === 'plan_changes'
+        ? 'plan_changes'
+        : 'subscriptions';
   const [activeTab, setActiveTab] = React.useState(initialTab);
   const [loading, setLoading] = React.useState(true);
   const [subscriptions, setSubscriptions] = React.useState<PlatformSubscriptionRecord[]>([]);
   const [sessions, setSessions] = React.useState<CheckoutSessionRecord[]>([]);
+  const [planRequests, setPlanRequests] = React.useState<PlanChangeRequestRecord[]>([]);
   const [tenants, setTenants] = React.useState<TenantRecord[]>([]);
   const [plans, setPlans] = React.useState<PlanRecord[]>([]);
+
+  // Plan Change Approve / Reject Dialog state
+  const [approvePcrTarget, setApprovePcrTarget] = React.useState<PlanChangeRequestRecord | null>(null);
+  const [pcrCustomSubtotal, setPcrCustomSubtotal] = React.useState('');
+  const [pcrActivateImmediately, setPcrActivateImmediately] = React.useState(false);
+  const [pcrForceConflicts, setPcrForceConflicts] = React.useState(false);
+  const [pcrAdminNotes, setPcrAdminNotes] = React.useState('');
+  const [rejectPcrTarget, setRejectPcrTarget] = React.useState<PlanChangeRequestRecord | null>(null);
+  const [pcrRejectReason, setPcrRejectReason] = React.useState('');
 
   // Create / Edit Subscription Dialog
   const [subDialogOpen, setSubDialogOpen] = React.useState(false);
@@ -116,16 +135,21 @@ export function SubscriptionsPage(): React.JSX.Element {
   const loadAll = React.useCallback(async (): Promise<void> => {
     setLoading(true);
     try {
-      const [subRes, sessRes, tenRes, planRes] = await Promise.all([
+      const [subRes, sessRes, tenRes, planRes, pcrRes] = await Promise.all([
         superAdminApi.listSubscriptions(),
         superAdminApi.listCheckoutSessions(),
         superAdminApi.listTenants(),
         superAdminApi.listPlans(),
+        superAdminApi.listPlanChangeRequests().catch(() => ({
+          requests: [] as PlanChangeRequestRecord[],
+          summary: { pending_count: 0, awaiting_payment_count: 0, completed_count: 0 },
+        })),
       ]);
       setSubscriptions(subRes.subscriptions);
       setSessions(sessRes.sessions);
       setTenants(tenRes.tenants);
       setPlans(planRes.plans);
+      setPlanRequests(pcrRes.requests);
     } catch (err) {
       notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل الاشتراكات' : 'Failed to load subscriptions');
     } finally {
@@ -273,6 +297,177 @@ export function SubscriptionsPage(): React.JSX.Element {
     () => sessions.filter((s) => s.status === 'awaiting_bank_approval').length,
     [sessions]
   );
+
+  const pendingPlanChangeCount = React.useMemo(
+    () => planRequests.filter((r) => r.status === 'pending').length,
+    [planRequests]
+  );
+
+  const openApprovePcr = (req: PlanChangeRequestRecord): void => {
+    setApprovePcrTarget(req);
+    setPcrCustomSubtotal('');
+    setPcrActivateImmediately(false);
+    setPcrForceConflicts(false);
+    setPcrAdminNotes('');
+  };
+
+  const handleApprovePcr = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault();
+    if (!approvePcrTarget) return;
+    setActionBusyId(approvePcrTarget.id);
+    try {
+      const res = await superAdminApi.approvePlanChangeRequest(approvePcrTarget.id, {
+        custom_subtotal: pcrCustomSubtotal.trim() !== '' ? pcrCustomSubtotal.trim() : null,
+        activate_immediately: pcrActivateImmediately,
+        force_with_quota_conflicts: pcrForceConflicts,
+        admin_notes: pcrAdminNotes.trim() || undefined,
+      });
+      notify.success(
+        pcrActivateImmediately
+          ? isAr
+            ? `تم اعتماد الطلب ${res.request.request_number} وتفعيل الباقة الجديدة فوراً`
+            : `Request ${res.request.request_number} approved and activated immediately`
+          : isAr
+            ? `تم اعتماد الطلب وإصدار الفاتورة ${res.invoice.invoice_number} وإرسال رابط السداد للشركة`
+            : `Approved and emailed invoice ${res.invoice.invoice_number}`
+      );
+      setApprovePcrTarget(null);
+      await loadAll();
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر اعتماد طلب تغيير الباقة' : 'Approval failed');
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  const handleRejectPcr = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault();
+    if (!rejectPcrTarget) return;
+    setActionBusyId(rejectPcrTarget.id);
+    try {
+      await superAdminApi.rejectPlanChangeRequest(rejectPcrTarget.id, {
+        reason: pcrRejectReason.trim(),
+      });
+      notify.success(isAr ? 'تم رفض طلب تغيير الباقة وإشعار الشركة' : 'Plan change request rejected');
+      setRejectPcrTarget(null);
+      setPcrRejectReason('');
+      await loadAll();
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر رفض الطلب' : 'Rejection failed');
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  const planChangeColumns: DataTableColumn<PlanChangeRequestRecord>[] = [
+    {
+      key: 'request_number',
+      header: isAr ? 'رقم الطلب' : 'Request #',
+      cell: (row) => (
+        <div className="text-start">
+          <div className="font-mono text-xs font-bold text-brand-primary tabular-nums">{row.request_number}</div>
+          <div className="text-[11px] text-ink-muted">{formatHumanDateTime(row.created_at, locale)}</div>
+        </div>
+      ),
+    },
+    {
+      key: 'tenant',
+      header: isAr ? 'الشركة' : 'Company',
+      cell: (row) => (
+        <div className="text-start">
+          <div className="font-semibold text-ink-primary">{row.tenant?.name ?? '—'}</div>
+          <div className="text-xs text-ink-secondary">
+            {isAr
+              ? `${row.current_plan?.name_ar ?? 'بدون باقة'} ← ${row.requested_plan?.name_ar ?? '—'}`
+              : `${row.current_plan?.name_en ?? 'No plan'} → ${row.requested_plan?.name_en ?? '—'}`}
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'approval_mode',
+      header: isAr ? 'مسار التوجيه' : 'Routing',
+      cell: (row) => (
+        <div className="flex flex-wrap gap-1.5">
+          <Badge variant={row.approval_mode === 'auto_self_serve' ? 'success' : 'warning'}>
+            {row.approval_mode === 'auto_self_serve'
+              ? isAr ? 'ترقية ذاتية' : 'Self-Serve'
+              : isAr ? 'مراجعة إدارية' : 'Admin Review'}
+          </Badge>
+          {row.quota_conflicts.length > 0 && (
+            <Badge variant="danger" dot>
+              {isAr ? `${row.quota_conflicts.length} تعارض حدود` : `${row.quota_conflicts.length} conflict(s)`}
+            </Badge>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'status',
+      header: isAr ? 'الحالة' : 'Status',
+      cell: (row) => {
+        const labelMap: Record<PlanChangeRequestRecord['status'], [string, string]> = {
+          pending: ['بانتظار المراجعة', 'Pending Review'],
+          approved_awaiting_payment: ['معتمد — بانتظار السداد', 'Awaiting Payment'],
+          completed: ['مكتمل ومفعّل', 'Completed'],
+          rejected: ['مرفوض', 'Rejected'],
+          cancelled: ['ملغى', 'Cancelled'],
+        };
+        const variant =
+          row.status === 'completed'
+            ? 'success'
+            : row.status === 'approved_awaiting_payment'
+              ? 'info'
+              : row.status === 'pending'
+                ? 'warning'
+                : 'danger';
+        return (
+          <Badge dot variant={variant}>
+            {(labelMap[row.status] ?? [row.status, row.status])[isAr ? 0 : 1]}
+          </Badge>
+        );
+      },
+    },
+    {
+      key: 'actions',
+      header: isAr ? 'الإجراء' : 'Actions',
+      cell: (row) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {row.status === 'pending' ? (
+            <>
+              <Button
+                variant="primary"
+                size="sm"
+                data-testid={`approve-pcr-${row.request_number}`}
+                onClick={() => openApprovePcr(row)}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                {isAr ? 'اعتماد' : 'Approve'}
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                data-testid={`reject-pcr-${row.request_number}`}
+                onClick={() => {
+                  setRejectPcrTarget(row);
+                  setPcrRejectReason('');
+                }}
+              >
+                <XCircle className="h-3.5 w-3.5" />
+                {isAr ? 'رفض' : 'Reject'}
+              </Button>
+            </>
+          ) : row.platform_invoice ? (
+            <span className="font-mono text-xs text-ink-secondary tabular-nums">
+              {row.platform_invoice.invoice_number}
+            </span>
+          ) : (
+            <span className="text-xs text-ink-muted">—</span>
+          )}
+        </div>
+      ),
+    },
+  ];
 
   const subscriptionColumns: DataTableColumn<PlatformSubscriptionRecord>[] = [
     {
@@ -483,7 +678,13 @@ export function SubscriptionsPage(): React.JSX.Element {
         value={activeTab}
         onValueChange={(val) => {
           setActiveTab(val);
-          setSearchParams(val === 'bank_transfers' ? { tab: 'bank_transfers' } : {});
+          setSearchParams(
+            val === 'bank_transfers'
+              ? { tab: 'bank_transfers' }
+              : val === 'plan_changes'
+                ? { tab: 'plan_changes' }
+                : {}
+          );
         }}
       >
         <TabsList>
@@ -497,6 +698,15 @@ export function SubscriptionsPage(): React.JSX.Element {
             {pendingBankCount > 0 && (
               <Badge variant="warning" className="ms-2">
                 {pendingBankCount}
+              </Badge>
+            )}
+          </TabsTrigger>
+          <TabsTrigger value="plan_changes" data-testid="tab-plan-changes">
+            <ArrowUpCircle className="me-1.5 h-4 w-4" />
+            {isAr ? 'طلبات تغيير الباقة' : 'Plan Change Requests'}
+            {pendingPlanChangeCount > 0 && (
+              <Badge variant="warning" className="ms-2">
+                {pendingPlanChangeCount}
               </Badge>
             )}
           </TabsTrigger>
@@ -539,7 +749,154 @@ export function SubscriptionsPage(): React.JSX.Element {
             />
           </SectionCard>
         </TabsContent>
+
+        <TabsContent value="plan_changes" className="mt-4">
+          <SectionCard
+            title={isAr ? 'طلبات ترقية وتغيير باقات الشركات' : 'Company Plan Change Requests'}
+            description={
+              isAr
+                ? 'مراجعة طلبات التخفيض والتسعير الخاص ومتابعة الترقيات الذاتية الصادرة تلقائياً.'
+                : 'Review downgrade and custom-quote requests and monitor automatic self-serve upgrades.'
+            }
+          >
+            <DataTable
+              columns={planChangeColumns}
+              data={planRequests}
+              getRowKey={(r) => r.id}
+              loading={loading}
+              emptyTitle={isAr ? 'لا توجد طلبات تغيير باقة حالياً' : 'No plan change requests yet'}
+            />
+          </SectionCard>
+        </TabsContent>
       </Tabs>
+
+      {/* Approve Plan Change Dialog */}
+      <Dialog open={approvePcrTarget !== null} onOpenChange={(o) => !o && setApprovePcrTarget(null)}>
+        <DialogContent size="md">
+          <DialogHeader>
+            <DialogTitle>
+              {isAr
+                ? `اعتماد طلب تغيير الباقة ${approvePcrTarget?.request_number ?? ''}`
+                : `Approve Plan Change ${approvePcrTarget?.request_number ?? ''}`}
+            </DialogTitle>
+            <DialogDescription>
+              {approvePcrTarget?.tenant?.name} ·{' '}
+              {isAr ? approvePcrTarget?.requested_plan?.name_ar : approvePcrTarget?.requested_plan?.name_en}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={(e) => void handleApprovePcr(e)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <DialogBody>
+              {approvePcrTarget && approvePcrTarget.quota_conflicts.length > 0 && (
+                <div className="space-y-3 rounded-2xl border border-rose-200 bg-rose-50/80 p-4 text-start dark:border-rose-900/60 dark:bg-rose-950/30">
+                  <div className="flex items-center gap-2 text-xs font-bold text-rose-800 dark:text-rose-200">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    <span>{isAr ? 'تعارض في حدود الاستهلاك مع الباقة المستهدفة' : 'Quota Conflicts Detected'}</span>
+                  </div>
+                  <ul className="list-disc space-y-1 ps-5 text-xs text-rose-700 dark:text-rose-300">
+                    {approvePcrTarget.quota_conflicts.map((c, idx) => (
+                      <li key={idx}>
+                        {c.metric}: {c.current} / {c.target_limit}
+                      </li>
+                    ))}
+                  </ul>
+                  <SwitchCard
+                    data-testid="pcr-force-conflicts-switch"
+                    title={isAr ? 'تأكيد الاعتماد رغم تعارض الحدود' : 'Override Quota Conflicts and Approve'}
+                    checked={pcrForceConflicts}
+                    onCheckedChange={setPcrForceConflicts}
+                  />
+                </div>
+              )}
+
+              <FormField
+                htmlFor="pcr-custom-subtotal"
+                label={isAr ? 'سعر خاص / خصم قبل الضريبة (اختياري)' : 'Custom Subtotal Before Tax (Optional)'}
+                hint={
+                  isAr
+                    ? 'اتركه فارغاً لاعتماد السعر الرسمي للباقة تلقائياً.'
+                    : 'Leave blank to use the standard plan rate.'
+                }
+              >
+                <Input
+                  id="pcr-custom-subtotal"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  dir="ltr"
+                  value={pcrCustomSubtotal}
+                  onChange={(e) => setPcrCustomSubtotal(e.target.value)}
+                />
+              </FormField>
+
+              <SwitchCard
+                data-testid="pcr-activate-immediately-switch"
+                title={isAr ? 'تفعيل الباقة فوراً وتوثيق السداد اليدوي' : 'Activate Immediately & Mark Paid'}
+                description={
+                  isAr
+                    ? 'عند التفعيل تصدر الفاتورة مدفوعة وتترقى الشركة فوراً؛ وعند الإيقاف يُرسل رابط السداد المباشر للشركة.'
+                    : 'When enabled, the invoice is marked paid immediately; otherwise a direct payment link is emailed.'
+                }
+                checked={pcrActivateImmediately}
+                onCheckedChange={setPcrActivateImmediately}
+              />
+
+              <FormField htmlFor="pcr-admin-notes" label={isAr ? 'ملاحظات إدارية (اختياري)' : 'Admin Notes (Optional)'}>
+                <Textarea
+                  id="pcr-admin-notes"
+                  rows={2}
+                  value={pcrAdminNotes}
+                  onChange={(e) => setPcrAdminNotes(e.target.value)}
+                />
+              </FormField>
+            </DialogBody>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setApprovePcrTarget(null)}>
+                {isAr ? 'إلغاء' : 'Cancel'}
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                loading={actionBusyId === approvePcrTarget?.id}
+                data-testid="confirm-approve-pcr-btn"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                {isAr ? 'تأكيد الاعتماد' : 'Confirm Approval'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Reject Plan Change Dialog */}
+      <Dialog open={rejectPcrTarget !== null} onOpenChange={(o) => !o && setRejectPcrTarget(null)}>
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle>{isAr ? 'رفض طلب تغيير الباقة' : 'Reject Plan Change Request'}</DialogTitle>
+            <DialogDescription>{rejectPcrTarget?.request_number}</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={(e) => void handleRejectPcr(e)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <DialogBody>
+              <FormField htmlFor="pcr-reject-reason" required label={isAr ? 'سبب الرفض (يُرسل للشركة)' : 'Rejection Reason'}>
+                <Textarea
+                  id="pcr-reject-reason"
+                  required
+                  rows={3}
+                  value={pcrRejectReason}
+                  onChange={(e) => setPcrRejectReason(e.target.value)}
+                />
+              </FormField>
+            </DialogBody>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setRejectPcrTarget(null)}>
+                {isAr ? 'إلغاء' : 'Cancel'}
+              </Button>
+              <Button type="submit" variant="destructive" loading={actionBusyId === rejectPcrTarget?.id}>
+                {isAr ? 'تأكيد الرفض' : 'Confirm Rejection'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {/* Create / Edit Subscription Dialog */}
       <Dialog open={subDialogOpen} onOpenChange={setSubDialogOpen}>

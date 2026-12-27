@@ -256,6 +256,22 @@ class PlatformCacheService
                     'notification_email' => 'sales@accounting.local',
                 ],
             ],
+            'billing_automation_config' => [
+                'group' => 'billing',
+                'ar' => [
+                    'title' => 'إعدادات أتمتة الفوترة والتجديد والترقية الذاتية',
+                ],
+                'en' => [
+                    'title' => 'Billing Automation, Renewal & Self-Serve Upgrade Settings',
+                ],
+                'meta' => [
+                    'allow_self_serve_upgrades' => true,
+                    'auto_renewal_days_before' => 7,
+                    'reminder_schedule_days' => [7, 3, 1],
+                    'max_reminders_per_invoice' => 5,
+                    'auto_suspend_overdue_days' => 0,
+                ],
+            ],
         ];
     }
 
@@ -279,6 +295,100 @@ class PlatformCacheService
     public function forgetPublicSite(): void
     {
         Cache::forget(self::PUBLIC_SITE_CACHE_KEY);
+    }
+
+    /**
+     * Return billing automation & hybrid self-serve upgrade configuration.
+     *
+     * @return array{
+     *   allow_self_serve_upgrades: bool,
+     *   auto_renewal_days_before: int,
+     *   reminder_schedule_days: list<int>,
+     *   max_reminders_per_invoice: int,
+     *   auto_suspend_overdue_days: int
+     * }
+     */
+    public function getBillingAutomationConfig(): array
+    {
+        $defaults = self::defaultPlatformSettings()['billing_automation_config']['meta'];
+        /** @var PlatformSetting|null $row */
+        $row = PlatformSetting::query()->where('key', 'billing_automation_config')->first();
+        $meta = is_array($row?->meta) ? $row->meta : [];
+
+        $scheduleRaw = $meta['reminder_schedule_days'] ?? $defaults['reminder_schedule_days'];
+        $schedule = [];
+        if (is_array($scheduleRaw)) {
+            foreach ($scheduleRaw as $day) {
+                $val = (int) $day;
+                if ($val >= 0 && $val <= 90) {
+                    $schedule[] = $val;
+                }
+            }
+        }
+        if ($schedule === []) {
+            $schedule = [7, 3, 1];
+        }
+        $schedule = array_values(array_unique($schedule));
+        rsort($schedule);
+
+        return [
+            'allow_self_serve_upgrades' => array_key_exists('allow_self_serve_upgrades', $meta)
+                ? (bool) $meta['allow_self_serve_upgrades']
+                : (bool) $defaults['allow_self_serve_upgrades'],
+            'auto_renewal_days_before' => max(1, min(60, (int) ($meta['auto_renewal_days_before'] ?? $defaults['auto_renewal_days_before']))),
+            'reminder_schedule_days' => $schedule,
+            'max_reminders_per_invoice' => max(1, min(20, (int) ($meta['max_reminders_per_invoice'] ?? $defaults['max_reminders_per_invoice']))),
+            'auto_suspend_overdue_days' => max(0, min(180, (int) ($meta['auto_suspend_overdue_days'] ?? $defaults['auto_suspend_overdue_days']))),
+        ];
+    }
+
+    /**
+     * Persist updated billing automation settings.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array{
+     *   allow_self_serve_upgrades: bool,
+     *   auto_renewal_days_before: int,
+     *   reminder_schedule_days: list<int>,
+     *   max_reminders_per_invoice: int,
+     *   auto_suspend_overdue_days: int
+     * }
+     */
+    public function updateBillingAutomationConfig(array $payload, ?string $adminId = null): array
+    {
+        $current = $this->getBillingAutomationConfig();
+        $defaults = self::defaultPlatformSettings()['billing_automation_config'];
+
+        $merged = [
+            'allow_self_serve_upgrades' => array_key_exists('allow_self_serve_upgrades', $payload)
+                ? (bool) $payload['allow_self_serve_upgrades']
+                : $current['allow_self_serve_upgrades'],
+            'auto_renewal_days_before' => array_key_exists('auto_renewal_days_before', $payload)
+                ? max(1, min(60, (int) $payload['auto_renewal_days_before']))
+                : $current['auto_renewal_days_before'],
+            'reminder_schedule_days' => array_key_exists('reminder_schedule_days', $payload) && is_array($payload['reminder_schedule_days'])
+                ? array_values(array_unique(array_map('intval', $payload['reminder_schedule_days'])))
+                : $current['reminder_schedule_days'],
+            'max_reminders_per_invoice' => array_key_exists('max_reminders_per_invoice', $payload)
+                ? max(1, min(20, (int) $payload['max_reminders_per_invoice']))
+                : $current['max_reminders_per_invoice'],
+            'auto_suspend_overdue_days' => array_key_exists('auto_suspend_overdue_days', $payload)
+                ? max(0, min(180, (int) $payload['auto_suspend_overdue_days']))
+                : $current['auto_suspend_overdue_days'],
+        ];
+
+        PlatformSetting::query()->updateOrCreate(
+            ['key' => 'billing_automation_config'],
+            [
+                'group' => 'billing',
+                'value_ar' => $defaults['ar'],
+                'value_en' => $defaults['en'],
+                'meta' => $merged,
+                'updated_by' => $adminId,
+            ]
+        );
+
+        return $this->getBillingAutomationConfig();
     }
 
     /**

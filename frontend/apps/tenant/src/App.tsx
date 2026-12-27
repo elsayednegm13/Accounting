@@ -1,8 +1,9 @@
 import * as React from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AccountingUiProvider, ErrorBoundary } from '@accounting/ui';
 import { TenantLayout } from './components/TenantLayout';
 import { TenantAuthProvider, useTenantAuth } from './context/TenantAuthContext';
+import { sanitizeInternalRedirect } from './lib/safeRedirect';
 import { setTenantToken } from './lib/tenant';
 import { BranchesPage } from './pages/BranchesPage';
 import { ChatPage } from './pages/ChatPage';
@@ -10,6 +11,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { ExcelHubPage } from './pages/ExcelHubPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { HandoffLoginPage } from './pages/HandoffLoginPage';
+import { InvoicePaymentPage } from './pages/InvoicePaymentPage';
 import { LoginPage } from './pages/LoginPage';
 import { PosSetupPage } from './pages/PosSetupPage';
 import { PrintTemplatesPage } from './pages/PrintTemplatesPage';
@@ -41,8 +43,9 @@ import { PurchaseBillsPage } from './pages/purchasing/PurchaseBillsPage';
 import { PurchaseOrdersPage } from './pages/purchasing/PurchaseOrdersPage';
 import { PurchaseReturnsPage } from './pages/purchasing/PurchaseReturnsPage';
 
-function ProtectedTenantRoutes(): React.JSX.Element {
+export function ProtectedTenantRoutes(): React.JSX.Element {
   const { bootstrap, authStatus } = useTenantAuth();
+  const location = useLocation();
 
   if (authStatus === 'checking') {
     return (
@@ -53,7 +56,20 @@ function ProtectedTenantRoutes(): React.JSX.Element {
   }
 
   if (authStatus !== 'authenticated' || !bootstrap) {
-    return <Navigate to="/login" replace />;
+    const safeTarget = sanitizeInternalRedirect(location.pathname, '/');
+    const incomingParams = new URLSearchParams(location.search);
+    const tenantParam = incomingParams.get('tenant');
+    const loginQuery = new URLSearchParams();
+
+    if (safeTarget !== '/') {
+      loginQuery.set('redirect', safeTarget);
+    }
+    if (tenantParam) {
+      loginQuery.set('tenant', tenantParam);
+    }
+
+    const qs = loginQuery.toString();
+    return <Navigate to={qs ? `/login?${qs}` : '/login'} replace />;
   }
 
   return <TenantLayout />;
@@ -105,6 +121,7 @@ export function App(): React.JSX.Element {
                 <Route path="/settings/excel" element={<ExcelHubPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
                 <Route path="/billing" element={<SubscriptionBillingPage />} />
+                <Route path="/billing/pay/:invoiceId" element={<InvoicePaymentPage />} />
                 <Route path="/profile" element={<ProfilePage />} />
                 <Route path="/branches" element={<BranchesPage />} />
                 <Route path="/team" element={<TeamPage />} />

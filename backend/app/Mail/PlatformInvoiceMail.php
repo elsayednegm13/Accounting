@@ -38,6 +38,7 @@ class PlatformInvoiceMail extends Mailable implements ShouldQueue
         public readonly ?string $pdfBase64 = null,
         public readonly ?string $notesAr = null,
         public readonly ?string $notesEn = null,
+        public readonly ?string $paymentUrl = null,
     ) {
         $this->onQueue('mail');
     }

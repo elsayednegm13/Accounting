@@ -22,6 +22,8 @@ class SuperAdminNotification extends Model
 
     public const TYPE_INVOICE_EMAILED = 'invoice_emailed';
 
+    public const TYPE_PLAN_CHANGE_REQUESTED = 'plan_change_requested';
+
     public const TYPE_SYSTEM = 'system';
 
     protected $table = 'super_admin_notifications';

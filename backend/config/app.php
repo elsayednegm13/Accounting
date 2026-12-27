@@ -54,6 +54,8 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
+    'tenant_portal_url' => env('TENANT_PORTAL_URL', 'http://localhost:5175'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone

@@ -88,12 +88,16 @@ class ResolveTenantMiddleware
             return ApiResponse::error('Tenant not found.', 404);
         }
 
-        if ($tenant->isSuspended()) {
+        $isBillingPaymentRecovery = $request->is('api/v1/tenant/billing/invoices')
+            || $request->is('api/v1/tenant/billing/invoices/*');
+
+        if ($tenant->isSuspended() && ! $isBillingPaymentRecovery) {
             return ApiResponse::error('Tenant account is suspended.', 403);
         }
 
         if (
             $tenant->isReadOnly()
+            && ! $isBillingPaymentRecovery
             && ! in_array(strtoupper($request->method()), self::READ_ONLY_SAFE_METHODS, true)
         ) {
             return ApiResponse::error('Tenant account is in read-only mode.', 403);

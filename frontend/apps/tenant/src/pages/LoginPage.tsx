@@ -1,9 +1,10 @@
 import * as React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   Boxes,
   Building2,
+  CreditCard,
   Eye,
   EyeOff,
   Globe,
@@ -16,16 +17,22 @@ import {
 } from 'lucide-react';
 import { BrandMark, Button, Input, Label, notify, useAccountingUi } from '@accounting/ui';
 import { useTenantAuth } from '../context/TenantAuthContext';
+import { sanitizeInternalRedirect } from '../lib/safeRedirect';
 import { isSubdomainTenant } from '../lib/tenant';
 
 export function LoginPage(): React.JSX.Element {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { direction, toggleDirection, resolvedTheme, setThemeMode } = useAccountingUi();
   const { login, tenantSlug } = useTenantAuth();
   const isAr = direction === 'rtl';
 
+  const safeRedirect = sanitizeInternalRedirect(searchParams.get('redirect'), '/');
+  const isBillingPayRedirect = safeRedirect.startsWith('/billing/pay/');
+  const queryTenant = searchParams.get('tenant')?.toLowerCase().trim() ?? '';
+
   const subdomainLocked = isSubdomainTenant();
-  const [slug, setSlug] = React.useState<string>(tenantSlug);
+  const [slug, setSlug] = React.useState<string>(queryTenant || tenantSlug);
   const [email, setEmail] = React.useState<string>('owner@ofoq.local');
   const [password, setPassword] = React.useState<string>('Password123!');
   const [showPassword, setShowPassword] = React.useState(false);
@@ -60,7 +67,7 @@ export function LoginPage(): React.JSX.Element {
     try {
       await login(email.trim(), password, slug.trim());
       notify.success(isAr ? 'تم تسجيل الدخول بنجاح' : 'Signed in successfully');
-      navigate('/', { replace: true });
+      navigate(safeRedirect, { replace: true });
     } catch (err) {
       notify.error(
         err instanceof Error
@@ -222,6 +229,29 @@ export function LoginPage(): React.JSX.Element {
                 </div>
               </div>
             </div>
+
+            {isBillingPayRedirect && (
+              <div
+                data-testid="login-billing-redirect-notice"
+                className="mb-5 flex items-start gap-3 rounded-2xl border border-brand-primary/30 bg-brand-primary-soft/50 p-3.5 text-start"
+              >
+                <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-primary text-brand-primary-foreground">
+                  <CreditCard className="h-4 w-4" />
+                </div>
+                <div className="min-w-0 text-xs leading-relaxed">
+                  <p className="font-bold text-ink-primary">
+                    {isAr
+                      ? 'سجّل دخولك أولاً للمتابعة وإتمام سداد فاتورة اشتراكك'
+                      : 'Sign in first to continue and complete your subscription invoice payment'}
+                  </p>
+                  <p className="mt-0.5 text-ink-secondary">
+                    {isAr
+                      ? 'سيتم توجيهك تلقائياً إلى صفحة سداد الفاتورة فور تسجيل الدخول.'
+                      : 'You will be redirected straight to the invoice payment page immediately after signing in.'}
+                  </p>
+                </div>
+              </div>
+            )}
 
             <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4 text-start">
               {!subdomainLocked && (

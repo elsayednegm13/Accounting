@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\V1\SuperAdmin\EmailCampaignController as SuperAdmin
 use App\Http\Controllers\Api\V1\SuperAdmin\MailIntegrationController as SuperAdminMailIntegrationController;
 use App\Http\Controllers\Api\V1\SuperAdmin\NotificationController as SuperAdminNotificationController;
 use App\Http\Controllers\Api\V1\SuperAdmin\PaymentGatewayController as SuperAdminPaymentGatewayController;
+use App\Http\Controllers\Api\V1\SuperAdmin\PlanChangeRequestController as SuperAdminPlanChangeRequestController;
 use App\Http\Controllers\Api\V1\SuperAdmin\PlanController as SuperAdminPlanController;
 use App\Http\Controllers\Api\V1\SuperAdmin\PlatformInvoiceController as SuperAdminPlatformInvoiceController;
 use App\Http\Controllers\Api\V1\SuperAdmin\ProfileController as SuperAdminProfileController;
@@ -160,7 +161,7 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/checkout-sessions/{session}/reject-bank', [SuperAdminSubscriptionController::class, 'rejectBank'])->name('checkout-sessions.reject-bank');
             Route::get('/checkout-sessions/{session}/receipt', [SuperAdminSubscriptionController::class, 'receipt'])->name('checkout-sessions.receipt');
 
-            // Phase 11 — Platform Billing Invoices (Gotenberg PDF + Auto Email)
+            // Phase 11 & 17 — Platform Billing Invoices (Gotenberg PDF, Auto Email, Reminders, Bank Review, Automation)
             Route::get('/invoices', [SuperAdminPlatformInvoiceController::class, 'index'])->name('invoices.index');
             Route::post('/invoices', [SuperAdminPlatformInvoiceController::class, 'store'])->name('invoices.store');
             Route::get('/invoices/{invoice}', [SuperAdminPlatformInvoiceController::class, 'show'])->name('invoices.show');
@@ -168,8 +169,20 @@ Route::prefix('v1')->group(function (): void {
                 ->middleware('throttle:heavy-io')
                 ->name('invoices.pdf');
             Route::post('/invoices/{invoice}/send-email', [SuperAdminPlatformInvoiceController::class, 'sendEmail'])->name('invoices.send-email');
+            Route::post('/invoices/{invoice}/send-reminder', [SuperAdminPlatformInvoiceController::class, 'sendReminder'])->name('invoices.send-reminder');
             Route::post('/invoices/{invoice}/mark-paid', [SuperAdminPlatformInvoiceController::class, 'markPaid'])->name('invoices.mark-paid');
+            Route::post('/invoices/{invoice}/approve-bank', [SuperAdminPlatformInvoiceController::class, 'approveBank'])->name('invoices.approve-bank');
+            Route::post('/invoices/{invoice}/reject-bank', [SuperAdminPlatformInvoiceController::class, 'rejectBank'])->name('invoices.reject-bank');
+            Route::get('/invoices/{invoice}/receipt', [SuperAdminPlatformInvoiceController::class, 'receipt'])->name('invoices.receipt');
             Route::post('/invoices/{invoice}/void', [SuperAdminPlatformInvoiceController::class, 'void'])->name('invoices.void');
+
+            // Phase 17 — Hybrid Plan Change Requests & Billing Automation
+            Route::get('/plan-change-requests', [SuperAdminPlanChangeRequestController::class, 'index'])->name('plan-change-requests.index');
+            Route::post('/plan-change-requests/{planChangeRequest}/approve', [SuperAdminPlanChangeRequestController::class, 'approve'])->name('plan-change-requests.approve');
+            Route::post('/plan-change-requests/{planChangeRequest}/reject', [SuperAdminPlanChangeRequestController::class, 'reject'])->name('plan-change-requests.reject');
+            Route::get('/billing/automation-settings', [SuperAdminPlatformInvoiceController::class, 'automationSettings'])->name('billing.automation-settings.show');
+            Route::put('/billing/automation-settings', [SuperAdminPlatformInvoiceController::class, 'updateAutomationSettings'])->name('billing.automation-settings.update');
+            Route::post('/billing/run-reminders', [SuperAdminPlatformInvoiceController::class, 'runReminders'])->name('billing.run-reminders');
 
             // Phase 11 — Payment Gateways Control Center
             Route::get('/payment-gateways', [SuperAdminPaymentGatewayController::class, 'index'])->name('payment-gateways.index');
@@ -998,11 +1011,24 @@ Route::prefix('v1')->group(function (): void {
                 Route::get('/tickets/{ticketId}', [TenantSupportTicketController::class, 'show'])->name('tickets.show');
                 Route::post('/tickets/{ticketId}/replies', [TenantSupportTicketController::class, 'reply'])->name('tickets.reply');
 
-                // Tenant Platform Subscription Invoices (Phase 11 — strictly scoped to current tenant)
+                // Tenant Platform Subscription Invoices & Hybrid Plan Change / Direct Pay (Phase 11 & 17 — strictly scoped to current tenant)
                 Route::get('/billing/invoices', [TenantBillingInvoiceController::class, 'index'])->name('billing.invoices.index');
                 Route::get('/billing/invoices/{invoice}/pdf', [TenantBillingInvoiceController::class, 'pdf'])
                     ->middleware('throttle:heavy-io')
                     ->name('billing.invoices.pdf');
+
+                Route::middleware('tenant.permission:company.settings.view')->group(function (): void {
+                    Route::get('/billing/overview', [TenantBillingInvoiceController::class, 'overview'])->name('billing.overview');
+                    Route::post('/billing/plan-change-requests', [TenantBillingInvoiceController::class, 'storePlanChangeRequest'])->name('billing.plan-change-requests.store');
+                    Route::post('/billing/plan-change-requests/{planChangeRequest}/cancel', [TenantBillingInvoiceController::class, 'cancelPlanChangeRequest'])->name('billing.plan-change-requests.cancel');
+                    Route::get('/billing/invoices/{invoice}', [TenantBillingInvoiceController::class, 'show'])->name('billing.invoices.show');
+                    Route::post('/billing/invoices/{invoice}/pay', [TenantBillingInvoiceController::class, 'pay'])
+                        ->middleware('throttle:heavy-io')
+                        ->name('billing.invoices.pay');
+                    Route::post('/billing/invoices/{invoice}/bank-receipt', [TenantBillingInvoiceController::class, 'uploadBankReceipt'])
+                        ->middleware('throttle:heavy-io')
+                        ->name('billing.invoices.bank-receipt');
+                });
             });
         });
 

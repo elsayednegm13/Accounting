@@ -1099,6 +1099,7 @@ export interface PosDiningAreaSetupDto {
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
+  headers?: Record<string, string>;
   tenantSlug?: string;
   token?: string | null;
   bypassCache?: boolean;
@@ -1113,6 +1114,7 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
     const headers: Record<string, string> = {
       Accept: 'application/json',
       'X-Tenant-Slug': slug,
+      ...(options.headers ?? {}),
     };
 
     if (token) {
@@ -2991,12 +2993,66 @@ export const tenantApi = {
       method: 'POST',
     }),
 
-  // Phase 13 — Tenant Subscription & Platform Billing Invoices
+  // Phase 13 & 17 — Tenant Subscription, Hybrid Plan Changes & Direct Invoice Payment
   listBillingInvoices: () =>
     apiRequest<{
       invoices: TenantBillingInvoiceDto[];
       subscription?: TenantSubscriptionDto | null;
     }>('/api/v1/tenant/billing/invoices'),
+  getBillingOverview: () =>
+    apiRequest<TenantBillingOverviewDto>('/api/v1/tenant/billing/overview'),
+  submitPlanChangeRequest: (payload: {
+    requested_plan_id: string;
+    billing_cycle: 'monthly' | 'yearly';
+    tenant_notes?: string;
+    request_custom_quote?: boolean;
+  }) =>
+    apiRequest<{
+      request: PlanChangeRequestDto;
+      invoice: TenantBillingInvoiceDto | null;
+      payment_url: string | null;
+      immediate_payment_required: boolean;
+      evaluation: PlanChangeEvaluationDto;
+    }>('/api/v1/tenant/billing/plan-change-requests', {
+      method: 'POST',
+      body: payload,
+    }),
+  cancelPlanChangeRequest: (requestId: string) =>
+    apiRequest<{ request: PlanChangeRequestDto }>(
+      `/api/v1/tenant/billing/plan-change-requests/${requestId}/cancel`,
+      { method: 'POST' }
+    ),
+  getBillingInvoice: (invoiceId: string) =>
+    apiRequest<TenantBillingInvoiceDetailDto>(`/api/v1/tenant/billing/invoices/${invoiceId}`),
+  payBillingInvoice: (
+    invoiceId: string,
+    payload: { gateway_code: string; simulate_result?: 'paid' | 'failed'; idempotency_key?: string },
+    idempotencyKey?: string
+  ) =>
+    apiRequest<{
+      invoice: TenantBillingInvoiceDto;
+      paid: boolean;
+      idempotent_replay: boolean;
+      message: string;
+    }>(`/api/v1/tenant/billing/invoices/${invoiceId}/pay`, {
+      method: 'POST',
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+      body: payload,
+    }),
+  uploadBillingInvoiceReceipt: async (
+    invoiceId: string,
+    file: File
+  ): Promise<{ invoice: TenantBillingInvoiceDto }> => {
+    const form = new FormData();
+    form.append('receipt', file);
+    return apiRequest<{ invoice: TenantBillingInvoiceDto }>(
+      `/api/v1/tenant/billing/invoices/${invoiceId}/bank-receipt`,
+      {
+        method: 'POST',
+        body: form,
+      }
+    );
+  },
   downloadBillingInvoicePdf: (invoiceId: string, invoiceNumber: string) =>
     downloadAuthenticatedBinary(`/api/v1/tenant/billing/invoices/${invoiceId}/pdf`, `${invoiceNumber}.pdf`),
 };
@@ -3039,13 +3095,16 @@ export interface TenantSubscriptionDto {
   starts_at: string;
   ends_at: string;
   auto_renew: boolean;
-  plan?: { id: string; code: string; name_ar: string; name_en: string; price_monthly?: string; price_yearly?: string; currency?: string } | null;
+  plan?: { id: string; code: string; name_ar: string; name_en: string; price_monthly?: string; price_yearly?: string; currency?: string; preset_type?: string } | null;
 }
 
 export interface TenantBillingInvoiceDto {
   id: string;
   invoice_number: string;
   status: 'draft' | 'issued' | 'paid' | 'overdue' | 'void';
+  invoice_purpose?: 'subscription' | 'renewal' | 'plan_change' | 'custom';
+  billing_cycle?: 'monthly' | 'yearly';
+  plan_change_request_id?: string | null;
   issue_date: string;
   due_date: string;
   paid_at?: string | null;
@@ -3057,6 +3116,13 @@ export interface TenantBillingInvoiceDto {
   recipient_email: string;
   payment_gateway_code?: string | null;
   payment_reference?: string | null;
+  reminder_count?: number;
+  last_reminded_at?: string | null;
+  bank_transfer_status?: 'pending_review' | 'approved' | 'rejected' | null;
+  bank_receipt_original_name?: string | null;
+  bank_rejection_reason?: string | null;
+  has_bank_receipt?: boolean;
+  payment_url?: string;
   line_items: Array<{
     description_ar: string;
     description_en: string;
@@ -3068,4 +3134,100 @@ export interface TenantBillingInvoiceDto {
   notes_ar?: string | null;
   notes_en?: string | null;
   plan?: { id: string; code: string; name_ar: string; name_en: string } | null;
+  plan_change_request?: { id: string; request_number: string; status: string; change_type: string } | null;
+}
+
+export interface QuotaConflictDto {
+  metric: 'users' | 'branches' | 'registers' | 'storage_mb' | string;
+  current: number;
+  target_limit: number;
+}
+
+export interface PlanChangeEvaluationDto {
+  change_type: 'upgrade' | 'downgrade' | 'preset_switch' | 'custom_request';
+  approval_mode: 'auto_self_serve' | 'admin_review';
+  current_price: string;
+  target_price: string;
+  price_delta: string;
+  currency: string;
+  quota_conflicts: QuotaConflictDto[];
+  allow_self_serve_upgrades: boolean;
+  has_custom_overrides: boolean;
+  preset_differs: boolean;
+}
+
+export interface AvailablePlanDto {
+  id: string;
+  code: string;
+  preset_type?: string;
+  name_ar: string;
+  name_en: string;
+  description_ar?: string | null;
+  description_en?: string | null;
+  price_monthly: string;
+  price_yearly: string;
+  currency: string;
+  quotas: {
+    max_users?: number;
+    max_branches?: number;
+    max_registers?: number;
+    max_storage_mb?: number;
+  };
+  features: Record<string, boolean>;
+  is_current: boolean;
+  evaluation_monthly: PlanChangeEvaluationDto;
+  evaluation_yearly: PlanChangeEvaluationDto;
+}
+
+export interface PlanChangeRequestDto {
+  id: string;
+  request_number: string;
+  billing_cycle: 'monthly' | 'yearly';
+  change_type: 'upgrade' | 'downgrade' | 'preset_switch' | 'custom_request';
+  approval_mode: 'auto_self_serve' | 'admin_review';
+  status: 'pending' | 'approved_awaiting_payment' | 'completed' | 'rejected' | 'cancelled';
+  quota_conflicts: QuotaConflictDto[];
+  custom_price_override?: string | null;
+  tenant_notes?: string | null;
+  admin_notes?: string | null;
+  rejection_reason?: string | null;
+  platform_invoice_id?: string | null;
+  payment_url?: string | null;
+  reviewed_at?: string | null;
+  completed_at?: string | null;
+  created_at: string;
+  current_plan?: { id: string; code: string; name_ar: string; name_en: string } | null;
+  requested_plan?: { id: string; code: string; name_ar: string; name_en: string; price_monthly?: string; price_yearly?: string; currency?: string } | null;
+  platform_invoice?: { id: string; invoice_number: string; status: string; total: string; currency: string; paid_at?: string | null; bank_transfer_status?: string | null } | null;
+}
+
+export interface TenantBillingOverviewDto {
+  tenant_status: string;
+  current_plan?: { id: string; code: string; name_ar: string; name_en: string } | null;
+  subscription?: TenantSubscriptionDto | null;
+  expiry_date?: string | null;
+  days_remaining?: number | null;
+  quotas: TenantBootstrap['quotas'];
+  allow_self_serve_upgrades: boolean;
+  available_plans: AvailablePlanDto[];
+  plan_change_requests: PlanChangeRequestDto[];
+  open_invoices: TenantBillingInvoiceDto[];
+}
+
+export interface TenantPaymentGatewayOptionDto {
+  code: string;
+  name_ar: string;
+  name_en: string;
+  description_ar?: string | null;
+  description_en?: string | null;
+  is_default: boolean;
+  mode: 'sandbox' | 'live' | string;
+  supported_currencies: string[];
+  public_config: Record<string, string | boolean | number | null>;
+}
+
+export interface TenantBillingInvoiceDetailDto {
+  invoice: TenantBillingInvoiceDto;
+  payment_url: string;
+  payment_gateways: TenantPaymentGatewayOptionDto[];
 }

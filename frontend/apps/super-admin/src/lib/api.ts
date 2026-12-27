@@ -565,7 +565,10 @@ export interface PlatformInvoiceRecord {
   tenant_id: string;
   subscription_id: string | null;
   plan_id: string | null;
+  plan_change_request_id?: string | null;
   status: PlatformInvoiceStatus;
+  invoice_purpose?: 'subscription' | 'renewal' | 'plan_change' | 'custom';
+  billing_cycle?: 'monthly' | 'yearly';
   issue_date: string;
   due_date: string;
   paid_at: string | null;
@@ -582,6 +585,13 @@ export interface PlatformInvoiceRecord {
   notes_en: string | null;
   zatca_qr_tlv: string | null;
   last_emailed_at: string | null;
+  reminder_count?: number;
+  last_reminded_at?: string | null;
+  bank_transfer_status?: 'pending_review' | 'approved' | 'rejected' | null;
+  bank_receipt_original_name?: string | null;
+  bank_rejection_reason?: string | null;
+  has_bank_receipt?: boolean;
+  payment_url?: string;
   created_at: string;
   tenant?: { id: string; name: string; slug: string; status: string; settings?: Record<string, unknown> } | null;
   plan?: { id: string; code: string; name_ar: string; name_en: string } | null;
@@ -592,7 +602,55 @@ export interface PlatformInvoicesSummary {
   outstanding_total: string;
   overdue_total: string;
   total_count: number;
+  pending_bank_count?: number;
   currency: string;
+}
+
+export interface PlanChangeQuotaConflict {
+  metric: string;
+  current: number;
+  target_limit: number;
+}
+
+export interface PlanChangeRequestRecord {
+  id: string;
+  request_number: string;
+  tenant_id: string;
+  current_plan_id: string | null;
+  requested_plan_id: string;
+  billing_cycle: 'monthly' | 'yearly';
+  change_type: 'upgrade' | 'downgrade' | 'preset_switch' | 'custom_request';
+  approval_mode: 'auto_self_serve' | 'admin_review';
+  status: 'pending' | 'approved_awaiting_payment' | 'completed' | 'rejected' | 'cancelled';
+  quota_conflicts: PlanChangeQuotaConflict[];
+  custom_price_override: string | null;
+  tenant_notes: string | null;
+  admin_notes: string | null;
+  rejection_reason: string | null;
+  platform_invoice_id: string | null;
+  reviewed_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+  tenant?: { id: string; name: string; slug: string; status: string; currency: string } | null;
+  current_plan?: { id: string; code: string; name_ar: string; name_en: string; price_monthly: string; price_yearly: string; currency: string } | null;
+  requested_plan?: { id: string; code: string; name_ar: string; name_en: string; price_monthly: string; price_yearly: string; currency: string; preset_type?: string } | null;
+  platform_invoice?: { id: string; invoice_number: string; status: string; total: string; currency: string; paid_at: string | null } | null;
+}
+
+export interface BillingAutomationConfigRecord {
+  allow_self_serve_upgrades: boolean;
+  auto_renewal_days_before: number;
+  reminder_schedule_days: number[];
+  max_reminders_per_invoice: number;
+  auto_suspend_overdue_days: number;
+}
+
+export interface BillingAutomationRunSummary {
+  marked_overdue: number;
+  renewal_invoices_created: number;
+  reminders_sent: number;
+  tenants_suspended: number;
+  ran_at: string;
 }
 
 export interface PaymentGatewayRecord {
@@ -879,13 +937,73 @@ export const superAdminApi = {
       method: 'POST',
       body: JSON.stringify(recipientEmail ? { recipient_email: recipientEmail } : {}),
     }),
+  sendInvoiceReminder: (id: string) =>
+    apiRequest<{ invoice: PlatformInvoiceRecord }>(`/super-admin/invoices/${id}/send-reminder`, {
+      method: 'POST',
+    }),
   markInvoicePaid: (id: string, body: { payment_gateway_code?: string; payment_reference?: string }) =>
     apiRequest<{ invoice: PlatformInvoiceRecord }>(`/super-admin/invoices/${id}/mark-paid`, {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+  approveInvoiceBank: (id: string, paymentReference?: string) =>
+    apiRequest<{ invoice: PlatformInvoiceRecord }>(`/super-admin/invoices/${id}/approve-bank`, {
+      method: 'POST',
+      body: JSON.stringify(paymentReference ? { payment_reference: paymentReference } : {}),
+    }),
+  rejectInvoiceBank: (id: string, reason: string) =>
+    apiRequest<{ invoice: PlatformInvoiceRecord }>(`/super-admin/invoices/${id}/reject-bank`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+  fetchInvoiceReceiptBlobUrl: (id: string) =>
+    apiFetchBlobUrl(`/super-admin/invoices/${id}/receipt`),
   voidInvoice: (id: string) =>
     apiRequest<{ invoice: PlatformInvoiceRecord }>(`/super-admin/invoices/${id}/void`, {
+      method: 'POST',
+    }),
+
+  // Phase 17 — Hybrid Plan Change Requests & Billing Automation
+  listPlanChangeRequests: (params?: { status?: string; search?: string; page?: number; per_page?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.search) qs.set('search', params.search);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.per_page) qs.set('per_page', String(params.per_page));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{
+      requests: PlanChangeRequestRecord[];
+      meta?: PaginationMeta;
+      summary: { pending_count: number; awaiting_payment_count: number; completed_count: number };
+    }>(`/super-admin/plan-change-requests${suffix}`);
+  },
+  approvePlanChangeRequest: (
+    id: string,
+    body: {
+      custom_subtotal?: string | number | null;
+      activate_immediately?: boolean;
+      force_with_quota_conflicts?: boolean;
+      admin_notes?: string;
+    }
+  ) =>
+    apiRequest<{ request: PlanChangeRequestRecord; invoice: PlatformInvoiceRecord; payment_url: string }>(
+      `/super-admin/plan-change-requests/${id}/approve`,
+      { method: 'POST', body: JSON.stringify(body) }
+    ),
+  rejectPlanChangeRequest: (id: string, body: { reason: string; admin_notes?: string }) =>
+    apiRequest<{ request: PlanChangeRequestRecord }>(
+      `/super-admin/plan-change-requests/${id}/reject`,
+      { method: 'POST', body: JSON.stringify(body) }
+    ),
+  getBillingAutomationSettings: () =>
+    apiRequest<{ config: BillingAutomationConfigRecord }>('/super-admin/billing/automation-settings'),
+  updateBillingAutomationSettings: (body: Partial<BillingAutomationConfigRecord>) =>
+    apiRequest<{ config: BillingAutomationConfigRecord }>('/super-admin/billing/automation-settings', {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  runBillingReminders: () =>
+    apiRequest<BillingAutomationRunSummary>('/super-admin/billing/run-reminders', {
       method: 'POST',
     }),
 

@@ -2,17 +2,21 @@
 
 namespace App\Http\Controllers\Api\V1\SuperAdmin;
 
+use App\Core\Audit\AuditLogger;
 use App\Core\Http\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Models\PlatformInvoice;
 use App\Models\PlatformSubscription;
 use App\Models\SuperAdmin;
+use App\Services\Platform\BillingReminderService;
 use App\Services\Platform\PlatformBillingService;
+use App\Services\Platform\PlatformCacheService;
 use App\Services\Platform\PlatformInvoicePdfService;
 use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 class PlatformInvoiceController extends Controller
@@ -20,6 +24,9 @@ class PlatformInvoiceController extends Controller
     public function __construct(
         private readonly PlatformBillingService $billingService,
         private readonly PlatformInvoicePdfService $pdfService,
+        private readonly BillingReminderService $reminderService,
+        private readonly PlatformCacheService $platformCache,
+        private readonly AuditLogger $auditLogger,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -29,12 +36,16 @@ class PlatformInvoiceController extends Controller
                 'tenant:id,name,slug,status,settings',
                 'plan:id,code,name_ar,name_en',
                 'subscription:id,billing_cycle,status,starts_at,ends_at',
+                'planChangeRequest:id,request_number,status,change_type',
             ])
             ->orderByDesc('issue_date')
             ->orderByDesc('created_at');
 
         if ($status = trim((string) $request->query('status', ''))) {
             $query->where('status', $status);
+        }
+        if ($bankStatus = trim((string) $request->query('bank_transfer_status', ''))) {
+            $query->where('bank_transfer_status', $bankStatus);
         }
         if ($tenantId = trim((string) $request->query('tenant_id', ''))) {
             $query->where('tenant_id', $tenantId);
@@ -48,12 +59,20 @@ class PlatformInvoiceController extends Controller
         }
 
         $paged = ApiPaginator::paginate($query, $request);
+        $items = collect($paged['items'])->map(function (PlatformInvoice $inv): array {
+            $arr = $inv->toArray();
+            $arr['has_bank_receipt'] = ! empty($inv->bank_receipt_path);
+            $arr['payment_url'] = $this->billingService->buildTenantPaymentUrl($inv);
+
+            return $arr;
+        })->values()->all();
 
         // Exact bcmath KPI summary across all non-void invoices
-        $all = PlatformInvoice::query()->select(['status', 'total'])->get();
+        $all = PlatformInvoice::query()->select(['status', 'total', 'bank_transfer_status'])->get();
         $collected = '0.0000';
         $outstanding = '0.0000';
         $overdue = '0.0000';
+        $pendingBankCount = 0;
 
         foreach ($all as $row) {
             if ($row->status === PlatformInvoice::STATUS_PAID) {
@@ -64,16 +83,20 @@ class PlatformInvoiceController extends Controller
                 $overdue = bcadd($overdue, (string) $row->total, 4);
                 $outstanding = bcadd($outstanding, (string) $row->total, 4);
             }
+            if ($row->bank_transfer_status === PlatformInvoice::BANK_PENDING_REVIEW) {
+                $pendingBankCount++;
+            }
         }
 
         return ApiResponse::success([
-            'invoices' => $paged['items'],
+            'invoices' => $items,
             'meta' => $paged['meta'],
             'summary' => [
                 'collected_total' => $collected,
                 'outstanding_total' => $outstanding,
                 'overdue_total' => $overdue,
                 'total_count' => $all->count(),
+                'pending_bank_count' => $pendingBankCount,
                 'currency' => 'SAR',
             ],
         ], 'Platform invoices fetched.');
@@ -85,6 +108,7 @@ class PlatformInvoiceController extends Controller
             'tenant_id' => ['required', 'uuid', 'exists:tenants,id'],
             'subscription_id' => ['nullable', 'uuid', 'exists:platform_subscriptions,id'],
             'plan_id' => ['nullable', 'uuid', 'exists:plans,id'],
+            'invoice_purpose' => ['nullable', 'string', Rule::in(PlatformInvoice::VALID_PURPOSES)],
             'billing_cycle' => ['nullable', 'string', Rule::in(PlatformSubscription::VALID_CYCLES)],
             'issue_date' => ['nullable', 'date'],
             'due_date' => ['nullable', 'date'],
@@ -106,14 +130,16 @@ class PlatformInvoiceController extends Controller
 
         $invoice = $this->billingService->createInvoice($validated, $admin, $request);
 
-        return ApiResponse::success(['invoice' => $invoice], 'Platform invoice issued successfully.', 201);
+        return ApiResponse::success([
+            'invoice' => $this->serializeInvoice($invoice),
+        ], 'Platform invoice issued successfully.', 201);
     }
 
     public function show(PlatformInvoice $invoice): JsonResponse
     {
-        $invoice->load(['tenant:id,name,slug,status,settings', 'plan:id,code,name_ar,name_en', 'subscription']);
+        $invoice->load(['tenant:id,name,slug,status,settings', 'plan:id,code,name_ar,name_en', 'subscription', 'planChangeRequest']);
 
-        return ApiResponse::success(['invoice' => $invoice], 'Platform invoice fetched.');
+        return ApiResponse::success(['invoice' => $this->serializeInvoice($invoice)], 'Platform invoice fetched.');
     }
 
     public function pdf(PlatformInvoice $invoice): Response
@@ -143,7 +169,17 @@ class PlatformInvoiceController extends Controller
             $validated['recipient_email'] ?? null
         );
 
-        return ApiResponse::success(['invoice' => $updated], 'Invoice email queued for delivery.');
+        return ApiResponse::success(['invoice' => $this->serializeInvoice($updated)], 'Invoice email queued for delivery.');
+    }
+
+    public function sendReminder(Request $request, PlatformInvoice $invoice): JsonResponse
+    {
+        /** @var SuperAdmin $admin */
+        $admin = $request->user('super_admin');
+
+        $updated = $this->reminderService->sendManualReminder($invoice, $admin, $request);
+
+        return ApiResponse::success(['invoice' => $this->serializeInvoice($updated)], 'Payment reminder queued for delivery.');
     }
 
     public function markPaid(Request $request, PlatformInvoice $invoice): JsonResponse
@@ -164,7 +200,68 @@ class PlatformInvoiceController extends Controller
             $request
         );
 
-        return ApiResponse::success(['invoice' => $updated], 'Invoice marked as paid.');
+        return ApiResponse::success(['invoice' => $this->serializeInvoice($updated)], 'Invoice marked as paid.');
+    }
+
+    public function approveBank(Request $request, PlatformInvoice $invoice): JsonResponse
+    {
+        $validated = $request->validate([
+            'payment_reference' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        /** @var SuperAdmin $admin */
+        $admin = $request->user('super_admin');
+
+        $updated = $this->billingService->approveInvoiceBankTransfer(
+            $invoice,
+            $admin,
+            $validated['payment_reference'] ?? null,
+            $request
+        );
+
+        return ApiResponse::success(['invoice' => $this->serializeInvoice($updated)], 'Bank transfer approved and invoice activated.');
+    }
+
+    public function rejectBank(Request $request, PlatformInvoice $invoice): JsonResponse
+    {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:3', 'max:1000'],
+        ]);
+
+        /** @var SuperAdmin $admin */
+        $admin = $request->user('super_admin');
+
+        $updated = $this->billingService->rejectInvoiceBankTransfer(
+            $invoice,
+            $admin,
+            $validated['reason'],
+            $request
+        );
+
+        return ApiResponse::success(['invoice' => $this->serializeInvoice($updated)], 'Bank transfer receipt rejected.');
+    }
+
+    public function receipt(PlatformInvoice $invoice): Response|JsonResponse
+    {
+        if (empty($invoice->bank_receipt_path) || ! Storage::disk('local_private')->exists($invoice->bank_receipt_path)) {
+            return ApiResponse::error('Bank transfer receipt not found.', 404);
+        }
+
+        $bytes = Storage::disk('local_private')->get($invoice->bank_receipt_path);
+        $ext = strtolower(pathinfo($invoice->bank_receipt_path, PATHINFO_EXTENSION));
+        $mime = match ($ext) {
+            'pdf' => 'application/pdf',
+            'png' => 'image/png',
+            'webp' => 'image/webp',
+            default => 'image/jpeg',
+        };
+
+        return response($bytes, 200, [
+            'Content-Type' => $mime,
+            'Content-Disposition' => sprintf('inline; filename="%s"', $invoice->bank_receipt_original_name ?: basename($invoice->bank_receipt_path)),
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 
     public function void(Request $request, PlatformInvoice $invoice): JsonResponse
@@ -174,6 +271,63 @@ class PlatformInvoiceController extends Controller
 
         $updated = $this->billingService->voidInvoice($invoice, $admin, $request);
 
-        return ApiResponse::success(['invoice' => $updated], 'Invoice voided.');
+        return ApiResponse::success(['invoice' => $this->serializeInvoice($updated)], 'Invoice voided.');
+    }
+
+    public function automationSettings(): JsonResponse
+    {
+        return ApiResponse::success([
+            'config' => $this->platformCache->getBillingAutomationConfig(),
+        ], 'Billing automation settings fetched.');
+    }
+
+    public function updateAutomationSettings(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'allow_self_serve_upgrades' => ['sometimes', 'boolean'],
+            'auto_renewal_days_before' => ['sometimes', 'integer', 'min:1', 'max:60'],
+            'reminder_schedule_days' => ['sometimes', 'array', 'min:1', 'max:10'],
+            'reminder_schedule_days.*' => ['integer', 'min:0', 'max:90'],
+            'max_reminders_per_invoice' => ['sometimes', 'integer', 'min:1', 'max:20'],
+            'auto_suspend_overdue_days' => ['sometimes', 'integer', 'min:0', 'max:180'],
+        ]);
+
+        /** @var SuperAdmin $admin */
+        $admin = $request->user('super_admin');
+
+        $config = $this->platformCache->updateBillingAutomationConfig($validated, $admin->id);
+
+        $this->auditLogger->record(
+            event: 'platform.billing_automation.updated',
+            actor: $admin,
+            auditable: null,
+            newValues: $config,
+            request: $request,
+            tenantId: null,
+        );
+
+        return ApiResponse::success(['config' => $config], 'Billing automation settings updated.');
+    }
+
+    public function runReminders(Request $request): JsonResponse
+    {
+        /** @var SuperAdmin $admin */
+        $admin = $request->user('super_admin');
+
+        $summary = $this->reminderService->runAutomationCycle($admin, $request);
+
+        return ApiResponse::success($summary, 'Billing reminder & renewal cycle completed.');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function serializeInvoice(PlatformInvoice $invoice): array
+    {
+        $arr = $invoice->toArray();
+        $arr['has_bank_receipt'] = ! empty($invoice->bank_receipt_path);
+        $arr['payment_url'] = $this->billingService->buildTenantPaymentUrl($invoice);
+
+        return $arr;
     }
 }
