@@ -5,10 +5,13 @@ namespace App\Http\Controllers\Api\V1\Tenant;
 use App\Core\Http\ApiResponse;
 use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
+use App\Models\Branch;
 use App\Models\Tenant;
 use App\Models\TenantFile;
 use App\Models\TenantNotification;
 use App\Models\User;
+use App\Services\Platform\TenantFeatureService;
+use App\Services\Tenancy\BranchScopeService;
 use App\Services\TenantHub\TenantFileService;
 use App\Services\TenantHub\TenantQuotaService;
 use App\Services\TenantHub\TenantRbacService;
@@ -22,18 +25,29 @@ class BootstrapController extends Controller
         private readonly TenantRbacService $rbacService,
         private readonly TenantQuotaService $quotaService,
         private readonly TenantFileService $fileService,
+        private readonly TenantFeatureService $featureService,
+        private readonly BranchScopeService $branchScope,
     ) {}
 
     public function __invoke(Request $request): JsonResponse
     {
         /** @var Tenant $tenant */
-        $tenant = $this->tenantContext->tenant()->load('plan:id,code,name_ar,name_en,quotas,features');
+        $tenant = $this->tenantContext->tenant()->load('plan:id,code,preset_type,name_ar,name_en,quotas,features');
 
         /** @var User $user */
         $user = $request->user('tenant')->load(['roles:id,code,name_ar,name_en,is_system', 'defaultBranch:id,code,name_ar,name_en']);
 
         $permissions = $this->rbacService->getUserPermissions($tenant, $user);
         $quotas = $this->quotaService->summary($tenant);
+        $effectiveFeatures = $this->featureService->effectiveFeatures($tenant);
+        $isPosOnly = (bool) ($effectiveFeatures['is_pos_only'] ?? false);
+        $allowedBranches = $this->branchScope->allowedBranches($user)->map(static fn (Branch $b): array => [
+            'id' => $b->id,
+            'code' => $b->code,
+            'name_ar' => $b->name_ar,
+            'name_en' => $b->name_en,
+            'is_main' => (bool) $b->is_main,
+        ])->values();
 
         $branding = is_array($tenant->branding) ? $tenant->branding : [];
         $fileIdsToLoad = array_values(array_unique(array_filter([
@@ -74,17 +88,21 @@ class BootstrapController extends Controller
                 'name' => $tenant->name,
                 'slug' => $tenant->slug,
                 'status' => $tenant->status,
+                'deployment_preset' => $tenant->deployment_preset ?: TenantFeatureService::PRESET_FULL_SUITE,
+                'is_pos_only' => $isPosOnly,
                 'locale' => $tenant->locale,
                 'currency' => $tenant->currency,
                 'timezone' => $tenant->timezone,
                 'trial_ends_at' => $tenant->trial_ends_at?->toIso8601String(),
                 'subscription_ends_at' => $tenant->subscription_ends_at?->toIso8601String(),
                 'settings' => $tenant->settings ?? [],
-                'features' => $tenant->features ?? [],
+                'features' => $effectiveFeatures,
+                'effective_features' => $effectiveFeatures,
                 'branding' => array_merge($branding, ['logo_url' => $logoUrl]),
                 'plan' => $tenant->plan ? [
                     'id' => $tenant->plan->id,
                     'code' => $tenant->plan->code,
+                    'preset_type' => $tenant->plan->preset_type ?? TenantFeatureService::PRESET_FULL_SUITE,
                     'name_ar' => $tenant->plan->name_ar,
                     'name_en' => $tenant->plan->name_en,
                 ] : null,
@@ -100,6 +118,8 @@ class BootstrapController extends Controller
                 'theme_preference' => $user->theme_preference ?: 'system',
                 'avatar_url' => $avatarUrl,
                 'has_pos_pin' => ! empty($user->pos_pin_hash),
+                'branch_access_mode' => $user->branch_access_mode ?: User::BRANCH_ACCESS_ALL,
+                'allowed_branches' => $allowedBranches,
                 'default_branch_id' => $user->default_branch_id,
                 'default_branch' => $user->defaultBranch,
                 'roles' => $user->roles->map(static fn ($r): array => [

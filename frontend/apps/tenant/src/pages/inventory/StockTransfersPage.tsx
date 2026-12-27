@@ -70,7 +70,7 @@ export function StockTransfersPage(): React.JSX.Element {
   const isAr = direction === 'rtl';
   const locale = isAr ? 'ar' : 'en';
   const amountLocale = isAr ? 'ar-SA' : 'en-US';
-  const { bootstrap, hasPermission, isReadOnly } = useTenantAuth();
+  const { bootstrap, activeBranchFilter, lockedBranchId, hasPermission, isReadOnly } = useTenantAuth();
   const currency = asGccCurrency(bootstrap?.tenant.currency);
   const canManage = hasPermission('inventory.transfers.manage') && !isReadOnly;
 
@@ -99,7 +99,10 @@ export function StockTransfersPage(): React.JSX.Element {
     setLoading(true);
     try {
       const [trRes, brRes, itRes] = await Promise.all([
-        tenantApi.listStockTransfers(statusFilter ? { status: statusFilter } : undefined),
+        tenantApi.listStockTransfers({
+          status: statusFilter || undefined,
+          branch_id: activeBranchFilter,
+        }),
         tenantApi.listBranches().catch(() => ({ branches: [] })),
         tenantApi.listItems({ type: 'product' }).catch(() => ({ items: [] })),
       ]);
@@ -111,7 +114,7 @@ export function StockTransfersPage(): React.JSX.Element {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, isAr]);
+  }, [activeBranchFilter, statusFilter, isAr]);
 
   React.useEffect(() => {
     void loadAll();
@@ -119,8 +122,9 @@ export function StockTransfersPage(): React.JSX.Element {
 
   const openCreate = (): void => {
     setTransferMode('two_step');
-    setFromBranchId(branches[0]?.id ?? '');
-    setToBranchId(branches[1]?.id ?? '');
+    const defaultFrom = lockedBranchId ?? activeBranchFilter ?? branches[0]?.id ?? '';
+    setFromBranchId(defaultFrom);
+    setToBranchId(branches.find((b) => b.id !== defaultFrom)?.id ?? '');
     setNotes('');
     setDraftLines([{ id: '1', item_id: items[0]?.id ?? '', quantity: '1' }]);
     setCreateOpen(true);

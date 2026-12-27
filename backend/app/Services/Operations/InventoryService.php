@@ -779,9 +779,10 @@ class InventoryService
     /**
      * Build Inventory Health & Expiry Radar alerts (low stock, out of stock, expired, 30/60/90d expiring).
      *
+     * @param  list<string>|null  $allowedBranchIds
      * @return array<string, mixed>
      */
-    public function getExpiryAndLowStockAlerts(?string $branchId = null, int $days = 60): array
+    public function getExpiryAndLowStockAlerts(?string $branchId = null, int $days = 60, ?array $allowedBranchIds = null): array
     {
         $today = CarbonImmutable::today();
 
@@ -798,6 +799,12 @@ class InventoryService
 
         if ($branchId !== null && trim($branchId) !== '') {
             $stockQuery->where('branch_id', $branchId);
+        } elseif ($allowedBranchIds !== null) {
+            if ($allowedBranchIds === []) {
+                $stockQuery->whereRaw('1 = 0');
+            } else {
+                $stockQuery->whereIn('branch_id', $allowedBranchIds);
+            }
         }
 
         $stocks = $stockQuery->get();
@@ -832,6 +839,12 @@ class InventoryService
 
         if ($branchId !== null && trim($branchId) !== '') {
             $batchQuery->where('branch_id', $branchId);
+        } elseif ($allowedBranchIds !== null) {
+            if ($allowedBranchIds === []) {
+                $batchQuery->whereRaw('1 = 0');
+            } else {
+                $batchQuery->whereIn('branch_id', $allowedBranchIds);
+            }
         }
 
         $batches = $batchQuery->get();

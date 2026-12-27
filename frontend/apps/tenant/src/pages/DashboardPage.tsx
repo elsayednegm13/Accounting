@@ -4,16 +4,24 @@ import {
   ArrowUpRight,
   Bell,
   Building2,
+  ChefHat,
+  Clock,
+  ExternalLink,
   HardDrive,
   LifeBuoy,
   MessageSquare,
+  MonitorSmartphone,
+  Package,
   Plus,
   ReceiptText,
   Scale,
   Settings,
   ShieldCheck,
   Sparkles,
+  Store,
+  TrendingUp,
   Users,
+  UtensilsCrossed,
 } from 'lucide-react';
 import {
   formatFinancialAmount,
@@ -26,6 +34,7 @@ import {
   AnimatedCard,
   Badge,
   Button,
+  FinancialAmount,
   FinancialAreaChart,
   FinancialDonutChart,
   Grid,
@@ -36,7 +45,16 @@ import {
   useAccountingUi,
 } from '@accounting/ui';
 import { useTenantAuth } from '../context/TenantAuthContext';
-import { asGccCurrency, tenantApi, type AccountingOverviewDto } from '../lib/api';
+import {
+  asGccCurrency,
+  tenantApi,
+  type AccountingOverviewDto,
+  type PosDashboardSummaryDto,
+} from '../lib/api';
+
+const POS_APP_URL = (
+  (import.meta.env.VITE_POS_APP_URL as string | undefined) ?? 'http://localhost:5176'
+).replace(/\/+$/, '');
 
 function resolveLocalizedCompanyName(
   rawName: string,
@@ -65,6 +83,9 @@ export function DashboardPage(): React.JSX.Element {
     notifications,
     unreadCount,
     workspaceMode,
+    activeBranchFilter,
+    allowedBranches,
+    isPosOnly,
     hasPermission,
     hasFeature,
   } = useTenantAuth();
@@ -73,26 +94,48 @@ export function DashboardPage(): React.JSX.Element {
   const locale = isAr ? 'ar-SA' : 'en-US';
 
   const [overview, setOverview] = React.useState<AccountingOverviewDto | null>(null);
+  const [posSummary, setPosSummary] = React.useState<PosDashboardSummaryDto | null>(null);
 
   React.useEffect(() => {
-    if (!bootstrap || !hasFeature('accounting_core') || !hasPermission('accounting.view')) {
+    if (!bootstrap) {
       return;
     }
+
     let active = true;
-    tenantApi
-      .getAccountingOverview()
-      .then((data) => {
-        if (active) setOverview(data);
-      })
-      .catch(() => {
-        // Non-blocking executive metrics enrichment
-      });
+
+    if (isPosOnly) {
+      if (hasPermission('pos.access')) {
+        tenantApi
+          .getPosDashboardSummary({ branch_id: activeBranchFilter })
+          .then((data) => {
+            if (active) setPosSummary(data);
+          })
+          .catch(() => {
+            // Non-blocking POS summary enrichment
+          });
+      }
+      return () => {
+        active = false;
+      };
+    }
+
+    if (hasFeature('accounting_suite') && hasPermission('accounting.view')) {
+      tenantApi
+        .getAccountingOverview({ branch_id: activeBranchFilter })
+        .then((data) => {
+          if (active) setOverview(data);
+        })
+        .catch(() => {
+          // Non-blocking executive metrics enrichment
+        });
+    }
+
     return () => {
       active = false;
     };
-  }, [bootstrap, hasFeature, hasPermission]);
+  }, [activeBranchFilter, bootstrap, hasFeature, hasPermission, isPosOnly]);
 
-  const currency = asGccCurrency(overview?.currency ?? bootstrap?.tenant.currency);
+  const currency = asGccCurrency(posSummary?.currency ?? overview?.currency ?? bootstrap?.tenant.currency);
   const usedMb = Number(bootstrap?.quotas.usage.storage_mb || 0);
   const usageUsers = bootstrap?.quotas.usage.users ?? 0;
   const usageBranches = bootstrap?.quotas.usage.branches ?? 0;
@@ -143,6 +186,320 @@ export function DashboardPage(): React.JSX.Element {
     tenant.settings as Record<string, unknown> | undefined,
     isAr
   );
+  const activeBranchObj = activeBranchFilter
+    ? allowedBranches.find((b) => b.id === activeBranchFilter) ?? null
+    : null;
+
+  // Dedicated POS-Only Executive Command Dashboard (Cafes, Restaurants, or Standalone Retail POS)
+  if (isPosOnly) {
+    const fnbEnabled = hasFeature('pos_fnb');
+    const cashierUrl = `${POS_APP_URL}/?tenant=${encodeURIComponent(tenant.slug)}`;
+    const kdsUrl = `${POS_APP_URL}/kds?tenant=${encodeURIComponent(tenant.slug)}`;
+
+    return (
+      <div className="flex flex-col gap-6" data-testid="pos-only-dashboard">
+        <section
+          style={{
+            background: 'linear-gradient(135deg, #0B1626 0%, #102A3A 55%, #0F5149 100%)',
+          }}
+          className="relative overflow-hidden rounded-3xl border border-white/10 p-6 text-white shadow-xl shadow-slate-900/15 sm:p-7"
+        >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-20 -end-16 h-64 w-64 rounded-full blur-3xl"
+            style={{ background: 'rgba(20, 184, 166, 0.28)' }}
+          />
+          <div className="relative z-10 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="min-w-0 space-y-2.5 text-start">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-200">
+                  <Store className="h-3.5 w-3.5" />
+                  <span>
+                    {fnbEnabled
+                      ? isAr
+                        ? 'وضع نقاط بيع المقاهي والمطاعم'
+                        : 'Cafes & Restaurants Point of Sale'
+                      : isAr
+                        ? 'وضع نقاط بيع التجزئة السريع'
+                        : 'Standalone Retail Point of Sale'}
+                  </span>
+                </span>
+                {activeBranchObj && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold text-white">
+                    <Building2 className="h-3.5 w-3.5" />
+                    <span>{isAr ? activeBranchObj.name_ar : activeBranchObj.name_en}</span>
+                  </span>
+                )}
+              </div>
+
+              <h1 className="text-2xl font-extrabold tracking-tight text-white sm:text-[28px]">
+                {isAr ? `مرحباً، ${user.name}` : `Welcome, ${user.name}`}
+              </h1>
+              <p className="max-w-2xl text-sm leading-relaxed text-slate-300">
+                {isAr
+                  ? `لوحة قيادة نقاط البيع لمنشأة ${localizedCompanyName} — ابدأ البيع الفوري، وتابع مبيعات اليوم، الورديات المفتوحة، وحالة الصالة والمطبخ في لمحة واحدة.`
+                  : `Point of Sale command center for ${localizedCompanyName} — launch checkout, monitor daily sales, open shifts, and dining/kitchen activity at a glance.`}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <Button
+                size="md"
+                asChild
+                className="bg-emerald-500 text-slate-950 font-bold hover:bg-emerald-400 shadow-lg shadow-emerald-500/25"
+              >
+                <a href={cashierUrl} target="_blank" rel="noopener noreferrer">
+                  <MonitorSmartphone className="h-4 w-4" />
+                  <span>{isAr ? 'فتح شاشة الكاشير' : 'Open Cashier Terminal'}</span>
+                  <ExternalLink className="h-3.5 w-3.5 opacity-80" />
+                </a>
+              </Button>
+
+              {fnbEnabled && (
+                <Button
+                  variant="outline"
+                  size="md"
+                  asChild
+                  className="border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white"
+                >
+                  <a href={kdsUrl} target="_blank" rel="noopener noreferrer">
+                    <ChefHat className="h-4 w-4" />
+                    <span>{isAr ? 'فتح شاشة المطبخ' : 'Open Kitchen Display'}</span>
+                    <ExternalLink className="h-3.5 w-3.5 opacity-80" />
+                  </a>
+                </Button>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* 4 Live POS KPI Cards */}
+        <StaggerGrid className="grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <AnimatedCard hoverLift className="h-full">
+            <KpiCard
+              title={isAr ? 'مبيعات اليوم' : "Today's Sales"}
+              value={
+                <FinancialAmount
+                  amount={posSummary?.today_sales ?? '0.0000'}
+                  currency={currency}
+                  locale={locale}
+                />
+              }
+              icon={<TrendingUp className="h-5 w-5" />}
+              accentTone="emerald"
+              subtitle={
+                isAr
+                  ? `${posSummary?.today_orders_count ?? 0} طلب مكتمل اليوم`
+                  : `${posSummary?.today_orders_count ?? 0} completed orders today`
+              }
+            />
+          </AnimatedCard>
+
+          <AnimatedCard hoverLift className="h-full">
+            <KpiCard
+              title={isAr ? 'مبيعات الشهر الحالي' : 'Current Month Sales'}
+              value={
+                <FinancialAmount
+                  amount={posSummary?.month_sales ?? '0.0000'}
+                  currency={currency}
+                  locale={locale}
+                />
+              }
+              icon={<Store className="h-5 w-5" />}
+              accentTone="brand"
+              subtitle={
+                isAr
+                  ? `${posSummary?.month_orders_count ?? 0} طلب خلال الشهر`
+                  : `${posSummary?.month_orders_count ?? 0} orders this month`
+              }
+            />
+          </AnimatedCard>
+
+          <AnimatedCard hoverLift className="h-full">
+            <KpiCard
+              title={isAr ? 'الورديات المفتوحة الآن' : 'Open Shifts'}
+              value={String(posSummary?.open_sessions_count ?? 0)}
+              icon={<Clock className="h-5 w-5" />}
+              accentTone={(posSummary?.open_sessions_count ?? 0) > 0 ? 'sky' : 'amber'}
+              subtitle={isAr ? 'ورديات البيع النشطة حالياً' : 'Currently active shifts'}
+            />
+          </AnimatedCard>
+
+          <AnimatedCard hoverLift className="h-full">
+            <KpiCard
+              title={isAr ? 'أجهزة نقاط البيع النشطة' : 'Active Registers'}
+              value={`${posSummary?.active_registers_count ?? 0} / ${quotas.limits.max_registers}`}
+              icon={<MonitorSmartphone className="h-5 w-5" />}
+              accentTone="brand"
+              progress={{
+                used: posSummary?.active_registers_count ?? 0,
+                max: Math.max(1, quotas.limits.max_registers),
+              }}
+              subtitle={isAr ? 'أجهزة البيع المتاحة للفرع' : 'Available branch terminals'}
+            />
+          </AnimatedCard>
+        </StaggerGrid>
+
+        {/* F&B Tables & Kitchen Live Status + Active Shifts & Shortcuts */}
+        <Grid cols={12} gap="md">
+          {fnbEnabled && (
+            <GridItem colSpan={12} lgColSpan={6}>
+              <SectionCard
+                title={isAr ? 'حالة الصالة والمطبخ اللحظية' : 'Live Dining & Kitchen Status'}
+                description={
+                  isAr
+                    ? 'متابعة إشغال الطاولات وتذاكر التحضير الجارية في المطبخ'
+                    : 'Monitor table occupancy and active kitchen preparation tickets'
+                }
+              >
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="rounded-xl border border-edge-subtle bg-surface-muted/40 p-4 space-y-2.5 text-start">
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-ink-primary">
+                        <UtensilsCrossed className="h-4 w-4 text-brand-primary" />
+                        {isAr ? 'الطاولات' : 'Tables'}
+                      </span>
+                      <Badge variant="default" className="tabular-nums">
+                        {posSummary?.tables_summary?.total ?? 0}
+                      </Badge>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 text-xs">
+                      <Badge variant="success" dot>
+                        {isAr ? 'متاحة:' : 'Available:'} {posSummary?.tables_summary?.available ?? 0}
+                      </Badge>
+                      <Badge variant="warning" dot>
+                        {isAr ? 'مشغولة:' : 'Occupied:'} {posSummary?.tables_summary?.occupied ?? 0}
+                      </Badge>
+                      <Badge variant="info" dot>
+                        {isAr ? 'محجوزة:' : 'Reserved:'} {posSummary?.tables_summary?.reserved ?? 0}
+                      </Badge>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-edge-subtle bg-surface-muted/40 p-4 space-y-2.5 text-start">
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-ink-primary">
+                        <ChefHat className="h-4 w-4 text-brand-primary" />
+                        {isAr ? 'طلبات المطبخ' : 'Kitchen Orders'}
+                      </span>
+                      <Badge variant="info" className="tabular-nums">
+                        {posSummary?.kds_summary?.active_total ?? 0}
+                      </Badge>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 text-xs">
+                      <Badge variant="warning" dot>
+                        {isAr ? 'بانتظار التحضير:' : 'Queued:'} {posSummary?.kds_summary?.pending ?? 0}
+                      </Badge>
+                      <Badge variant="info" dot>
+                        {isAr ? 'قيد التحضير:' : 'Preparing:'} {posSummary?.kds_summary?.preparing ?? 0}
+                      </Badge>
+                      <Badge variant="success" dot>
+                        {isAr ? 'جاهز للتقديم:' : 'Ready:'} {posSummary?.kds_summary?.ready ?? 0}
+                      </Badge>
+                    </div>
+                  </div>
+                </div>
+              </SectionCard>
+            </GridItem>
+          )}
+
+          <GridItem colSpan={12} lgColSpan={fnbEnabled ? 6 : 12}>
+            <SectionCard
+              title={isAr ? 'الوصول السريع لإدارة نقاط البيع' : 'Point of Sale Quick Access'}
+              description={
+                isAr
+                  ? 'تجهيز الأصناف والأسعار والإضافات وأجهزة البيع وفريق العمل'
+                  : 'Configure menu items, add-ons, registers, and branch team'
+              }
+            >
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {hasPermission('operations.items.view') && (
+                  <Link
+                    to="/operations/items"
+                    className="group flex items-center gap-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 transition-all hover:border-brand-primary/50 hover:bg-brand-primary-soft/30 dark:border-slate-800 dark:bg-slate-900/40"
+                  >
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-primary-soft text-brand-primary">
+                      <Package className="h-5 w-5" />
+                    </span>
+                    <div className="min-w-0 flex-1 text-start">
+                      <p className="text-sm font-semibold text-ink-primary">
+                        {isAr ? 'الأصناف والمنيو والإضافات' : 'Items, Menu & Modifiers'}
+                      </p>
+                      <p className="text-xs text-ink-secondary">
+                        {isAr ? 'إدارة المنتجات والأسعار والإضافات' : 'Manage catalog prices & add-ons'}
+                      </p>
+                    </div>
+                    <ArrowUpRight className="h-4 w-4 text-ink-muted group-hover:text-brand-primary rtl:-scale-x-100" />
+                  </Link>
+                )}
+
+                {hasPermission('pos.access') && (
+                  <Link
+                    to="/pos/setup"
+                    className="group flex items-center gap-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 transition-all hover:border-brand-primary/50 hover:bg-brand-primary-soft/30 dark:border-slate-800 dark:bg-slate-900/40"
+                  >
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-primary-soft text-brand-primary">
+                      <MonitorSmartphone className="h-5 w-5" />
+                    </span>
+                    <div className="min-w-0 flex-1 text-start">
+                      <p className="text-sm font-semibold text-ink-primary">
+                        {isAr ? 'إعداد الأجهزة والطاولات والورديات' : 'Registers, Tables & Shifts'}
+                      </p>
+                      <p className="text-xs text-ink-secondary">
+                        {isAr ? 'إضافة أجهزة البيع والرقم السري للمشرف' : 'Configure terminals & supervisor PIN'}
+                      </p>
+                    </div>
+                    <ArrowUpRight className="h-4 w-4 text-ink-muted group-hover:text-brand-primary rtl:-scale-x-100" />
+                  </Link>
+                )}
+
+                {hasPermission('users.view') && (
+                  <Link
+                    to="/team"
+                    className="group flex items-center gap-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 transition-all hover:border-brand-primary/50 hover:bg-brand-primary-soft/30 dark:border-slate-800 dark:bg-slate-900/40"
+                  >
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-primary-soft text-brand-primary">
+                      <Users className="h-5 w-5" />
+                    </span>
+                    <div className="min-w-0 flex-1 text-start">
+                      <p className="text-sm font-semibold text-ink-primary">
+                        {isAr ? 'فريق الكاشير والصلاحيات' : 'Cashiers & Branch Scope'}
+                      </p>
+                      <p className="text-xs text-ink-secondary">
+                        {isAr ? 'تعيين الموظفين ونطاق فروعهم' : 'Assign staff to specific branches'}
+                      </p>
+                    </div>
+                    <ArrowUpRight className="h-4 w-4 text-ink-muted group-hover:text-brand-primary rtl:-scale-x-100" />
+                  </Link>
+                )}
+
+                {hasPermission('company.settings.view') && (
+                  <Link
+                    to="/settings"
+                    className="group flex items-center gap-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 transition-all hover:border-brand-primary/50 hover:bg-brand-primary-soft/30 dark:border-slate-800 dark:bg-slate-900/40"
+                  >
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-primary-soft text-brand-primary">
+                      <Settings className="h-5 w-5" />
+                    </span>
+                    <div className="min-w-0 flex-1 text-start">
+                      <p className="text-sm font-semibold text-ink-primary">
+                        {isAr ? 'بيانات المنشأة والضريبة' : 'Store & Tax Profile'}
+                      </p>
+                      <p className="text-xs text-ink-secondary">
+                        {isAr ? 'الشعار، الرقم الضريبي، وترويسة الإيصال' : 'Logo, tax number & receipt details'}
+                      </p>
+                    </div>
+                    <ArrowUpRight className="h-4 w-4 text-ink-muted group-hover:text-brand-primary rtl:-scale-x-100" />
+                  </Link>
+                )}
+              </div>
+            </SectionCard>
+          </GridItem>
+        </Grid>
+      </div>
+    );
+  }
+
   const hasTreasuryDonut = Boolean(overview && overview.treasuries.length > 0 && totalLiquidity > 0);
   const storageUsedFormatted = Number.isFinite(usedMb) ? usedMb.toFixed(2) : '0.00';
   const storageMaxFormatted = Number(quotas.limits.max_storage_mb || 0).toLocaleString('en-US');
@@ -179,14 +536,16 @@ export function DashboardPage(): React.JSX.Element {
                   {isAr ? tenant.plan.name_ar : tenant.plan.name_en}
                 </span>
               )}
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/25 bg-sky-500/10 px-3 py-1 text-xs font-medium text-sky-200">
-                <Sparkles className="h-3 w-3 text-sky-300" />
-                <span>
-                  {workspaceMode === 'founder'
-                    ? tBusiness('founderMode', appLocale)
-                    : tBusiness('accountantMode', appLocale)}
+              {hasFeature('accounting_suite') && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/25 bg-sky-500/10 px-3 py-1 text-xs font-medium text-sky-200">
+                  <Sparkles className="h-3 w-3 text-sky-300" />
+                  <span>
+                    {workspaceMode === 'founder'
+                      ? tBusiness('founderMode', appLocale)
+                      : tBusiness('accountantMode', appLocale)}
+                  </span>
                 </span>
-              </span>
+              )}
             </div>
 
             <h1 className="text-2xl font-extrabold tracking-tight text-white sm:text-[28px]">
@@ -200,7 +559,7 @@ export function DashboardPage(): React.JSX.Element {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            {hasPermission('operations.invoices.manage') && (
+            {hasFeature('invoicing_suite') && hasPermission('operations.invoices.manage') && (
               <Button
                 size="md"
                 asChild
@@ -212,7 +571,7 @@ export function DashboardPage(): React.JSX.Element {
                 </Link>
               </Button>
             )}
-            {hasFeature('accounting_core') && hasPermission('accounting.view') && (
+            {hasFeature('accounting_suite') && hasPermission('accounting.view') && (
               <Button
                 variant="outline"
                 size="md"
@@ -355,7 +714,7 @@ export function DashboardPage(): React.JSX.Element {
             }
           >
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {hasPermission('operations.invoices.view') && (
+              {hasFeature('invoicing_suite') && hasPermission('operations.invoices.view') && (
                 <Link
                   to="/operations/invoices"
                   className="group flex items-center gap-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 transition-all hover:border-brand-primary/50 hover:bg-brand-primary-soft/30 dark:border-slate-800 dark:bg-slate-900/40"
@@ -428,7 +787,7 @@ export function DashboardPage(): React.JSX.Element {
                       {isAr ? 'الموظفون والأدوار والصلاحيات' : 'Team & Permissions'}
                     </p>
                     <p className="text-xs text-ink-secondary">
-                      {isAr ? 'دعوة الموظفين وتخصيص الصلاحيات' : 'Invite staff & customize roles'}
+                      {isAr ? 'دعوة الموظفين وتخصيص الصلاحيات والفروع' : 'Invite staff, roles & branch scope'}
                     </p>
                   </div>
                   <ArrowUpRight className="h-4 w-4 text-ink-muted transition-transform group-hover:text-brand-primary rtl:-scale-x-100" />
@@ -480,9 +839,11 @@ export function DashboardPage(): React.JSX.Element {
           <SectionCard
             title={isAr ? 'آخر الإشعارات والتحديثات' : 'Recent Notifications'}
             headerAction={
-              <Button variant="ghost" size="sm" asChild>
-                <Link to="/chat">{isAr ? 'عرض الشات' : 'Open Chat'}</Link>
-              </Button>
+              hasFeature('internal_chat') ? (
+                <Button variant="ghost" size="sm" asChild>
+                  <Link to="/chat">{isAr ? 'عرض الشات' : 'Open Chat'}</Link>
+                </Button>
+              ) : undefined
             }
           >
             {notifications.length === 0 ? (

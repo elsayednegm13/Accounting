@@ -56,6 +56,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   PageTransition,
+  StyledSelect,
   cn,
   useAccountingUi,
 } from '@accounting/ui';
@@ -73,6 +74,7 @@ interface NavItemDef {
   anyPermission?: string[];
   feature?: string;
   anyFeature?: string[];
+  allFeatures?: string[];
   accountantOnly?: boolean;
   end?: boolean;
 }
@@ -95,6 +97,7 @@ const NAV_ITEMS: NavItemDef[] = [
     labelAr: 'الفواتير الضريبية',
     labelEn: 'Tax Invoices',
     icon: ReceiptText,
+    feature: 'invoicing_suite',
     permission: 'operations.invoices.view',
   },
   {
@@ -103,6 +106,7 @@ const NAV_ITEMS: NavItemDef[] = [
     labelAr: 'عروض الأسعار',
     labelEn: 'Sales Quotes',
     icon: FileCheck2,
+    feature: 'invoicing_suite',
     permission: 'operations.quotes.view',
   },
   {
@@ -111,7 +115,7 @@ const NAV_ITEMS: NavItemDef[] = [
     labelAr: 'أوامر الشراء',
     labelEn: 'Purchase Orders',
     icon: ShoppingBag,
-    feature: 'inventory',
+    allFeatures: ['inventory', 'purchasing_suite'],
     permission: 'purchasing.view',
   },
   {
@@ -120,7 +124,7 @@ const NAV_ITEMS: NavItemDef[] = [
     labelAr: 'فواتير المشتريات',
     labelEn: 'Purchase Bills',
     icon: PackageCheck,
-    feature: 'inventory',
+    allFeatures: ['inventory', 'purchasing_suite'],
     permission: 'purchasing.view',
   },
   {
@@ -129,7 +133,7 @@ const NAV_ITEMS: NavItemDef[] = [
     labelAr: 'مرتجعات المشتريات',
     labelEn: 'Purchase Returns',
     icon: RotateCcw,
-    feature: 'inventory',
+    allFeatures: ['inventory', 'purchasing_suite'],
     permission: 'purchasing.view',
   },
   {
@@ -138,6 +142,7 @@ const NAV_ITEMS: NavItemDef[] = [
     labelAr: 'المصروفات التشغيلية',
     labelEn: 'Operating Expenses',
     icon: Receipt,
+    feature: 'invoicing_suite',
     permission: 'operations.expenses.view',
   },
   {
@@ -146,6 +151,7 @@ const NAV_ITEMS: NavItemDef[] = [
     labelAr: 'سندات القبض والصرف',
     labelEn: 'Receipts & Payments',
     icon: ArrowLeftRight,
+    feature: 'invoicing_suite',
     permission: 'operations.payments.view',
   },
   {
@@ -154,6 +160,7 @@ const NAV_ITEMS: NavItemDef[] = [
     labelAr: 'العملاء والموردون',
     labelEn: 'Customers & Suppliers',
     icon: ContactRound,
+    anyFeature: ['invoicing_suite', 'pos_retail', 'pos_fnb', 'inventory'],
     permission: 'operations.contacts.view',
   },
   {
@@ -162,6 +169,7 @@ const NAV_ITEMS: NavItemDef[] = [
     labelAr: 'الأصناف والخدمات',
     labelEn: 'Items & Services',
     icon: Package,
+    anyFeature: ['invoicing_suite', 'pos_retail', 'pos_fnb', 'inventory'],
     permission: 'operations.items.view',
   },
   {
@@ -216,7 +224,7 @@ const NAV_ITEMS: NavItemDef[] = [
     labelAr: 'السيولة والمحاسبة',
     labelEn: 'Cash & Accounting',
     icon: Scale,
-    feature: 'accounting_core',
+    feature: 'accounting_suite',
     permission: 'accounting.view',
     end: true,
   },
@@ -226,7 +234,7 @@ const NAV_ITEMS: NavItemDef[] = [
     labelAr: 'الخزائن والبنوك',
     labelEn: 'Treasury & Banks',
     icon: Landmark,
-    feature: 'accounting_core',
+    feature: 'accounting_suite',
     permission: 'accounting.view',
   },
   {
@@ -235,7 +243,7 @@ const NAV_ITEMS: NavItemDef[] = [
     labelAr: 'جاري الشركاء',
     labelEn: 'Partners Current',
     icon: Handshake,
-    feature: 'accounting_core',
+    feature: 'accounting_suite',
     permission: 'accounting.view',
   },
   {
@@ -244,7 +252,7 @@ const NAV_ITEMS: NavItemDef[] = [
     labelAr: 'مراكز التكلفة',
     labelEn: 'Cost Centers',
     icon: Tags,
-    feature: 'accounting_core',
+    feature: 'accounting_suite',
     permission: 'accounting.view',
   },
   {
@@ -253,7 +261,7 @@ const NAV_ITEMS: NavItemDef[] = [
     labelAr: 'شجرة الحسابات',
     labelEn: 'Chart of Accounts',
     icon: FolderTree,
-    feature: 'accounting_core',
+    feature: 'accounting_suite',
     permission: 'accounting.view',
     accountantOnly: true,
   },
@@ -263,7 +271,7 @@ const NAV_ITEMS: NavItemDef[] = [
     labelAr: 'القيود وميزان المراجعة',
     labelEn: 'Journals & Trial Balance',
     icon: BookOpen,
-    feature: 'accounting_core',
+    feature: 'accounting_suite',
     permission: 'accounting.view',
     accountantOnly: true,
   },
@@ -273,7 +281,7 @@ const NAV_ITEMS: NavItemDef[] = [
     labelAr: 'الضرائب وإقفال الفترات',
     labelEn: 'Taxes & Period Locks',
     icon: SlidersHorizontal,
-    feature: 'accounting_core',
+    feature: 'accounting_suite',
     permission: 'accounting.view',
     accountantOnly: true,
   },
@@ -325,7 +333,7 @@ const NAV_ITEMS: NavItemDef[] = [
     labelAr: 'التواصل الداخلي',
     labelEn: 'Internal Chat',
     icon: MessageSquare,
-    feature: 'internal_chat',
+    anyFeature: ['internal_chat', 'chat'],
     permission: 'chat.access',
   },
   {
@@ -372,6 +380,12 @@ export function TenantLayout(): React.JSX.Element {
     unreadCount,
     workspaceMode,
     setWorkspaceMode,
+    allowedBranches,
+    activeBranchId,
+    lockedBranchId,
+    isBranchRestricted,
+    setActiveBranchId,
+    isPosOnly,
     hasPermission,
     hasFeature,
     isReadOnly,
@@ -390,6 +404,9 @@ export function TenantLayout(): React.JSX.Element {
           return false;
         }
         if (item.anyFeature && !item.anyFeature.some((f) => hasFeature(f))) {
+          return false;
+        }
+        if (item.allFeatures && !item.allFeatures.every((f) => hasFeature(f))) {
           return false;
         }
         if (item.permission && !hasPermission(item.permission)) {
@@ -536,6 +553,8 @@ export function TenantLayout(): React.JSX.Element {
     </div>
   );
 
+  const singleBranch = lockedBranchId ? allowedBranches[0] ?? null : null;
+
   const topbar = (
     <div className="flex w-full items-center justify-between gap-3">
       <div className="flex items-center gap-2 min-w-0">
@@ -549,11 +568,51 @@ export function TenantLayout(): React.JSX.Element {
             {isAr ? 'فترة تجريبية' : 'Trial'}
           </Badge>
         )}
+
+        {/* Active Branch Switcher (or sleek locked badge when single branch) */}
+        {singleBranch ? (
+          <div
+            data-testid="locked-branch-badge"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-slate-50/90 px-3 py-1.5 text-xs font-semibold text-ink-primary dark:border-slate-700 dark:bg-slate-800/80"
+          >
+            <Building2 className="h-3.5 w-3.5 shrink-0 text-brand-primary" />
+            <span className="truncate max-w-[160px]">
+              {isAr ? singleBranch.name_ar : singleBranch.name_en}
+            </span>
+          </div>
+        ) : allowedBranches.length > 1 ? (
+          <div className="flex items-center gap-1.5">
+            <Building2 className="hidden sm:block h-4 w-4 shrink-0 text-brand-primary" />
+            <StyledSelect
+              size="sm"
+              data-testid="topbar-branch-switcher"
+              wrapperClassName="w-40 sm:w-48"
+              value={activeBranchId}
+              onChange={(e) => setActiveBranchId(e.target.value)}
+              aria-label={isAr ? 'الفرع النشط' : 'Active Branch'}
+            >
+              <option value="all">
+                {isBranchRestricted
+                  ? isAr
+                    ? 'كل فروعي المسموحة'
+                    : 'All Allowed Branches'
+                  : isAr
+                    ? 'كل الفروع'
+                    : 'All Branches'}
+              </option>
+              {allowedBranches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {isAr ? b.name_ar : b.name_en}
+                </option>
+              ))}
+            </StyledSelect>
+          </div>
+        ) : null}
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
-        {/* Dual Founder / Accountant Mode Switcher */}
-        {hasFeature('accounting_core') && hasPermission('accounting.view') && (
+        {/* Dual Founder / Accountant Mode Switcher (hidden in POS-only mode) */}
+        {!isPosOnly && hasFeature('accounting_suite') && hasPermission('accounting.view') && (
           <div
             role="group"
             aria-label={isAr ? 'وضع العمل المحاسبي' : 'Accounting Workspace Mode'}

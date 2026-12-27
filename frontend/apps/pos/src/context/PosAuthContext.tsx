@@ -96,30 +96,64 @@ export function PosAuthProvider({
     return count;
   }, [tenantSlug]);
 
+  const filterAllowedRegisters = React.useCallback(
+    (list: PosRegisterDto[], b: PosBootstrapUser | null): PosRegisterDto[] => {
+      if (!b || b.user.branch_access_mode !== 'assigned') {
+        return list;
+      }
+      const allowedIds = new Set((b.user.allowed_branches ?? []).map((br) => br.id));
+      if (allowedIds.size === 0 && b.user.default_branch_id) {
+        allowedIds.add(b.user.default_branch_id);
+      }
+      if (allowedIds.size === 0) {
+        return [];
+      }
+      return list.filter((reg) => allowedIds.has(reg.branch_id));
+    },
+    []
+  );
+
   const refreshSnapshot = React.useCallback(
-    async (registerId?: string | null) => {
+    async (registerId?: string | null, bootstrapOverride?: PosBootstrapUser | null) => {
       const targetRegId = registerId ?? getSavedRegisterId();
+      const activeBootstrap = bootstrapOverride !== undefined ? bootstrapOverride : bootstrap;
       try {
         const snap = await downloadSnapshot(tenantSlug, targetRegId);
-        setRegisters(snap.registers);
-        setActiveRegister(snap.active_register);
-        setOpenSession(snap.open_session);
-        if (snap.active_register) {
-          setSavedRegisterId(snap.active_register.id);
+        const scopedRegisters = filterAllowedRegisters(snap.registers, activeBootstrap);
+        const scopedActive =
+          snap.active_register && scopedRegisters.some((r) => r.id === snap.active_register?.id)
+            ? snap.active_register
+            : scopedRegisters[0] ?? null;
+        setRegisters(scopedRegisters);
+        setActiveRegister(scopedActive);
+        setOpenSession(
+          snap.open_session && scopedActive && snap.open_session.register_id === scopedActive.id
+            ? snap.open_session
+            : null
+        );
+        if (scopedActive) {
+          setSavedRegisterId(scopedActive.id);
         }
       } catch {
         // Offline fallback: hydrate register & open session directly from IndexedDB
         const db = getPosDb(tenantSlug);
-        const cachedRegs = (await getKvState<PosRegisterDto[]>(db, 'registers')) ?? [];
+        const cachedRegs = filterAllowedRegisters(
+          (await getKvState<PosRegisterDto[]>(db, 'registers')) ?? [],
+          activeBootstrap
+        );
         const cachedReg = await getKvState<PosRegisterDto>(db, 'active_register');
         const cachedSess = await getKvState<PosSessionDto>(db, 'open_session');
         if (cachedRegs.length > 0) setRegisters(cachedRegs);
-        if (cachedReg) setActiveRegister(cachedReg);
-        if (cachedSess) setOpenSession(cachedSess);
+        const safeActive =
+          cachedReg && cachedRegs.some((r) => r.id === cachedReg.id) ? cachedReg : cachedRegs[0] ?? null;
+        if (safeActive) setActiveRegister(safeActive);
+        if (cachedSess && safeActive && cachedSess.register_id === safeActive.id) {
+          setOpenSession(cachedSess);
+        }
       }
       await refreshPendingCount();
     },
-    [refreshPendingCount, tenantSlug]
+    [bootstrap, filterAllowedRegisters, refreshPendingCount, tenantSlug]
   );
 
   const runSyncNow = React.useCallback(async () => {
@@ -189,7 +223,7 @@ export function PosAuthProvider({
         setBootstrap(b);
         applyBranding(b);
         await setKvState(db, 'bootstrap', b);
-        await refreshSnapshot();
+        await refreshSnapshot(undefined, b);
         setAuthStatus('authenticated');
       } catch (err) {
         // Explicit 401/403 from server means token is invalid/revoked or belongs to another tenant
@@ -235,11 +269,20 @@ export function PosAuthProvider({
     const db = getPosDb(cleanSlug);
     await setKvState(db, 'bootstrap', b);
     const snap = await downloadSnapshot(cleanSlug);
-    setRegisters(snap.registers);
-    setActiveRegister(snap.active_register);
-    setOpenSession(snap.open_session);
-    if (snap.active_register) {
-      setSavedRegisterId(snap.active_register.id);
+    const scopedRegs = filterAllowedRegisters(snap.registers, b);
+    const scopedActive =
+      snap.active_register && scopedRegs.some((r) => r.id === snap.active_register?.id)
+        ? snap.active_register
+        : scopedRegs[0] ?? null;
+    setRegisters(scopedRegs);
+    setActiveRegister(scopedActive);
+    setOpenSession(
+      snap.open_session && scopedActive && snap.open_session.register_id === scopedActive.id
+        ? snap.open_session
+        : null
+    );
+    if (scopedActive) {
+      setSavedRegisterId(scopedActive.id);
     }
     const cnt = await getPendingSyncCount(cleanSlug);
     setPendingCount(cnt);
@@ -272,7 +315,10 @@ export function PosAuthProvider({
   };
 
   const hasFeature = React.useCallback(
-    (key: string): boolean => Boolean(bootstrap?.tenant.features?.[key]),
+    (key: string): boolean => {
+      const map = bootstrap?.tenant.effective_features ?? bootstrap?.tenant.features;
+      return Boolean(map?.[key]);
+    },
     [bootstrap]
   );
 

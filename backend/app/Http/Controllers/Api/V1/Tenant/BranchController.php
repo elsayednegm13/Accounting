@@ -10,6 +10,7 @@ use App\Models\Branch;
 use App\Models\ChatterEntry;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Tenancy\BranchScopeService;
 use App\Services\TenantHub\TenantQuotaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,17 +22,22 @@ class BranchController extends Controller
     public function __construct(
         private readonly TenantContext $tenantContext,
         private readonly TenantQuotaService $quotaService,
+        private readonly BranchScopeService $branchScope,
         private readonly AuditLogger $auditLogger,
     ) {}
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $branches = Branch::query()
-            ->orderByDesc('is_main')
-            ->orderBy('code')
-            ->get();
+        /** @var User $actor */
+        $actor = $request->user('tenant');
 
-        return ApiResponse::success(['branches' => $branches], 'Branches fetched.');
+        $query = Branch::query()
+            ->orderByDesc('is_main')
+            ->orderBy('code');
+
+        $this->branchScope->scopeQuery($query, $actor, 'id');
+
+        return ApiResponse::success(['branches' => $query->get()], 'Branches fetched.');
     }
 
     public function store(Request $request): JsonResponse
@@ -104,8 +110,12 @@ class BranchController extends Controller
         return ApiResponse::success(['branch' => $branch], 'Branch created successfully.', 201);
     }
 
-    public function show(Branch $branch): JsonResponse
+    public function show(Request $request, Branch $branch): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $branch->id);
+
         return ApiResponse::success(['branch' => $branch], 'Branch fetched.');
     }
 
@@ -115,6 +125,7 @@ class BranchController extends Controller
         $tenant = $this->tenantContext->tenant();
         /** @var User $user */
         $user = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($user, $branch->id);
 
         $validated = $request->validate([
             'code' => [
@@ -166,6 +177,7 @@ class BranchController extends Controller
         $tenant = $this->tenantContext->tenant();
         /** @var User $user */
         $user = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($user, $branch->id);
 
         if ($branch->is_main) {
             return ApiResponse::error(

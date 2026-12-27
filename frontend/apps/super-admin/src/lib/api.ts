@@ -71,15 +71,143 @@ export function validateTenantSlug(raw: string): SlugValidationResult {
   return { valid: true, reason: null, normalized };
 }
 
+export type DeploymentPresetKey =
+  | 'full_suite'
+  | 'retail_rewaa'
+  | 'pos_fnb_only'
+  | 'pos_retail_only'
+  | 'services_accounting'
+  | 'custom';
+
 export const TENANT_FEATURE_KEYS = [
-  { key: 'accounting_core', labelAr: 'المحاسبة والفوترة الأساسية', labelEn: 'Accounting Core' },
-  { key: 'pos_retail', labelAr: 'نقاط البيع للتجزئة', labelEn: 'Retail POS' },
-  { key: 'pos_fnb', labelAr: 'نقاط البيع للمطاعم وشاشة المطبخ', labelEn: 'F&B POS & Kitchen Display' },
-  { key: 'inventory', labelAr: 'المخزون والمستودعات وتكلفة المبيعات', labelEn: 'Inventory & COGS' },
-  { key: 'internal_chat', labelAr: 'المحادثات الداخلية للفريق', labelEn: 'Internal Team Chat' },
-  { key: 'custom_print_templates', labelAr: 'مصمم قوالب الطباعة المخصصة', labelEn: 'Print Template Studio' },
-  { key: 'excel_io', labelAr: 'استيراد وتصدير جداول البيانات', labelEn: 'Excel Import & Export' },
+  { key: 'accounting_suite', labelAr: 'المحاسبة والقيود والسيولة', labelEn: 'Accounting & General Ledger' },
+  { key: 'invoicing_suite', labelAr: 'الفواتير الضريبية والمصروفات والسندات', labelEn: 'Invoicing, Quotes & Expenses' },
+  { key: 'purchasing_suite', labelAr: 'المشتريات وأوامر الشراء', labelEn: 'Purchasing & Supplier Bills' },
+  { key: 'inventory', labelAr: 'المخزون متعدد الفروع والجرد', labelEn: 'Multi-Branch Inventory & Counts' },
+  { key: 'pos_retail', labelAr: 'كاشير التجزئة', labelEn: 'Retail Point of Sale' },
+  { key: 'pos_fnb', labelAr: 'كاشير المطاعم وشاشة المطبخ', labelEn: 'Cafes, Restaurants & Kitchen Display' },
+  { key: 'custom_print_templates', labelAr: 'استوديو قوالب الطباعة', labelEn: 'Print Templates Studio' },
+  { key: 'excel_io', labelAr: 'استيراد وتصدير جداول إكسل', labelEn: 'Excel Import & Export' },
+  { key: 'internal_chat', labelAr: 'التواصل الداخلي للفريق', labelEn: 'Internal Team Chat' },
 ] as const;
+
+export interface DeploymentPresetDef {
+  key: DeploymentPresetKey;
+  labelAr: string;
+  labelEn: string;
+  descriptionAr: string;
+  descriptionEn: string;
+  features: Record<string, boolean> | null;
+}
+
+export const DEPLOYMENT_PRESETS: ReadonlyArray<DeploymentPresetDef> = [
+  {
+    key: 'full_suite',
+    labelAr: 'المنظومة الشاملة',
+    labelEn: 'Full Suite',
+    descriptionAr: 'تفعيل كافة وحدات المحاسبة والفوترة والمخزون ونقاط البيع والمطاعم.',
+    descriptionEn: 'Enable all accounting, invoicing, inventory, retail & restaurant POS modules.',
+    features: {
+      accounting_suite: true,
+      invoicing_suite: true,
+      purchasing_suite: true,
+      inventory: true,
+      pos_retail: true,
+      pos_fnb: true,
+      custom_print_templates: true,
+      excel_io: true,
+      internal_chat: true,
+    },
+  },
+  {
+    key: 'retail_rewaa',
+    labelAr: 'تجزئة ومخزون متكامل',
+    labelEn: 'Retail & Inventory',
+    descriptionAr: 'متاجر التجزئة مع مخزون متعدد الفروع، مشتريات، محاسبة، وكاشير تجزئة.',
+    descriptionEn: 'Retail stores with multi-branch stock, purchasing, accounting, and retail POS.',
+    features: {
+      accounting_suite: true,
+      invoicing_suite: true,
+      purchasing_suite: true,
+      inventory: true,
+      pos_retail: true,
+      pos_fnb: false,
+      custom_print_templates: true,
+      excel_io: true,
+      internal_chat: true,
+    },
+  },
+  {
+    key: 'pos_fnb_only',
+    labelAr: 'كاشير مقاهي ومطاعم فقط',
+    labelEn: 'Cafes & Restaurants POS Only',
+    descriptionAr: 'كاشير الصالات والطاولات وشاشة المطبخ والإضافات بواجهة مركّزة دون قوائم محاسبة.',
+    descriptionEn: 'Focused POS with dining tables, kitchen display & modifiers — no accounting menus.',
+    features: {
+      accounting_suite: false,
+      invoicing_suite: false,
+      purchasing_suite: false,
+      inventory: false,
+      pos_retail: true,
+      pos_fnb: true,
+      custom_print_templates: true,
+      excel_io: false,
+      internal_chat: true,
+    },
+  },
+  {
+    key: 'pos_retail_only',
+    labelAr: 'كاشير تجزئة فقط',
+    labelEn: 'Retail POS Only',
+    descriptionAr: 'نقطة بيع سريعة للباركود والورديات والإيصالات الحرارية دون قوائم محاسبة.',
+    descriptionEn: 'Fast barcode checkout, shifts, and thermal receipts without accounting clutter.',
+    features: {
+      accounting_suite: false,
+      invoicing_suite: false,
+      purchasing_suite: false,
+      inventory: false,
+      pos_retail: true,
+      pos_fnb: false,
+      custom_print_templates: true,
+      excel_io: false,
+      internal_chat: true,
+    },
+  },
+  {
+    key: 'services_accounting',
+    labelAr: 'شركات وخدمات ومحاسبة',
+    labelEn: 'Services & Accounting',
+    descriptionAr: 'مكاتب وشركات الخدمات: فواتير ضريبية، عروض أسعار، مصروفات، ومحاسبة كاملة.',
+    descriptionEn: 'Service businesses: tax invoices, quotes, expenses, and complete accounting.',
+    features: {
+      accounting_suite: true,
+      invoicing_suite: true,
+      purchasing_suite: false,
+      inventory: false,
+      pos_retail: false,
+      pos_fnb: false,
+      custom_print_templates: true,
+      excel_io: true,
+      internal_chat: true,
+    },
+  },
+  {
+    key: 'custom',
+    labelAr: 'تخصيص حر',
+    labelEn: 'Custom Mix',
+    descriptionAr: 'تشغيل أو إيقاف كل وحدة منفرداً حسب احتياج هذه المنشأة.',
+    descriptionEn: 'Toggle individual modules freely for this specific company.',
+    features: null,
+  },
+];
+
+export function getDeploymentPresetLabel(preset: string | undefined, isAr: boolean): string {
+  const found = DEPLOYMENT_PRESETS.find((p) => p.key === preset);
+  if (found) {
+    return isAr ? found.labelAr : found.labelEn;
+  }
+  return isAr ? 'المنظومة الشاملة' : 'Full Suite';
+}
 
 export interface ApiEnvelope<T> {
   success: boolean;
@@ -242,6 +370,7 @@ export interface MonthlyRevenuePoint {
 export interface PlanRecord {
   id: string;
   code: string;
+  preset_type?: DeploymentPresetKey;
   name_ar: string;
   name_en: string;
   description_ar: string | null;
@@ -267,13 +396,19 @@ export interface TenantRecord {
   custom_domain: string | null;
   status: TenantStatus;
   plan_id: string | null;
-  plan?: Pick<PlanRecord, 'id' | 'code' | 'name_ar' | 'name_en' | 'price_monthly' | 'currency'> | null;
+  deployment_preset?: DeploymentPresetKey;
+  is_pos_only?: boolean;
+  plan?: Pick<PlanRecord, 'id' | 'code' | 'name_ar' | 'name_en' | 'price_monthly' | 'currency' | 'quotas' | 'features'> | null;
   trial_ends_at: string | null;
   subscription_ends_at: string | null;
   locale: string;
   currency: string;
   timezone: string;
   features: Record<string, boolean>;
+  feature_overrides?: Record<string, boolean>;
+  effective_features?: Record<string, boolean>;
+  quota_overrides?: Record<string, number>;
+  effective_quotas?: Record<string, number>;
   branding: Record<string, string>;
   created_at: string;
 }
@@ -610,6 +745,24 @@ export const superAdminApi = {
   updateTenant: (id: string, body: Record<string, unknown>) =>
     apiRequest<{ tenant: TenantRecord }>(`/super-admin/tenants/${id}`, {
       method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  updateTenantCustomization: (
+    id: string,
+    body: {
+      deployment_preset: DeploymentPresetKey;
+      apply_preset_defaults?: boolean;
+      feature_overrides: Record<string, boolean>;
+      quota_overrides: Record<string, number | null>;
+    }
+  ) =>
+    apiRequest<{
+      tenant: TenantRecord;
+      effective_features: Record<string, boolean>;
+      effective_quotas: Record<string, number>;
+      is_pos_only: boolean;
+    }>(`/super-admin/tenants/${id}/customization`, {
+      method: 'PUT',
       body: JSON.stringify(body),
     }),
 

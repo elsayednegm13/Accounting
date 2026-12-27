@@ -7,6 +7,7 @@ use App\Core\Http\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Models\Plan;
 use App\Models\SuperAdmin;
+use App\Services\Platform\TenantFeatureService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -14,7 +15,8 @@ use Illuminate\Validation\Rule;
 class PlanController extends Controller
 {
     public function __construct(
-        private readonly AuditLogger $auditLogger
+        private readonly AuditLogger $auditLogger,
+        private readonly TenantFeatureService $featureService,
     ) {}
 
     public function index(): JsonResponse
@@ -32,6 +34,7 @@ class PlanController extends Controller
     {
         $validated = $request->validate([
             'code' => ['required', 'string', 'max:64', 'regex:/^[a-z0-9][a-z0-9_-]*$/', 'unique:plans,code'],
+            'preset_type' => ['nullable', 'string', Rule::in(TenantFeatureService::VALID_PRESETS)],
             'name_ar' => ['required', 'string', 'max:150'],
             'name_en' => ['required', 'string', 'max:150'],
             'description_ar' => ['nullable', 'string', 'max:1000'],
@@ -50,8 +53,18 @@ class PlanController extends Controller
         /** @var SuperAdmin $admin */
         $admin = $request->user('super_admin');
 
+        $presetType = (string) ($validated['preset_type'] ?? TenantFeatureService::PRESET_FULL_SUITE);
+        $baseFeatures = $presetType !== TenantFeatureService::PRESET_CUSTOM
+            ? array_merge(Plan::DEFAULT_FEATURES, $this->featureService->presetFeatures($presetType))
+            : Plan::DEFAULT_FEATURES;
+
+        $mergedFeatures = isset($validated['features'])
+            ? array_merge($baseFeatures, $this->featureService->normalizeFeatureOverrides($validated['features']))
+            : $baseFeatures;
+
         $plan = Plan::query()->create([
             'code' => strtolower(trim($validated['code'])),
+            'preset_type' => $presetType,
             'name_ar' => trim($validated['name_ar']),
             'name_en' => trim($validated['name_en']),
             'description_ar' => $validated['description_ar'] ?? null,
@@ -64,7 +77,7 @@ class PlanController extends Controller
             'is_active' => (bool) ($validated['is_active'] ?? true),
             'sort_order' => (int) ($validated['sort_order'] ?? 0),
             'quotas' => array_merge(Plan::DEFAULT_QUOTAS, $validated['quotas'] ?? []),
-            'features' => array_merge(Plan::DEFAULT_FEATURES, $validated['features'] ?? []),
+            'features' => $mergedFeatures,
         ]);
 
         $this->auditLogger->record(
@@ -88,6 +101,7 @@ class PlanController extends Controller
     {
         $validated = $request->validate([
             'code' => ['sometimes', 'string', 'max:64', 'regex:/^[a-z0-9][a-z0-9_-]*$/', Rule::unique('plans', 'code')->ignore($plan->id)],
+            'preset_type' => ['sometimes', 'string', Rule::in(TenantFeatureService::VALID_PRESETS)],
             'name_ar' => ['sometimes', 'string', 'max:150'],
             'name_en' => ['sometimes', 'string', 'max:150'],
             'description_ar' => ['nullable', 'string', 'max:1000'],
@@ -118,7 +132,10 @@ class PlanController extends Controller
             $validated['quotas'] = array_merge($plan->quotas ?? Plan::DEFAULT_QUOTAS, $validated['quotas']);
         }
         if (isset($validated['features'])) {
-            $validated['features'] = array_merge($plan->features ?? Plan::DEFAULT_FEATURES, $validated['features']);
+            $validated['features'] = array_merge(
+                $plan->features ?? Plan::DEFAULT_FEATURES,
+                $this->featureService->normalizeFeatureOverrides($validated['features'])
+            );
         }
 
         $plan->update($validated);

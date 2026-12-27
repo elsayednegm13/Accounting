@@ -52,9 +52,11 @@ use App\Services\Platform\PlatformCacheService;
 use App\Services\Platform\PlatformMailService;
 use App\Services\Platform\SuperAdminNotificationService;
 use App\Services\Platform\SupportTicketService;
+use App\Services\Platform\TenantFeatureService;
 use App\Services\Pos\PosPinService;
 use App\Services\Purchasing\PurchaseBillService;
 use App\Services\Purchasing\PurchaseOrderService;
+use App\Services\Tenancy\BranchScopeService;
 use App\Services\TenantHub\ChatService;
 use App\Services\TenantHub\TenantRbacService;
 use Illuminate\Database\Seeder;
@@ -679,6 +681,37 @@ class DatabaseSeeder extends Seeder
                     $billService->post($demoBill, $ofoqOwner);
                 }
             }
+
+            // Phase 16: Seed restricted Jeddah Branch Manager on ofoq-trading for instant 3-tier branch scope testing
+            $jeddahManager = User::query()->updateOrCreate(
+                ['email' => 'jeddah.manager@ofoq.local'],
+                [
+                    'name' => 'فيصل مدير فرع جدة',
+                    'password' => 'Password123!',
+                    'job_title' => 'مدير فرع جدة التجاري',
+                    'locale' => 'ar',
+                    'default_branch_id' => $jeddahBranch->id,
+                    'branch_access_mode' => User::BRANCH_ACCESS_ASSIGNED,
+                    'is_active' => true,
+                ]
+            );
+
+            if (! $jeddahManager->hasVerifiedEmail()) {
+                $jeddahManager->forceFill(['email_verified_at' => now()])->save();
+            }
+
+            $branchMgrRole = TenantRole::query()->whereIn('code', ['manager', 'branch_manager', 'accountant'])->first()
+                ?? TenantRole::query()->first();
+            if ($branchMgrRole !== null) {
+                $rbacService->syncUserRoles($ofoqTenant, $jeddahManager, [$branchMgrRole->id]);
+            }
+
+            app(BranchScopeService::class)->syncUserBranches(
+                $ofoqTenant,
+                $jeddahManager,
+                User::BRANCH_ACCESS_ASSIGNED,
+                [$jeddahBranch->id]
+            );
         });
 
         $this->seedDemoTickets($tenantContext, $seededTenants['ofoq-trading'], $seededUsers['ofoq-trading']);
@@ -693,6 +726,7 @@ class DatabaseSeeder extends Seeder
         $definitions = [
             [
                 'code' => 'startup-services',
+                'preset_type' => TenantFeatureService::PRESET_SERVICES_ACCOUNTING,
                 'name_ar' => 'باقة الشركات الناشئة والخدمات',
                 'name_en' => 'Startup & Services',
                 'description_ar' => 'مثالية للشركات الناشئة، المكاتب الاستشارية، وشركات الخدمات الباحثة عن محاسبة ذكية وفوترة إلكترونية معتمدة.',
@@ -712,6 +746,9 @@ class DatabaseSeeder extends Seeder
                 ],
                 'features' => [
                     'accounting_core' => true,
+                    'accounting_suite' => true,
+                    'invoicing_suite' => true,
+                    'purchasing_suite' => false,
                     'pos_retail' => false,
                     'pos_fnb' => false,
                     'inventory' => false,
@@ -722,6 +759,7 @@ class DatabaseSeeder extends Seeder
             ],
             [
                 'code' => 'business-pos',
+                'preset_type' => TenantFeatureService::PRESET_RETAIL_REWAA,
                 'name_ar' => 'باقة الأعمال ونقاط البيع للتجزئة',
                 'name_en' => 'Business & Retail Point of Sale',
                 'description_ar' => 'تجمع بين المحاسبة الكاملة وإدارة المخزون ونقاط البيع السريعة لمتاجر التجزئة والعمل المتواصل حتى دون اتصال بالإنترنت.',
@@ -741,6 +779,9 @@ class DatabaseSeeder extends Seeder
                 ],
                 'features' => [
                     'accounting_core' => true,
+                    'accounting_suite' => true,
+                    'invoicing_suite' => true,
+                    'purchasing_suite' => true,
                     'pos_retail' => true,
                     'pos_fnb' => false,
                     'inventory' => true,
@@ -751,6 +792,7 @@ class DatabaseSeeder extends Seeder
             ],
             [
                 'code' => 'fnb-enterprise',
+                'preset_type' => TenantFeatureService::PRESET_FULL_SUITE,
                 'name_ar' => 'باقة المطاعم والفروع المتكاملة',
                 'name_en' => 'Restaurants & Multi-Branch Enterprise',
                 'description_ar' => 'الحل الشامل للمطاعم والكافيهات وسلاسل الفروع: الصالات والطاولات، إضافات الوجبات، شاشة المطبخ اللحظية، والبيع دون انقطاع.',
@@ -770,6 +812,9 @@ class DatabaseSeeder extends Seeder
                 ],
                 'features' => [
                     'accounting_core' => true,
+                    'accounting_suite' => true,
+                    'invoicing_suite' => true,
+                    'purchasing_suite' => true,
                     'pos_retail' => true,
                     'pos_fnb' => true,
                     'inventory' => true,
@@ -777,6 +822,28 @@ class DatabaseSeeder extends Seeder
                     'custom_print_templates' => true,
                     'excel_io' => true,
                 ],
+            ],
+            [
+                'code' => 'pos-fnb-only',
+                'preset_type' => TenantFeatureService::PRESET_POS_FNB_ONLY,
+                'name_ar' => 'باقة كاشير المقاهي والمطاعم',
+                'name_en' => 'Cafes & Restaurants POS Only',
+                'description_ar' => 'واجهة سريعة ومركّزة للمقاهي والمطاعم: نقاط البيع، الطاولات، إضافات الوجبات، شاشة المطبخ اللحظية، والعمل دون اتصال.',
+                'description_en' => 'Focused point of sale for cafes and restaurants: tables, modifiers, kitchen display, thermal receipts, and offline checkout.',
+                'price_monthly' => '249.0000',
+                'price_yearly' => '2490.0000',
+                'currency' => 'SAR',
+                'trial_days' => 14,
+                'is_public' => true,
+                'is_active' => true,
+                'sort_order' => 4,
+                'quotas' => [
+                    'max_users' => 12,
+                    'max_branches' => 2,
+                    'max_registers' => 6,
+                    'max_storage_mb' => 5120,
+                ],
+                'features' => TenantFeatureService::PRESETS[TenantFeatureService::PRESET_POS_FNB_ONLY],
             ],
         ];
 

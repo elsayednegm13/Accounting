@@ -8,6 +8,7 @@ use App\Models\PurchaseOrder;
 use App\Models\User;
 use App\Services\Purchasing\PurchaseBillService;
 use App\Services\Purchasing\PurchaseOrderService;
+use App\Services\Tenancy\BranchScopeService;
 use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,10 +19,14 @@ class PurchaseOrderController extends Controller
     public function __construct(
         private readonly PurchaseOrderService $poService,
         private readonly PurchaseBillService $billService,
+        private readonly BranchScopeService $branchScope,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+
         $query = PurchaseOrder::query()
             ->with([
                 'branch:id,code,name_ar,name_en',
@@ -36,9 +41,7 @@ class PurchaseOrderController extends Controller
         if ($request->filled('status')) {
             $query->where('status', (string) $request->query('status'));
         }
-        if ($request->filled('branch_id')) {
-            $query->where('branch_id', (string) $request->query('branch_id'));
-        }
+        $this->branchScope->scopeQuery($query, $actor, 'branch_id', $request->query('branch_id'));
         if ($request->filled('contact_id')) {
             $query->where('contact_id', (string) $request->query('contact_id'));
         }
@@ -76,13 +79,19 @@ class PurchaseOrderController extends Controller
             'lines.*.tax_inclusive' => ['nullable', 'boolean'],
         ]);
 
+        $validated['branch_id'] = $this->branchScope->resolveBranchIdForWrite($actor, $validated['branch_id'] ?? null);
+
         $order = $this->poService->create($validated, $actor, $request);
 
         return ApiResponse::success(['order' => $order], 'Purchase order created.', 201);
     }
 
-    public function show(PurchaseOrder $order): JsonResponse
+    public function show(Request $request, PurchaseOrder $order): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $order->branch_id);
+
         $order->load([
             'branch:id,code,name_ar,name_en',
             'contact:id,code,name_ar,name_en,vat_number,phone',
@@ -98,6 +107,10 @@ class PurchaseOrderController extends Controller
 
     public function update(Request $request, PurchaseOrder $order): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $order->branch_id);
+
         $validated = $request->validate([
             'branch_id' => ['nullable', 'uuid'],
             'contact_id' => ['sometimes', 'uuid'],
@@ -117,13 +130,21 @@ class PurchaseOrderController extends Controller
             'lines.*.tax_inclusive' => ['nullable', 'boolean'],
         ]);
 
+        if (array_key_exists('branch_id', $validated)) {
+            $validated['branch_id'] = $this->branchScope->resolveBranchIdForWrite($actor, $validated['branch_id']);
+        }
+
         $updated = $this->poService->updateDraft($order, $validated);
 
         return ApiResponse::success(['order' => $updated], 'Purchase order updated.');
     }
 
-    public function destroy(PurchaseOrder $order): JsonResponse
+    public function destroy(Request $request, PurchaseOrder $order): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $order->branch_id);
+
         if ($order->status !== PurchaseOrder::STATUS_DRAFT) {
             return ApiResponse::error('Only draft purchase orders can be deleted.', 422);
         }
@@ -137,6 +158,7 @@ class PurchaseOrderController extends Controller
     {
         /** @var User $actor */
         $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $order->branch_id);
         $approved = $this->poService->approve($order, $actor, $request);
 
         return ApiResponse::success(['order' => $approved], 'Purchase order approved.');
@@ -146,6 +168,7 @@ class PurchaseOrderController extends Controller
     {
         /** @var User $actor */
         $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $order->branch_id);
         $cancelled = $this->poService->cancel($order, $actor, $request);
 
         return ApiResponse::success(['order' => $cancelled], 'Purchase order cancelled.');
@@ -155,6 +178,7 @@ class PurchaseOrderController extends Controller
     {
         /** @var User $actor */
         $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $order->branch_id);
 
         $validated = $request->validate([
             'branch_id' => ['nullable', 'uuid'],
@@ -174,6 +198,10 @@ class PurchaseOrderController extends Controller
             'lines.*.manufacture_date' => ['nullable', 'date'],
             'lines.*.expiry_date' => ['nullable', 'date'],
         ]);
+
+        if (array_key_exists('branch_id', $validated)) {
+            $validated['branch_id'] = $this->branchScope->resolveBranchIdForWrite($actor, $validated['branch_id']);
+        }
 
         $bill = $this->poService->convertToPurchaseBill($order, $validated, $actor, $this->billService);
 

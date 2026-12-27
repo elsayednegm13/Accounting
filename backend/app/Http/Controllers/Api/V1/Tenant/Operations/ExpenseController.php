@@ -11,6 +11,7 @@ use App\Models\Expense;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Operations\ExpenseService;
+use App\Services\Tenancy\BranchScopeService;
 use App\Services\TenantHub\TenantFileService;
 use App\Services\TenantHub\TenantRbacService;
 use App\Support\ApiPaginator;
@@ -25,12 +26,17 @@ class ExpenseController extends Controller
         private readonly ExpenseService $expenseService,
         private readonly TenantFileService $fileService,
         private readonly TenantRbacService $rbac,
+        private readonly BranchScopeService $branchScope,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+
         $query = Expense::query()
             ->with([
+                'branch:id,code,name_ar,name_en',
                 'contact:id,code,name_ar,name_en',
                 'costCenter:id,code,name_ar,name_en',
                 'treasuryAccount:id,name_ar,name_en,type',
@@ -39,6 +45,8 @@ class ExpenseController extends Controller
             ])
             ->orderByDesc('expense_date')
             ->orderByDesc('created_at');
+
+        $this->branchScope->scopeQuery($query, $actor, 'branch_id', $request->query('branch_id'));
 
         if ($request->filled('expense_type')) {
             $query->where('expense_type', (string) $request->query('expense_type'));
@@ -107,6 +115,8 @@ class ExpenseController extends Controller
             'lines.*.tax_inclusive' => ['nullable', 'boolean'],
         ]);
 
+        $validated['branch_id'] = $this->branchScope->resolveBranchIdForWrite($actor, $validated['branch_id'] ?? null);
+
         $postImmediately = (bool) ($validated['post_immediately'] ?? false);
         if ($postImmediately && ! $this->rbac->userHasPermission($tenant, $actor, TenantPermissions::OPERATIONS_EXPENSES_POST)) {
             return ApiResponse::error('You do not have permission to post expenses.', 403);
@@ -125,10 +135,13 @@ class ExpenseController extends Controller
         );
     }
 
-    public function show(Expense $expense): JsonResponse
+    public function show(Request $request, Expense $expense): JsonResponse
     {
         /** @var Tenant $tenant */
         $tenant = $this->tenantContext->tenant();
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $expense->branch_id);
 
         $expense->load([
             'contact',
@@ -146,8 +159,12 @@ class ExpenseController extends Controller
         );
     }
 
-    public function destroy(Expense $expense): JsonResponse
+    public function destroy(Request $request, Expense $expense): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $expense->branch_id);
+
         $this->expenseService->deleteDraft($expense);
 
         return ApiResponse::success(null, 'Expense draft deleted.');
@@ -159,6 +176,7 @@ class ExpenseController extends Controller
         $tenant = $this->tenantContext->tenant();
         /** @var User $actor */
         $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $expense->branch_id);
 
         $posted = $this->expenseService->post($expense, $actor, $request);
 

@@ -86,7 +86,7 @@ export function InvoicesPage(): React.JSX.Element {
   const isAr = direction === 'rtl';
   const appLocale = normalizeAppLocale(direction);
   const locale = isAr ? 'ar-SA' : 'en-US';
-  const { bootstrap, hasPermission, hasFeature, isReadOnly } = useTenantAuth();
+  const { bootstrap, activeBranchFilter, hasPermission, hasFeature, isReadOnly } = useTenantAuth();
   const currency = asGccCurrency(bootstrap?.tenant.currency);
 
   const canManage = hasPermission('operations.invoices.manage') && !isReadOnly;
@@ -138,6 +138,7 @@ export function InvoicesPage(): React.JSX.Element {
       const [invRes, contRes, itemRes] = await Promise.all([
         tenantApi.listInvoices({
           document_type: filterDocType === 'all' ? undefined : filterDocType,
+          branch_id: activeBranchFilter,
           page,
           per_page: perPage,
         }),
@@ -150,7 +151,7 @@ export function InvoicesPage(): React.JSX.Element {
       setItems(itemRes.items);
       setLoading(false);
 
-      if (hasPermission('accounting.view') && hasFeature('accounting_core')) {
+      if (hasPermission('accounting.view') && hasFeature('accounting_suite')) {
         void Promise.all([
           tenantApi.listTreasuries().catch(() => ({ treasuries: [] })),
           tenantApi.listCostCenters({ is_active: true }).catch(() => ({ cost_centers: [] })),
@@ -166,7 +167,7 @@ export function InvoicesPage(): React.JSX.Element {
       notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل الفواتير' : 'Failed to load invoices');
       setLoading(false);
     }
-  }, [filterDocType, page, perPage, hasFeature, hasPermission, isAr]);
+  }, [activeBranchFilter, filterDocType, page, perPage, hasFeature, hasPermission, isAr]);
 
   React.useEffect(() => {
     void loadAll();
@@ -231,6 +232,7 @@ export function InvoicesPage(): React.JSX.Element {
     setSaving(true);
     try {
       const res = await tenantApi.createInvoice({
+        ...(activeBranchFilter ? { branch_id: activeBranchFilter } : {}),
         contact_id: contactId,
         ...(costCenterId ? { cost_center_id: costCenterId } : {}),
         invoice_type: invoiceType,

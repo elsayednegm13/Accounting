@@ -11,9 +11,11 @@ use App\Models\PurchaseBill;
 use App\Models\PurchaseOrder;
 use App\Models\Quote;
 use App\Models\Tenant;
+use App\Models\User;
 use App\Services\Print\GotenbergPdfService;
 use App\Services\Print\PrintTemplateRendererService;
 use App\Services\Reports\FinancialReportService;
+use App\Services\Tenancy\BranchScopeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -25,10 +27,15 @@ class DocumentPrintController extends Controller
         private readonly PrintTemplateRendererService $renderer,
         private readonly GotenbergPdfService $pdfService,
         private readonly FinancialReportService $reportService,
+        private readonly BranchScopeService $branchScope,
     ) {}
 
     public function invoiceHtml(Request $request, Invoice $invoice): Response
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $invoice->branch_id);
+
         $template = $this->renderer->resolveTemplate(
             PrintTemplate::DOC_INVOICE_A4,
             $request->query('template_id') ? (string) $request->query('template_id') : null
@@ -43,6 +50,10 @@ class DocumentPrintController extends Controller
 
     public function invoicePdf(Request $request, Invoice $invoice): Response
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $invoice->branch_id);
+
         $template = $this->renderer->resolveTemplate(
             PrintTemplate::DOC_INVOICE_A4,
             $request->query('template_id') ? (string) $request->query('template_id') : null
@@ -61,6 +72,10 @@ class DocumentPrintController extends Controller
 
     public function quoteHtml(Request $request, Quote $quote): Response
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $quote->branch_id);
+
         $template = $this->renderer->resolveTemplate(
             PrintTemplate::DOC_QUOTE_A4,
             $request->query('template_id') ? (string) $request->query('template_id') : null
@@ -75,6 +90,10 @@ class DocumentPrintController extends Controller
 
     public function quotePdf(Request $request, Quote $quote): Response
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $quote->branch_id);
+
         $template = $this->renderer->resolveTemplate(
             PrintTemplate::DOC_QUOTE_A4,
             $request->query('template_id') ? (string) $request->query('template_id') : null
@@ -106,17 +125,22 @@ class DocumentPrintController extends Controller
             'template_id' => ['nullable', 'uuid'],
         ]);
 
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $scope = $this->branchScope->resolveReportBranchFilter($actor, $validated['branch_id'] ?? null);
+
         $fromDate = $validated['from_date'] ?? now()->startOfYear()->toDateString();
         $toDate = $validated['to_date'] ?? now()->toDateString();
         $asOfDate = $validated['as_of_date'] ?? $toDate;
-        $branchId = $validated['branch_id'] ?? null;
+        $branchId = $scope['branch_id'];
+        $allowedBranchIds = $scope['allowed_branch_ids'];
 
         $reportData = match ($reportType) {
-            'income_statement' => $this->reportService->getIncomeStatement($fromDate, $toDate, $branchId),
-            'balance_sheet' => $this->reportService->getBalanceSheet($asOfDate, $branchId),
-            'cash_flow' => $this->reportService->getCashFlowStatement($fromDate, $toDate, $branchId),
-            'vat_return' => $this->reportService->getVatReturnReport($fromDate, $toDate, $branchId),
-            'branches_pos' => $this->reportService->getBranchAndPosReport($fromDate, $toDate, $branchId),
+            'income_statement' => $this->reportService->getIncomeStatement($fromDate, $toDate, $branchId, null, $allowedBranchIds),
+            'balance_sheet' => $this->reportService->getBalanceSheet($asOfDate, $branchId, $allowedBranchIds),
+            'cash_flow' => $this->reportService->getCashFlowStatement($fromDate, $toDate, $branchId, $allowedBranchIds),
+            'vat_return' => $this->reportService->getVatReturnReport($fromDate, $toDate, $branchId, $allowedBranchIds),
+            'branches_pos' => $this->reportService->getBranchAndPosReport($fromDate, $toDate, $branchId, $allowedBranchIds),
         };
 
         $template = $this->renderer->resolveTemplate(
@@ -133,8 +157,12 @@ class DocumentPrintController extends Controller
         ]);
     }
 
-    public function purchaseOrderPdf(PurchaseOrder $purchaseOrder): Response
+    public function purchaseOrderPdf(Request $request, PurchaseOrder $purchaseOrder): Response
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $purchaseOrder->branch_id);
+
         /** @var Tenant $tenant */
         $tenant = $this->tenantContext->tenant();
         $purchaseOrder->load(['branch', 'contact', 'costCenter', 'lines.item']);
@@ -178,8 +206,12 @@ class DocumentPrintController extends Controller
         ]);
     }
 
-    public function purchaseBillPdf(PurchaseBill $purchaseBill): Response
+    public function purchaseBillPdf(Request $request, PurchaseBill $purchaseBill): Response
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $purchaseBill->branch_id);
+
         /** @var Tenant $tenant */
         $tenant = $this->tenantContext->tenant();
         $purchaseBill->load(['branch', 'contact', 'costCenter', 'lines.item', 'lines.batch']);

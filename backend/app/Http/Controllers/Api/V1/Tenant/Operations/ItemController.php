@@ -14,6 +14,7 @@ use App\Models\TaxRate;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Operations\InventoryService;
+use App\Services\Tenancy\BranchScopeService;
 use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,6 +27,7 @@ class ItemController extends Controller
     public function __construct(
         private readonly TenantContext $tenantContext,
         private readonly InventoryService $inventoryService,
+        private readonly BranchScopeService $branchScope,
         private readonly AuditLogger $auditLogger,
     ) {}
 
@@ -331,6 +333,8 @@ class ItemController extends Controller
             'expiry_date' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
+
+        $validated['branch_id'] = $this->branchScope->resolveBranchIdForWrite($actor, $validated['branch_id'] ?? null);
 
         $delta = $validated['movement_type'] === 'manual_out'
             ? '-'.(string) $validated['quantity']

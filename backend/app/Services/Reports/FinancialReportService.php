@@ -25,11 +25,12 @@ class FinancialReportService
     /**
      * Income Statement (Profit & Loss) over a date range with bcmath 4-decimal precision.
      *
+     * @param  list<string>|null  $allowedBranchIds
      * @return array<string, mixed>
      */
-    public function getIncomeStatement(string $fromDate, string $toDate, ?string $branchId = null, ?string $costCenterId = null): array
+    public function getIncomeStatement(string $fromDate, string $toDate, ?string $branchId = null, ?string $costCenterId = null, ?array $allowedBranchIds = null): array
     {
-        return $this->rememberReport('income_statement', [$fromDate, $toDate, $branchId, $costCenterId], function () use ($fromDate, $toDate, $branchId, $costCenterId): array {
+        return $this->rememberReport('income_statement', [$fromDate, $toDate, $branchId, $costCenterId, $allowedBranchIds], function () use ($fromDate, $toDate, $branchId, $costCenterId, $allowedBranchIds): array {
             /** @var Tenant $tenant */
             $tenant = $this->tenantContext->tenant();
 
@@ -41,9 +42,7 @@ class FinancialReportService
                 ->whereIn('acc.type', ['revenue', 'expense'])
                 ->whereBetween('je.entry_date', [$fromDate, $toDate]);
 
-            if ($branchId !== null && $branchId !== '') {
-                $query->whereRaw('COALESCE(jel.branch_id, je.branch_id) = ?', [$branchId]);
-            }
+            $this->applyJournalBranchFilter($query, $branchId, $allowedBranchIds);
 
             if ($costCenterId !== null && $costCenterId !== '') {
                 $query->where('jel.cost_center_id', $costCenterId);
@@ -137,11 +136,12 @@ class FinancialReportService
     /**
      * Balance Sheet (Statement of Financial Position) as of a date.
      *
+     * @param  list<string>|null  $allowedBranchIds
      * @return array<string, mixed>
      */
-    public function getBalanceSheet(string $asOfDate, ?string $branchId = null): array
+    public function getBalanceSheet(string $asOfDate, ?string $branchId = null, ?array $allowedBranchIds = null): array
     {
-        return $this->rememberReport('balance_sheet', [$asOfDate, $branchId], function () use ($asOfDate, $branchId): array {
+        return $this->rememberReport('balance_sheet', [$asOfDate, $branchId, $allowedBranchIds], function () use ($asOfDate, $branchId, $allowedBranchIds): array {
             /** @var Tenant $tenant */
             $tenant = $this->tenantContext->tenant();
 
@@ -152,9 +152,7 @@ class FinancialReportService
                 ->whereIn('je.status', ['posted', 'reversed'])
                 ->whereDate('je.entry_date', '<=', $asOfDate);
 
-            if ($branchId !== null && $branchId !== '') {
-                $query->whereRaw('COALESCE(jel.branch_id, je.branch_id) = ?', [$branchId]);
-            }
+            $this->applyJournalBranchFilter($query, $branchId, $allowedBranchIds);
 
             $rows = $query
                 ->selectRaw('acc.id, acc.code, acc.name_ar, acc.name_en, acc.type, acc.sub_type, COALESCE(SUM(jel.base_debit), 0) as total_debit, COALESCE(SUM(jel.base_credit), 0) as total_credit')
@@ -253,11 +251,12 @@ class FinancialReportService
     /**
      * Direct-method Cash Flow Statement across Cash, Bank, and POS Clearing accounts.
      *
+     * @param  list<string>|null  $allowedBranchIds
      * @return array<string, mixed>
      */
-    public function getCashFlowStatement(string $fromDate, string $toDate, ?string $branchId = null): array
+    public function getCashFlowStatement(string $fromDate, string $toDate, ?string $branchId = null, ?array $allowedBranchIds = null): array
     {
-        return $this->rememberReport('cash_flow', [$fromDate, $toDate, $branchId], function () use ($fromDate, $toDate, $branchId): array {
+        return $this->rememberReport('cash_flow', [$fromDate, $toDate, $branchId, $allowedBranchIds], function () use ($fromDate, $toDate, $branchId, $allowedBranchIds): array {
             /** @var Tenant $tenant */
             $tenant = $this->tenantContext->tenant();
 
@@ -291,9 +290,7 @@ class FinancialReportService
                 ->whereIn('jel.account_id', $cashAccountIds)
                 ->whereDate('je.entry_date', '<', $fromDate);
 
-            if ($branchId !== null && $branchId !== '') {
-                $openingQuery->whereRaw('COALESCE(jel.branch_id, je.branch_id) = ?', [$branchId]);
-            }
+            $this->applyJournalBranchFilter($openingQuery, $branchId, $allowedBranchIds);
 
             $openingAgg = $openingQuery
                 ->selectRaw('COALESCE(SUM(jel.base_debit), 0) as d, COALESCE(SUM(jel.base_credit), 0) as c')
@@ -312,9 +309,7 @@ class FinancialReportService
                 ->whereIn('jel.account_id', $cashAccountIds)
                 ->whereDate('je.entry_date', '<=', $toDate);
 
-            if ($branchId !== null && $branchId !== '') {
-                $closingQuery->whereRaw('COALESCE(jel.branch_id, je.branch_id) = ?', [$branchId]);
-            }
+            $this->applyJournalBranchFilter($closingQuery, $branchId, $allowedBranchIds);
 
             $closingAgg = $closingQuery
                 ->selectRaw('COALESCE(SUM(jel.base_debit), 0) as d, COALESCE(SUM(jel.base_credit), 0) as c')
@@ -333,9 +328,7 @@ class FinancialReportService
                 ->whereIn('jel.account_id', $cashAccountIds)
                 ->whereBetween('je.entry_date', [$fromDate, $toDate]);
 
-            if ($branchId !== null && $branchId !== '') {
-                $linesQuery->whereRaw('COALESCE(jel.branch_id, je.branch_id) = ?', [$branchId]);
-            }
+            $this->applyJournalBranchFilter($linesQuery, $branchId, $allowedBranchIds);
 
             $cashLines = $linesQuery
                 ->select([
@@ -444,11 +437,12 @@ class FinancialReportService
      * Saudi ZATCA VAT Return Report (Output VAT from Invoices + POS Sales minus Credit Notes/Refunds,
      * Input VAT from Posted Expenses/Bills, and Net VAT Due).
      *
+     * @param  list<string>|null  $allowedBranchIds
      * @return array<string, mixed>
      */
-    public function getVatReturnReport(string $fromDate, string $toDate, ?string $branchId = null): array
+    public function getVatReturnReport(string $fromDate, string $toDate, ?string $branchId = null, ?array $allowedBranchIds = null): array
     {
-        return $this->rememberReport('vat_return', [$fromDate, $toDate, $branchId], function () use ($fromDate, $toDate, $branchId): array {
+        return $this->rememberReport('vat_return', [$fromDate, $toDate, $branchId, $allowedBranchIds], function () use ($fromDate, $toDate, $branchId, $allowedBranchIds): array {
             /** @var Tenant $tenant */
             $tenant = $this->tenantContext->tenant();
 
@@ -460,9 +454,7 @@ class FinancialReportService
                 ->where('inv.status', '!=', Invoice::STATUS_DRAFT)
                 ->whereBetween('inv.issue_date', [$fromDate, $toDate]);
 
-            if ($branchId !== null && $branchId !== '') {
-                $invoiceLinesQuery->where('inv.branch_id', $branchId);
-            }
+            $this->applyColumnBranchFilter($invoiceLinesQuery, 'inv.branch_id', $branchId, $allowedBranchIds);
 
             $invoiceLines = $invoiceLinesQuery
                 ->select([
@@ -482,9 +474,7 @@ class FinancialReportService
                 ->whereIn('po.status', [PosOrder::STATUS_COMPLETED, PosOrder::STATUS_REFUNDED])
                 ->whereRaw('DATE(COALESCE(po.offline_created_at, po.created_at)) BETWEEN ? AND ?', [$fromDate, $toDate]);
 
-            if ($branchId !== null && $branchId !== '') {
-                $posLinesQuery->where('po.branch_id', $branchId);
-            }
+            $this->applyColumnBranchFilter($posLinesQuery, 'po.branch_id', $branchId, $allowedBranchIds);
 
             $posLines = $posLinesQuery
                 ->select([
@@ -580,9 +570,7 @@ class FinancialReportService
                 ->where('ex.status', '!=', 'draft')
                 ->whereBetween('ex.expense_date', [$fromDate, $toDate]);
 
-            if ($branchId !== null && $branchId !== '') {
-                $expenseLinesQuery->where('ex.branch_id', $branchId);
-            }
+            $this->applyColumnBranchFilter($expenseLinesQuery, 'ex.branch_id', $branchId, $allowedBranchIds);
 
             $expenseLines = $expenseLinesQuery
                 ->select([
@@ -621,9 +609,7 @@ class FinancialReportService
                 ->whereIn('pb.status', ['posted', 'partially_paid', 'paid'])
                 ->whereBetween('pb.bill_date', [$fromDate, $toDate]);
 
-            if ($branchId !== null && $branchId !== '') {
-                $purchaseBillLinesQuery->where('pb.branch_id', $branchId);
-            }
+            $this->applyColumnBranchFilter($purchaseBillLinesQuery, 'pb.branch_id', $branchId, $allowedBranchIds);
 
             foreach ($purchaseBillLinesQuery->select(['pbl.tax_rate', 'pbl.taxable_amount', 'pbl.tax_amount', 'tr.category as tax_category'])->get() as $line) {
                 $rate = $this->scale((string) $line->tax_rate);
@@ -648,9 +634,7 @@ class FinancialReportService
                 ->where('pr.status', 'posted')
                 ->whereBetween('pr.return_date', [$fromDate, $toDate]);
 
-            if ($branchId !== null && $branchId !== '') {
-                $purchaseReturnLinesQuery->where('pr.branch_id', $branchId);
-            }
+            $this->applyColumnBranchFilter($purchaseReturnLinesQuery, 'pr.branch_id', $branchId, $allowedBranchIds);
 
             $purchaseReturnsTaxable = '0.0000';
             $purchaseReturnsVat = '0.0000';
@@ -743,18 +727,17 @@ class FinancialReportService
     /**
      * Branch Performance comparison + POS Shift Z-Report summary.
      *
+     * @param  list<string>|null  $allowedBranchIds
      * @return array<string, mixed>
      */
-    public function getBranchAndPosReport(string $fromDate, string $toDate, ?string $branchId = null): array
+    public function getBranchAndPosReport(string $fromDate, string $toDate, ?string $branchId = null, ?array $allowedBranchIds = null): array
     {
-        return $this->rememberReport('branches_pos', [$fromDate, $toDate, $branchId], function () use ($fromDate, $toDate, $branchId): array {
+        return $this->rememberReport('branches_pos', [$fromDate, $toDate, $branchId, $allowedBranchIds], function () use ($fromDate, $toDate, $branchId, $allowedBranchIds): array {
             /** @var Tenant $tenant */
             $tenant = $this->tenantContext->tenant();
 
             $branchQuery = Branch::query()->orderByDesc('is_main')->orderBy('code');
-            if ($branchId !== null && $branchId !== '') {
-                $branchQuery->where('id', $branchId);
-            }
+            $this->applyColumnBranchFilter($branchQuery, 'id', $branchId, $allowedBranchIds);
             $branches = $branchQuery->get();
 
             // Invoice net revenue per branch
@@ -819,9 +802,7 @@ class FinancialReportService
                 ->whereRaw('DATE(opened_at) BETWEEN ? AND ?', [$fromDate, $toDate])
                 ->orderByDesc('opened_at');
 
-            if ($branchId !== null && $branchId !== '') {
-                $sessionsQuery->where('branch_id', $branchId);
-            }
+            $this->applyColumnBranchFilter($sessionsQuery, 'branch_id', $branchId, $allowedBranchIds);
 
             $sessions = $sessionsQuery->get();
 
@@ -895,6 +876,51 @@ class FinancialReportService
                 'pos_totals' => $shiftTotals,
             ];
         });
+    }
+
+    /**
+     * @param  \Illuminate\Database\Query\Builder|\Illuminate\Database\Eloquent\Builder<\Illuminate\Database\Eloquent\Model>  $query
+     * @param  list<string>|null  $allowedBranchIds
+     */
+    private function applyJournalBranchFilter(object $query, ?string $branchId, ?array $allowedBranchIds): void
+    {
+        if ($branchId !== null && $branchId !== '') {
+            $query->whereRaw('COALESCE(jel.branch_id, je.branch_id) = ?', [$branchId]);
+
+            return;
+        }
+
+        if ($allowedBranchIds !== null) {
+            if ($allowedBranchIds === []) {
+                $query->whereRaw('1 = 0');
+
+                return;
+            }
+            $placeholders = implode(', ', array_fill(0, count($allowedBranchIds), '?'));
+            $query->whereRaw("COALESCE(jel.branch_id, je.branch_id) IN ({$placeholders})", $allowedBranchIds);
+        }
+    }
+
+    /**
+     * @param  \Illuminate\Database\Query\Builder|\Illuminate\Database\Eloquent\Builder<\Illuminate\Database\Eloquent\Model>  $query
+     * @param  list<string>|null  $allowedBranchIds
+     */
+    private function applyColumnBranchFilter(object $query, string $column, ?string $branchId, ?array $allowedBranchIds): void
+    {
+        if ($branchId !== null && $branchId !== '') {
+            $query->where($column, $branchId);
+
+            return;
+        }
+
+        if ($allowedBranchIds !== null) {
+            if ($allowedBranchIds === []) {
+                $query->whereRaw('1 = 0');
+
+                return;
+            }
+            $query->whereIn($column, $allowedBranchIds);
+        }
     }
 
     /**

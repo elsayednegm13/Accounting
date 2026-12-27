@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Platform\TenantFeatureService;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -41,6 +42,7 @@ class Tenant extends Model
         'custom_domain',
         'status',
         'plan_id',
+        'deployment_preset',
         'trial_ends_at',
         'subscription_ends_at',
         'locale',
@@ -48,16 +50,21 @@ class Tenant extends Model
         'timezone',
         'settings',
         'features',
+        'feature_overrides',
+        'quota_overrides',
         'branding',
     ];
 
     protected $attributes = [
         'status' => self::STATUS_TRIAL,
+        'deployment_preset' => 'full_suite',
         'locale' => 'ar',
         'currency' => 'SAR',
         'timezone' => 'Asia/Riyadh',
         'settings' => '{}',
         'features' => '{}',
+        'feature_overrides' => '{}',
+        'quota_overrides' => '{}',
         'branding' => '{}',
     ];
 
@@ -68,6 +75,8 @@ class Tenant extends Model
             'subscription_ends_at' => 'datetime',
             'settings' => 'array',
             'features' => 'array',
+            'feature_overrides' => 'array',
+            'quota_overrides' => 'array',
             'branding' => 'array',
         ];
     }
@@ -99,6 +108,6 @@ class Tenant extends Model
 
     public function hasFeature(string $feature): bool
     {
-        return (bool) data_get($this->features, $feature, false);
+        return app(TenantFeatureService::class)->hasFeature($this, $feature);
     }
 }

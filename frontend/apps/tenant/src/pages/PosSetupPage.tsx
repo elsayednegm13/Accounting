@@ -52,7 +52,7 @@ export function PosSetupPage(): React.JSX.Element {
   const isAr = direction === 'rtl';
   const appLocale = normalizeAppLocale(direction);
   const locale = isAr ? 'ar-SA' : 'en-US';
-  const { bootstrap, hasFeature, hasPermission, isReadOnly } = useTenantAuth();
+  const { bootstrap, activeBranchFilter, lockedBranchId, hasFeature, hasPermission, isReadOnly } = useTenantAuth();
   const currency = asGccCurrency(bootstrap?.tenant.currency);
   const slug = bootstrap?.tenant.slug ?? 'ofoq-trading';
 
@@ -96,18 +96,23 @@ export function PosSetupPage(): React.JSX.Element {
     setLoading(true);
     try {
       const [regRes, sessRes, brRes] = await Promise.all([
-        tenantApi.listPosRegisters(),
-        tenantApi.listPosSessions(),
+        tenantApi.listPosRegisters({ branch_id: activeBranchFilter }),
+        tenantApi.listPosSessions({ branch_id: activeBranchFilter }),
         tenantApi.listBranches().catch(() => ({ branches: [] })),
       ]);
       setRegisters(regRes.registers);
       setSessions(sessRes.sessions);
       setBranches(brRes.branches);
-      if (brRes.branches[0]) {
-        setRegBranchId((prev) => prev || brRes.branches[0]!.id);
+      const defaultBrId = lockedBranchId ?? activeBranchFilter ?? brRes.branches[0]?.id ?? '';
+      if (defaultBrId) {
+        setRegBranchId(defaultBrId);
       }
 
-      if (hasPermission('accounting.view') && hasFeature('accounting_core')) {
+      if (regRes.treasury_options && regRes.treasury_options.length > 0) {
+        setTreasuries(regRes.treasury_options);
+        const defaultCash = regRes.treasury_options.find((t) => t.type === 'cash') ?? regRes.treasury_options[0];
+        if (defaultCash) setRegCashTreasuryId((prev) => prev || defaultCash.id);
+      } else if (hasPermission('accounting.view') && hasFeature('accounting_suite')) {
         const trRes = await tenantApi.listTreasuries().catch(() => ({ treasuries: [] }));
         setTreasuries(trRes.treasuries);
         const defaultCash = trRes.treasuries.find((t) => t.type === 'cash') ?? trRes.treasuries[0];
@@ -115,7 +120,9 @@ export function PosSetupPage(): React.JSX.Element {
       }
 
       if (fnbEnabled) {
-        const areasRes = await tenantApi.listPosDiningAreas().catch(() => ({ dining_areas: [] }));
+        const areasRes = await tenantApi
+          .listPosDiningAreas({ branch_id: activeBranchFilter })
+          .catch(() => ({ dining_areas: [] }));
         setDiningAreas(areasRes.dining_areas);
         if (areasRes.dining_areas[0]) {
           setTableAreaId((prev) => prev || areasRes.dining_areas[0]!.id);
@@ -126,7 +133,7 @@ export function PosSetupPage(): React.JSX.Element {
     } finally {
       setLoading(false);
     }
-  }, [fnbEnabled, hasFeature, hasPermission]);
+  }, [activeBranchFilter, fnbEnabled, hasFeature, hasPermission, lockedBranchId]);
 
   React.useEffect(() => {
     void loadAll();

@@ -46,6 +46,9 @@ export interface PosBootstrapUser {
       cr_number?: string | null;
     };
     features: Record<string, boolean>;
+    effective_features?: Record<string, boolean>;
+    deployment_preset?: string;
+    is_pos_only?: boolean;
     branding: {
       primary_color?: string | null;
       accent_color?: string | null;
@@ -56,6 +59,8 @@ export interface PosBootstrapUser {
     id: string;
     name: string;
     email: string;
+    branch_access_mode?: 'all' | 'assigned';
+    allowed_branches?: Array<{ id: string; code: string; name_ar: string; name_en: string; is_main?: boolean }>;
     default_branch_id?: string | null;
     permissions: string[];
   };

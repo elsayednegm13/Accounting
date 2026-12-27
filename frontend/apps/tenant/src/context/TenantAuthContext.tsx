@@ -6,6 +6,7 @@ import {
   tenantApi,
   TenantApiError,
   type TenantBootstrap,
+  type TenantBranchRef,
   type TenantNotificationDto,
 } from '../lib/api';
 import { createTenantEcho, type TenantEchoInstance } from '../lib/echo';
@@ -20,6 +21,34 @@ export type WorkspaceMode = 'founder' | 'accountant';
 export type TenantAuthStatus = 'checking' | 'authenticated' | 'unauthenticated';
 
 const WORKSPACE_MODE_KEY = 'tenant_workspace_mode';
+
+function activeBranchStorageKey(slug: string): string {
+  return `tenant_active_branch:${slug.toLowerCase().trim() || 'default'}`;
+}
+
+function readStoredActiveBranch(slug: string): string {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage && typeof window.localStorage.getItem === 'function') {
+      const val = window.localStorage.getItem(activeBranchStorageKey(slug));
+      if (val && val.trim() !== '') {
+        return val.trim();
+      }
+    }
+  } catch {
+    // Ignore storage issues
+  }
+  return 'all';
+}
+
+function writeStoredActiveBranch(slug: string, branchId: string): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage && typeof window.localStorage.setItem === 'function') {
+      window.localStorage.setItem(activeBranchStorageKey(slug), branchId);
+    }
+  } catch {
+    // Ignore storage write issues
+  }
+}
 
 function readStoredWorkspaceMode(): WorkspaceMode {
   try {
@@ -48,6 +77,13 @@ export interface TenantAuthContextValue {
   workspaceMode: WorkspaceMode;
   setWorkspaceMode: (mode: WorkspaceMode) => void;
   toggleWorkspaceMode: () => void;
+  allowedBranches: TenantBranchRef[];
+  activeBranchId: string;
+  activeBranchFilter: string | undefined;
+  lockedBranchId: string | null;
+  isBranchRestricted: boolean;
+  setActiveBranchId: (branchId: string) => void;
+  isPosOnly: boolean;
   hasPermission: (code: string) => boolean;
   hasFeature: (feature: string) => boolean;
   isReadOnly: boolean;
@@ -66,12 +102,14 @@ export interface TenantAuthProviderProps {
   children: React.ReactNode;
   initialBootstrap?: TenantBootstrap | null;
   initialWorkspaceMode?: WorkspaceMode;
+  initialActiveBranchId?: string;
 }
 
 export function TenantAuthProvider({
   children,
   initialBootstrap,
   initialWorkspaceMode,
+  initialActiveBranchId,
 }: TenantAuthProviderProps): React.JSX.Element {
   const { direction, setBrandTheme, setDirection } = useAccountingUi();
   const [tenantSlug, setTenantSlugState] = React.useState<string>(() => getActiveTenantSlug());
@@ -92,8 +130,64 @@ export function TenantAuthProvider({
   const [workspaceMode, setWorkspaceModeState] = React.useState<WorkspaceMode>(
     () => initialWorkspaceMode ?? readStoredWorkspaceMode()
   );
+  const [rawActiveBranchId, setRawActiveBranchId] = React.useState<string>(() => {
+    if (initialActiveBranchId) return initialActiveBranchId;
+    const slug = initialBootstrap?.tenant.slug ?? getActiveTenantSlug();
+    return readStoredActiveBranch(slug);
+  });
 
   const loading = authStatus === 'checking';
+
+  const allowedBranches = React.useMemo<TenantBranchRef[]>(() => {
+    if (!bootstrap) return [];
+    if (Array.isArray(bootstrap.user.allowed_branches) && bootstrap.user.allowed_branches.length > 0) {
+      return bootstrap.user.allowed_branches;
+    }
+    if (bootstrap.user.default_branch) {
+      return [bootstrap.user.default_branch];
+    }
+    return [];
+  }, [bootstrap]);
+
+  const isBranchRestricted = bootstrap?.user.branch_access_mode === 'assigned';
+  const lockedBranchId = allowedBranches.length === 1 ? allowedBranches[0]!.id : null;
+
+  const activeBranchId = React.useMemo<string>(() => {
+    if (lockedBranchId) {
+      return lockedBranchId;
+    }
+    if (rawActiveBranchId && rawActiveBranchId !== 'all') {
+      const stillAllowed = allowedBranches.some((b) => b.id === rawActiveBranchId);
+      if (stillAllowed) {
+        return rawActiveBranchId;
+      }
+    }
+    return 'all';
+  }, [allowedBranches, lockedBranchId, rawActiveBranchId]);
+
+  const activeBranchFilter = activeBranchId && activeBranchId !== 'all' ? activeBranchId : undefined;
+
+  const setActiveBranchId = React.useCallback(
+    (nextBranchId: string): void => {
+      if (lockedBranchId) {
+        return;
+      }
+      const slug = bootstrap?.tenant.slug ?? tenantSlug;
+      const normalized = nextBranchId && nextBranchId !== 'all' ? nextBranchId : 'all';
+      setRawActiveBranchId(normalized);
+      writeStoredActiveBranch(slug, normalized);
+      clearTenantApiCache();
+    },
+    [bootstrap?.tenant.slug, lockedBranchId, tenantSlug]
+  );
+
+  // Hydrate stored branch selection whenever tenant slug changes
+  React.useEffect(() => {
+    if (initialActiveBranchId) return;
+    const slug = bootstrap?.tenant.slug ?? tenantSlug;
+    if (!slug) return;
+    setRawActiveBranchId(readStoredActiveBranch(slug));
+  }, [bootstrap?.tenant.slug, initialActiveBranchId, tenantSlug]);
 
   const setWorkspaceMode = React.useCallback((mode: WorkspaceMode): void => {
     setWorkspaceModeState(mode);
@@ -243,7 +337,6 @@ export function TenantAuthProvider({
         setAuthStatus('authenticated');
         void refreshNotifications();
       } catch (err) {
-        // Immediately purge invalid / expired / cross-tenant token so zero cascading 401/403 calls fire
         if (err instanceof TenantApiError && (err.status === 401 || err.status === 403)) {
           setTenantToken(null, activeSlug);
         } else {
@@ -388,10 +481,55 @@ export function TenantAuthProvider({
     [permissionsSet]
   );
 
+  const effectiveFeatures = React.useMemo<Record<string, boolean>>(() => {
+    return bootstrap?.tenant.effective_features ?? bootstrap?.tenant.features ?? {};
+  }, [bootstrap?.tenant.effective_features, bootstrap?.tenant.features]);
+
   const hasFeature = React.useCallback(
-    (feature: string): boolean => Boolean(bootstrap?.tenant.features?.[feature]),
-    [bootstrap?.tenant.features]
+    (feature: string): boolean => {
+      if (feature === 'accounting_suite' || feature === 'accounting_core') {
+        if (effectiveFeatures.accounting_suite !== undefined) {
+          return Boolean(effectiveFeatures.accounting_suite);
+        }
+        if (effectiveFeatures.accounting_core !== undefined) {
+          return Boolean(effectiveFeatures.accounting_core);
+        }
+        return true;
+      }
+      if (feature === 'invoicing_suite') {
+        return effectiveFeatures.invoicing_suite !== undefined
+          ? Boolean(effectiveFeatures.invoicing_suite)
+          : true;
+      }
+      if (feature === 'purchasing_suite') {
+        return effectiveFeatures.purchasing_suite !== undefined
+          ? Boolean(effectiveFeatures.purchasing_suite)
+          : true;
+      }
+      if (feature === 'chat' || feature === 'internal_chat') {
+        if (effectiveFeatures.internal_chat !== undefined) {
+          return Boolean(effectiveFeatures.internal_chat);
+        }
+        if (effectiveFeatures.chat !== undefined) {
+          return Boolean(effectiveFeatures.chat);
+        }
+        return false;
+      }
+      return Boolean(effectiveFeatures[feature]);
+    },
+    [effectiveFeatures]
   );
+
+  const isPosOnly = React.useMemo<boolean>(() => {
+    if (bootstrap?.tenant.is_pos_only !== undefined) {
+      return Boolean(bootstrap.tenant.is_pos_only);
+    }
+    return (
+      (hasFeature('pos_retail') || hasFeature('pos_fnb')) &&
+      !hasFeature('accounting_suite') &&
+      !hasFeature('invoicing_suite')
+    );
+  }, [bootstrap?.tenant.is_pos_only, hasFeature]);
 
   const isReadOnly = bootstrap?.tenant.status === 'readonly';
 
@@ -409,6 +547,13 @@ export function TenantAuthProvider({
       workspaceMode,
       setWorkspaceMode,
       toggleWorkspaceMode,
+      allowedBranches,
+      activeBranchId,
+      activeBranchFilter,
+      lockedBranchId,
+      isBranchRestricted,
+      setActiveBranchId,
+      isPosOnly,
       hasPermission,
       hasFeature,
       isReadOnly,
@@ -433,6 +578,13 @@ export function TenantAuthProvider({
       workspaceMode,
       setWorkspaceMode,
       toggleWorkspaceMode,
+      allowedBranches,
+      activeBranchId,
+      activeBranchFilter,
+      lockedBranchId,
+      isBranchRestricted,
+      setActiveBranchId,
+      isPosOnly,
       hasPermission,
       hasFeature,
       isReadOnly,

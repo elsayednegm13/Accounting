@@ -20,6 +20,9 @@ class Plan extends Model
 
     public const DEFAULT_FEATURES = [
         'accounting_core' => true,
+        'accounting_suite' => true,
+        'invoicing_suite' => true,
+        'purchasing_suite' => true,
         'pos_retail' => false,
         'pos_fnb' => false,
         'inventory' => false,
@@ -34,6 +37,7 @@ class Plan extends Model
 
     protected $fillable = [
         'code',
+        'preset_type',
         'name_ar',
         'name_en',
         'description_ar',
@@ -50,6 +54,7 @@ class Plan extends Model
     ];
 
     protected $attributes = [
+        'preset_type' => 'full_suite',
         'currency' => 'SAR',
         'trial_days' => 14,
         'is_public' => true,

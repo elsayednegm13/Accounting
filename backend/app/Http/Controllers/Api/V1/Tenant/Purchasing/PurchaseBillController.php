@@ -10,6 +10,7 @@ use App\Models\PurchaseBill;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Purchasing\PurchaseBillService;
+use App\Services\Tenancy\BranchScopeService;
 use App\Services\TenantHub\TenantRbacService;
 use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
@@ -22,10 +23,14 @@ class PurchaseBillController extends Controller
         private readonly TenantContext $tenantContext,
         private readonly PurchaseBillService $billService,
         private readonly TenantRbacService $rbac,
+        private readonly BranchScopeService $branchScope,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+
         $query = PurchaseBill::query()
             ->with([
                 'branch:id,code,name_ar,name_en',
@@ -41,9 +46,7 @@ class PurchaseBillController extends Controller
         if ($request->filled('status')) {
             $query->where('status', (string) $request->query('status'));
         }
-        if ($request->filled('branch_id')) {
-            $query->where('branch_id', (string) $request->query('branch_id'));
-        }
+        $this->branchScope->scopeQuery($query, $actor, 'branch_id', $request->query('branch_id'));
         if ($request->filled('contact_id')) {
             $query->where('contact_id', (string) $request->query('contact_id'));
         }
@@ -94,6 +97,8 @@ class PurchaseBillController extends Controller
             'lines.*.expiry_date' => ['nullable', 'date'],
         ]);
 
+        $validated['branch_id'] = $this->branchScope->resolveBranchIdForWrite($actor, $validated['branch_id'] ?? null);
+
         $postNow = (bool) ($validated['post_immediately'] ?? false);
         if ($postNow && ! $this->rbac->userHasPermission($tenant, $actor, TenantPermissions::PURCHASING_POST)) {
             return ApiResponse::error('You do not have permission to post purchase bills.', 403);
@@ -111,8 +116,12 @@ class PurchaseBillController extends Controller
         );
     }
 
-    public function show(PurchaseBill $bill): JsonResponse
+    public function show(Request $request, PurchaseBill $bill): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $bill->branch_id);
+
         $bill->load([
             'branch:id,code,name_ar,name_en',
             'contact:id,code,name_ar,name_en,vat_number,phone',
@@ -134,6 +143,10 @@ class PurchaseBillController extends Controller
 
     public function update(Request $request, PurchaseBill $bill): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $bill->branch_id);
+
         $validated = $request->validate([
             'branch_id' => ['nullable', 'uuid'],
             'contact_id' => ['sometimes', 'uuid'],
@@ -161,13 +174,21 @@ class PurchaseBillController extends Controller
             'lines.*.expiry_date' => ['nullable', 'date'],
         ]);
 
+        if (array_key_exists('branch_id', $validated)) {
+            $validated['branch_id'] = $this->branchScope->resolveBranchIdForWrite($actor, $validated['branch_id']);
+        }
+
         $updated = $this->billService->updateDraft($bill, $validated);
 
         return ApiResponse::success(['bill' => $updated], 'Purchase bill draft updated.');
     }
 
-    public function destroy(PurchaseBill $bill): JsonResponse
+    public function destroy(Request $request, PurchaseBill $bill): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $bill->branch_id);
+
         if ($bill->status !== PurchaseBill::STATUS_DRAFT) {
             return ApiResponse::error('Posted purchase bills cannot be deleted.', 422);
         }
@@ -181,6 +202,7 @@ class PurchaseBillController extends Controller
     {
         /** @var User $actor */
         $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $bill->branch_id);
         $posted = $this->billService->post($bill, $actor, $request);
 
         return ApiResponse::success(['bill' => $posted], 'Purchase bill posted, inventory received, and journal created.');
@@ -190,6 +212,7 @@ class PurchaseBillController extends Controller
     {
         /** @var User $actor */
         $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $bill->branch_id);
         $cancelled = $this->billService->cancelDraft($bill, $actor);
 
         return ApiResponse::success(['bill' => $cancelled], 'Purchase bill cancelled.');

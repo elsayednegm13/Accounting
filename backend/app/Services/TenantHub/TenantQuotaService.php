@@ -4,31 +4,28 @@ namespace App\Services\TenantHub;
 
 use App\Core\Http\ApiResponse;
 use App\Models\Branch;
-use App\Models\Plan;
 use App\Models\PosRegister;
 use App\Models\Tenant;
 use App\Models\TenantFile;
 use App\Models\User;
+use App\Services\Platform\TenantFeatureService;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
 class TenantQuotaService
 {
+    public function __construct(
+        private readonly TenantFeatureService $featureService,
+    ) {}
+
     /**
      * @return array{
-     *   limits: array{max_users: int, max_branches: int, max_registers: int, max_storage_mb: int},
-     *   usage: array{users: int, branches: int, storage_bytes: int, storage_mb: string}
+     *   limits: array{max_users: int, max_branches: int, max_registers: int, max_storage_mb: int, storage_limit_mb: int},
+     *   usage: array{users: int, branches: int, registers: int, storage_bytes: int, storage_mb: string}
      * }
      */
     public function summary(Tenant $tenant): array
     {
-        $planQuotas = is_array($tenant->plan?->quotas) ? $tenant->plan->quotas : Plan::DEFAULT_QUOTAS;
-
-        $limits = [
-            'max_users' => (int) ($planQuotas['max_users'] ?? Plan::DEFAULT_QUOTAS['max_users']),
-            'max_branches' => (int) ($planQuotas['max_branches'] ?? Plan::DEFAULT_QUOTAS['max_branches']),
-            'max_registers' => (int) ($planQuotas['max_registers'] ?? Plan::DEFAULT_QUOTAS['max_registers']),
-            'max_storage_mb' => (int) ($planQuotas['max_storage_mb'] ?? Plan::DEFAULT_QUOTAS['max_storage_mb']),
-        ];
+        $limits = $this->featureService->effectiveQuotas($tenant);
 
         $usersCount = User::query()->count();
         $branchesCount = Branch::query()->count();

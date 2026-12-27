@@ -6,21 +6,28 @@ use App\Core\Http\ApiResponse;
 use App\Events\PosKitchenTicketUpdated;
 use App\Http\Controllers\Controller;
 use App\Models\PosKitchenTicket;
+use App\Models\User;
+use App\Services\Tenancy\BranchScopeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 class PosKdsController extends Controller
 {
+    public function __construct(
+        private readonly BranchScopeService $branchScope,
+    ) {}
+
     public function index(Request $request): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+
         $query = PosKitchenTicket::query()
             ->with(['order:id,order_number,service_type,notes'])
             ->orderBy('created_at');
 
-        if ($request->filled('branch_id')) {
-            $query->where('branch_id', (string) $request->query('branch_id'));
-        }
+        $this->branchScope->scopeQuery($query, $actor, 'branch_id', $request->query('branch_id'));
         if ($request->filled('station') && $request->query('station') !== 'all') {
             $query->where('station', (string) $request->query('station'));
         }
@@ -39,6 +46,10 @@ class PosKdsController extends Controller
 
     public function updateStatus(Request $request, PosKitchenTicket $ticket): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $ticket->branch_id);
+
         $validated = $request->validate([
             'status' => ['required', 'string', Rule::in(PosKitchenTicket::STATUSES)],
         ]);

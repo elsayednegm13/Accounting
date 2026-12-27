@@ -6,8 +6,10 @@ use App\Core\Http\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Models\PosOrder;
 use App\Models\PosOrderPayment;
+use App\Models\PosSession;
 use App\Models\User;
 use App\Services\Pos\PosOrderService;
+use App\Services\Tenancy\BranchScopeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -16,10 +18,14 @@ class PosOrderController extends Controller
 {
     public function __construct(
         private readonly PosOrderService $orderService,
+        private readonly BranchScopeService $branchScope,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+
         $query = PosOrder::query()
             ->with([
                 'lines',
@@ -29,6 +35,8 @@ class PosOrderController extends Controller
                 'table:id,code,name_ar,name_en',
             ])
             ->orderByDesc('created_at');
+
+        $this->branchScope->scopeQuery($query, $actor, 'branch_id', $request->query('branch_id'));
 
         if ($request->filled('session_id')) {
             $query->where('session_id', (string) $request->query('session_id'));
@@ -85,6 +93,10 @@ class PosOrderController extends Controller
             'payments.*.reference' => ['nullable', 'string', 'max:80'],
         ]);
 
+        /** @var PosSession $session */
+        $session = PosSession::query()->findOrFail($validated['session_id']);
+        $this->branchScope->assertBranchAccess($cashier, $session->branch_id);
+
         $outcome = $this->orderService->createOrder($validated, $cashier, false, $request);
 
         return ApiResponse::success(
@@ -98,6 +110,7 @@ class PosOrderController extends Controller
     {
         /** @var User $cashier */
         $cashier = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($cashier, $order->branch_id);
 
         $validated = $request->validate([
             'payments' => ['required', 'array', 'min:1'],
@@ -116,6 +129,7 @@ class PosOrderController extends Controller
     {
         /** @var User $actor */
         $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $order->branch_id);
 
         $voided = $this->orderService->voidHeldOrder($order, $actor, $request);
 
@@ -126,6 +140,7 @@ class PosOrderController extends Controller
     {
         /** @var User $cashier */
         $cashier = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($cashier, $order->branch_id);
 
         $validated = $request->validate([
             'manager_pin' => ['nullable', 'string'],

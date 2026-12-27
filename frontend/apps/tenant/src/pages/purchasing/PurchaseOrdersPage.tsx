@@ -88,7 +88,7 @@ export function PurchaseOrdersPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
   const locale = isAr ? 'ar-SA' : 'en-US';
-  const { bootstrap, hasPermission, isReadOnly } = useTenantAuth();
+  const { bootstrap, activeBranchFilter, lockedBranchId, hasFeature, hasPermission, isReadOnly } = useTenantAuth();
   const currency = asGccCurrency(bootstrap?.tenant.currency);
   const canManage = hasPermission('purchasing.manage') && !isReadOnly;
 
@@ -121,11 +121,13 @@ export function PurchaseOrdersPage(): React.JSX.Element {
     setLoading(true);
     try {
       const [ordRes, brRes, contRes, itmRes, ccRes] = await Promise.all([
-        tenantApi.listPurchaseOrders(),
+        tenantApi.listPurchaseOrders({ branch_id: activeBranchFilter }),
         tenantApi.listBranches().catch(() => ({ branches: [] })),
         tenantApi.listContacts().catch(() => ({ contacts: [] })),
         tenantApi.listItems({ type: 'product' }).catch(() => ({ items: [] })),
-        tenantApi.listCostCenters({ is_active: true }).catch(() => ({ cost_centers: [] })),
+        hasFeature('accounting_suite')
+          ? tenantApi.listCostCenters({ is_active: true }).catch(() => ({ cost_centers: [] }))
+          : Promise.resolve({ cost_centers: [] }),
       ]);
       setOrders(ordRes.orders);
       setBranches(brRes.branches);
@@ -133,14 +135,14 @@ export function PurchaseOrdersPage(): React.JSX.Element {
       setSuppliers(sups);
       setItems(itmRes.items.filter((i) => i.item_structure !== 'variable_parent' && i.item_structure !== 'composite'));
       setCostCenters(ccRes.cost_centers);
-      const mainBranch = brRes.branches.find((b) => b.is_main) ?? brRes.branches[0];
-      if (mainBranch) setBranchId((prev) => prev || mainBranch.id);
+      const defaultBr = lockedBranchId ?? activeBranchFilter ?? brRes.branches.find((b) => b.is_main)?.id ?? brRes.branches[0]?.id;
+      if (defaultBr) setBranchId(defaultBr);
     } catch (err) {
       notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل أوامر الشراء' : 'Failed to load orders');
     } finally {
       setLoading(false);
     }
-  }, [isAr]);
+  }, [activeBranchFilter, hasFeature, isAr, lockedBranchId]);
 
   React.useEffect(() => {
     void loadAll();

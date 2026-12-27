@@ -12,6 +12,7 @@ use App\Models\Tenant;
 use App\Models\TenantNotification;
 use App\Models\TenantRole;
 use App\Models\User;
+use App\Services\Tenancy\BranchScopeService;
 use App\Services\TenantHub\TenantQuotaService;
 use App\Services\TenantHub\TenantRbacService;
 use Illuminate\Http\JsonResponse;
@@ -26,6 +27,7 @@ class UserController extends Controller
         private readonly TenantContext $tenantContext,
         private readonly TenantQuotaService $quotaService,
         private readonly TenantRbacService $rbacService,
+        private readonly BranchScopeService $branchScope,
         private readonly AuditLogger $auditLogger,
     ) {}
 
@@ -35,7 +37,11 @@ class UserController extends Controller
         $tenant = $this->tenantContext->tenant();
 
         $users = User::query()
-            ->with(['roles:id,code,name_ar,name_en', 'defaultBranch:id,code,name_ar,name_en'])
+            ->with([
+                'roles:id,code,name_ar,name_en',
+                'defaultBranch:id,code,name_ar,name_en',
+                'assignedBranches:id,code,name_ar,name_en,is_main',
+            ])
             ->latest('created_at')
             ->get();
 
@@ -68,12 +74,42 @@ class UserController extends Controller
             'job_title' => ['nullable', 'string', 'max:120'],
             'locale' => ['nullable', 'string', Rule::in(['ar', 'en'])],
             'default_branch_id' => ['nullable', 'uuid'],
+            'branch_access_mode' => ['nullable', 'string', Rule::in(User::VALID_BRANCH_ACCESS_MODES)],
+            'assigned_branch_ids' => ['nullable', 'array'],
+            'assigned_branch_ids.*' => ['uuid'],
             'role_ids' => ['required', 'array', 'min:1'],
             'role_ids.*' => ['uuid'],
         ]);
 
         if (! empty($validated['default_branch_id']) && ! Branch::query()->whereKey($validated['default_branch_id'])->exists()) {
             return ApiResponse::error('Selected branch not found in this company.', 422);
+        }
+
+        $branchAccessMode = (string) ($validated['branch_access_mode'] ?? User::BRANCH_ACCESS_ALL);
+        $assignedBranchIds = array_values(array_unique(array_filter(
+            is_array($validated['assigned_branch_ids'] ?? null) ? $validated['assigned_branch_ids'] : []
+        )));
+
+        if ($branchAccessMode === User::BRANCH_ACCESS_ASSIGNED) {
+            if ($assignedBranchIds === [] && ! empty($validated['default_branch_id'])) {
+                $assignedBranchIds = [(string) $validated['default_branch_id']];
+            }
+            if ($assignedBranchIds === []) {
+                return ApiResponse::error(
+                    'يجب تعيين فرع واحد على الأقل للموظف المقيد بفروع محددة | At least one branch must be assigned for assigned branch access mode.',
+                    422,
+                    ['assigned_branch_ids' => ['At least one branch is required.']]
+                );
+            }
+            $validBranchIds = Branch::query()->whereIn('id', $assignedBranchIds)->pluck('id')->all();
+            if (count($validBranchIds) !== count($assignedBranchIds)) {
+                return ApiResponse::error('One or more selected branches do not belong to this company.', 422);
+            }
+            $assignedBranchIds = $validBranchIds;
+
+            if (empty($validated['default_branch_id']) || ! in_array($validated['default_branch_id'], $assignedBranchIds, true)) {
+                $validated['default_branch_id'] = $assignedBranchIds[0];
+            }
         }
 
         $validRoleIds = TenantRole::query()
@@ -94,10 +130,12 @@ class UserController extends Controller
             'job_title' => $validated['job_title'] ?? null,
             'locale' => $validated['locale'] ?? $tenant->locale ?? 'ar',
             'default_branch_id' => $validated['default_branch_id'] ?? null,
+            'branch_access_mode' => $branchAccessMode,
             'is_active' => true,
         ]);
 
         $this->rbacService->syncUserRoles($tenant, $created, $validRoleIds);
+        $this->branchScope->syncUserBranches($tenant, $created, $branchAccessMode, $assignedBranchIds);
 
         TenantNotification::query()->create([
             'user_id' => $created->id,
@@ -126,13 +164,18 @@ class UserController extends Controller
             event: 'tenant.user.created',
             actor: $actor,
             auditable: $created,
-            newValues: ['email' => $created->email, 'role_ids' => $validRoleIds],
+            newValues: [
+                'email' => $created->email,
+                'role_ids' => $validRoleIds,
+                'branch_access_mode' => $branchAccessMode,
+                'assigned_branch_ids' => $assignedBranchIds,
+            ],
             request: $request,
             tenantId: $tenant->id,
         );
 
         return ApiResponse::success(
-            ['user' => $created->load(['roles:id,code,name_ar,name_en', 'defaultBranch:id,code,name_ar,name_en'])],
+            ['user' => $created->load(['roles:id,code,name_ar,name_en', 'defaultBranch:id,code,name_ar,name_en', 'assignedBranches:id,code,name_ar,name_en,is_main'])],
             'Team member created and invitation queued.',
             201
         );
@@ -152,6 +195,9 @@ class UserController extends Controller
             'locale' => ['sometimes', 'string', Rule::in(['ar', 'en'])],
             'is_active' => ['sometimes', 'boolean'],
             'default_branch_id' => ['nullable', 'uuid'],
+            'branch_access_mode' => ['sometimes', 'string', Rule::in(User::VALID_BRANCH_ACCESS_MODES)],
+            'assigned_branch_ids' => ['sometimes', 'array'],
+            'assigned_branch_ids.*' => ['uuid'],
             'role_ids' => ['sometimes', 'array', 'min:1'],
             'role_ids.*' => ['uuid'],
         ]);
@@ -164,10 +210,67 @@ class UserController extends Controller
             return ApiResponse::error('Selected branch not found in this company.', 422);
         }
 
-        $oldValues = $user->only(['name', 'phone', 'job_title', 'is_active', 'default_branch_id']);
+        $oldValues = $user->only(['name', 'phone', 'job_title', 'is_active', 'default_branch_id', 'branch_access_mode']);
+
+        $shouldUpdateBranches = array_key_exists('branch_access_mode', $validated) || array_key_exists('assigned_branch_ids', $validated);
+        $nextBranchMode = (string) ($validated['branch_access_mode'] ?? $user->branch_access_mode ?? User::BRANCH_ACCESS_ALL);
+        $nextAssignedIds = array_key_exists('assigned_branch_ids', $validated)
+            ? array_values(array_unique(array_filter($validated['assigned_branch_ids'])))
+            : ($this->branchScope->allowedBranchIds($user) ?? []);
+
+        if ($shouldUpdateBranches) {
+            if ($nextBranchMode === User::BRANCH_ACCESS_ASSIGNED) {
+                // Prevent removing unrestricted access from the last active company owner
+                $isOwner = $user->roles()->where('code', 'owner')->exists();
+                if ($isOwner && ($user->branch_access_mode ?: User::BRANCH_ACCESS_ALL) === User::BRANCH_ACCESS_ALL) {
+                    $otherUnrestrictedOwners = User::query()
+                        ->whereKeyNot($user->id)
+                        ->where('is_active', true)
+                        ->where('branch_access_mode', User::BRANCH_ACCESS_ALL)
+                        ->whereHas('roles', static fn ($q) => $q->where('code', 'owner'))
+                        ->exists();
+
+                    if (! $otherUnrestrictedOwners) {
+                        return ApiResponse::error(
+                            'لا يمكن تقييد آخر مالك نشط بفروع محددة | Cannot restrict the last active company owner to specific branches.',
+                            422,
+                            ['branch_access_mode' => ['At least one active owner must retain access to all branches.']]
+                        );
+                    }
+                }
+
+                $effectiveDefaultForFallback = array_key_exists('default_branch_id', $validated)
+                    ? $validated['default_branch_id']
+                    : $user->default_branch_id;
+
+                if (! array_key_exists('assigned_branch_ids', $validated) && $nextAssignedIds === [] && ! empty($effectiveDefaultForFallback)) {
+                    $nextAssignedIds = [(string) $effectiveDefaultForFallback];
+                }
+                if ($nextAssignedIds === []) {
+                    return ApiResponse::error(
+                        'يجب تعيين فرع واحد على الأقل للموظف المقيد بفروع محددة | At least one branch must be assigned when branch access mode is assigned.',
+                        422,
+                        ['assigned_branch_ids' => ['At least one branch is required.']]
+                    );
+                }
+
+                $validBranchIds = Branch::query()->whereIn('id', $nextAssignedIds)->pluck('id')->all();
+                if (count($validBranchIds) !== count($nextAssignedIds)) {
+                    return ApiResponse::error('One or more selected branches do not belong to this company.', 422);
+                }
+                $nextAssignedIds = $validBranchIds;
+
+                $effectiveDefault = array_key_exists('default_branch_id', $validated)
+                    ? $validated['default_branch_id']
+                    : $user->default_branch_id;
+                if (empty($effectiveDefault) || ! in_array($effectiveDefault, $nextAssignedIds, true)) {
+                    $validated['default_branch_id'] = $nextAssignedIds[0];
+                }
+            }
+        }
 
         $roleIds = $validated['role_ids'] ?? null;
-        unset($validated['role_ids']);
+        unset($validated['role_ids'], $validated['assigned_branch_ids'], $validated['branch_access_mode']);
 
         if ($roleIds !== null) {
             $validRoleIds = TenantRole::query()->whereIn('id', $roleIds)->pluck('id')->all();
@@ -177,24 +280,32 @@ class UserController extends Controller
             $this->rbacService->syncUserRoles($tenant, $user, $validRoleIds);
         }
 
-        $user->update($validated);
+        if ($validated !== []) {
+            $user->update($validated);
+        }
+
+        if ($shouldUpdateBranches) {
+            $this->branchScope->syncUserBranches($tenant, $user, $nextBranchMode, $nextAssignedIds);
+        }
 
         if (array_key_exists('is_active', $validated) && ! $validated['is_active']) {
             $user->tokens()->delete();
         }
+
+        $fresh = $user->fresh()->load(['roles:id,code,name_ar,name_en', 'defaultBranch:id,code,name_ar,name_en', 'assignedBranches:id,code,name_ar,name_en,is_main']);
 
         $this->auditLogger->record(
             event: 'tenant.user.updated',
             actor: $actor,
             auditable: $user,
             oldValues: $oldValues,
-            newValues: $user->fresh()->only(['name', 'phone', 'job_title', 'is_active', 'default_branch_id']),
+            newValues: $fresh->only(['name', 'phone', 'job_title', 'is_active', 'default_branch_id', 'branch_access_mode']),
             request: $request,
             tenantId: $tenant->id,
         );
 
         return ApiResponse::success(
-            ['user' => $user->fresh()->load(['roles:id,code,name_ar,name_en', 'defaultBranch:id,code,name_ar,name_en'])],
+            ['user' => $fresh],
             'Team member updated.'
         );
     }

@@ -53,7 +53,7 @@ export function ReportsPage(): React.JSX.Element {
   const isAr = direction === 'rtl';
   const appLocale = normalizeAppLocale(direction);
   const locale = isAr ? 'ar-SA' : 'en-US';
-  const { bootstrap, hasPermission, hasFeature } = useTenantAuth();
+  const { bootstrap, activeBranchFilter, lockedBranchId, isPosOnly, hasPermission, hasFeature } = useTenantAuth();
   const currency = asGccCurrency(bootstrap?.tenant.currency);
 
   const canExportPdf = hasPermission('reports.export');
@@ -62,12 +62,16 @@ export function ReportsPage(): React.JSX.Element {
   const today = React.useMemo(() => new Date().toISOString().slice(0, 10), []);
   const yearStart = React.useMemo(() => `${new Date().getFullYear()}-01-01`, []);
 
-  const [activeTab, setActiveTab] = React.useState<ReportTab>('income_statement');
+  const [activeTab, setActiveTab] = React.useState<ReportTab>(isPosOnly ? 'branches_pos' : 'income_statement');
   const [fromDate, setFromDate] = React.useState(yearStart);
   const [toDate, setToDate] = React.useState(today);
   const [asOfDate, setAsOfDate] = React.useState(today);
-  const [branchId, setBranchId] = React.useState('');
+  const [branchId, setBranchId] = React.useState(activeBranchFilter ?? '');
   const [costCenterId, setCostCenterId] = React.useState('');
+
+  React.useEffect(() => {
+    setBranchId(lockedBranchId ?? activeBranchFilter ?? '');
+  }, [activeBranchFilter, lockedBranchId]);
   const [branches, setBranches] = React.useState<TenantBranch[]>([]);
   const [costCenters, setCostCenters] = React.useState<CostCenterDto[]>([]);
 
@@ -88,7 +92,7 @@ export function ReportsPage(): React.JSX.Element {
         .then((res) => setBranches(res.branches))
         .catch(() => setBranches([]));
     }
-    if (hasPermission('accounting.view') && hasFeature('accounting_core')) {
+    if (hasPermission('accounting.view') && hasFeature('accounting_suite')) {
       tenantApi
         .listCostCenters({ is_active: true })
         .then((res) => setCostCenters(res.cost_centers))

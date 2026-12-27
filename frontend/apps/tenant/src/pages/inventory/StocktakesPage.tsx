@@ -63,7 +63,7 @@ export function StocktakesPage(): React.JSX.Element {
   const isAr = direction === 'rtl';
   const locale = isAr ? 'ar' : 'en';
   const amountLocale = isAr ? 'ar-SA' : 'en-US';
-  const { bootstrap, hasPermission, isReadOnly } = useTenantAuth();
+  const { bootstrap, activeBranchFilter, lockedBranchId, hasPermission, isReadOnly } = useTenantAuth();
   const currency = asGccCurrency(bootstrap?.tenant.currency);
   const canManage = hasPermission('inventory.stocktake.manage') && !isReadOnly;
   const canPost = hasPermission('inventory.stocktake.post') && !isReadOnly;
@@ -92,19 +92,22 @@ export function StocktakesPage(): React.JSX.Element {
     setLoading(true);
     try {
       const [stRes, brRes, catRes] = await Promise.all([
-        tenantApi.listStocktakes(),
+        tenantApi.listStocktakes({ branch_id: activeBranchFilter }),
         tenantApi.listBranches().catch(() => ({ branches: [] })),
         tenantApi.listItemCategories().catch(() => ({ categories: [] })),
       ]);
       setStocktakes(stRes.stocktakes);
       setBranches(brRes.branches);
       setCategories(catRes.categories);
+      if (lockedBranchId ?? activeBranchFilter) {
+        setBranchId(lockedBranchId ?? activeBranchFilter ?? '');
+      }
     } catch (err) {
       notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل جلسات الجرد' : 'Failed to load counts');
     } finally {
       setLoading(false);
     }
-  }, [isAr]);
+  }, [activeBranchFilter, isAr, lockedBranchId]);
 
   React.useEffect(() => {
     void loadAll();

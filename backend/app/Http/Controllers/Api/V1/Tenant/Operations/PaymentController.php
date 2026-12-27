@@ -4,9 +4,13 @@ namespace App\Http\Controllers\Api\V1\Tenant\Operations;
 
 use App\Core\Http\ApiResponse;
 use App\Http\Controllers\Controller;
+use App\Models\Expense;
+use App\Models\Invoice;
 use App\Models\Payment;
+use App\Models\PurchaseBill;
 use App\Models\User;
 use App\Services\Operations\PaymentService;
+use App\Services\Tenancy\BranchScopeService;
 use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,12 +21,17 @@ class PaymentController extends Controller
 {
     public function __construct(
         private readonly PaymentService $paymentService,
+        private readonly BranchScopeService $branchScope,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+
         $query = Payment::query()
             ->with([
+                'branch:id,code,name_ar,name_en',
                 'contact:id,code,name_ar,name_en',
                 'treasuryAccount:id,name_ar,name_en,type',
                 'invoice:id,invoice_number,status',
@@ -32,6 +41,8 @@ class PaymentController extends Controller
             ])
             ->orderByDesc('payment_date')
             ->orderByDesc('created_at');
+
+        $this->branchScope->scopeQuery($query, $actor, 'branch_id', $request->query('branch_id'));
 
         if ($request->filled('direction')) {
             $query->where('direction', (string) $request->query('direction'));
@@ -100,6 +111,30 @@ class PaymentController extends Controller
         if (empty($validated['invoice_id']) && empty($validated['expense_id']) && empty($validated['purchase_bill_id']) && empty($validated['contact_id'])) {
             return ApiResponse::error('contact_id, invoice_id, expense_id, or purchase_bill_id is required.', 422);
         }
+
+        if (! empty($validated['invoice_id'])) {
+            $linkedInv = Invoice::query()->find($validated['invoice_id']);
+            if ($linkedInv !== null) {
+                $this->branchScope->assertBranchAccess($actor, $linkedInv->branch_id);
+                $validated['branch_id'] = $validated['branch_id'] ?? $linkedInv->branch_id;
+            }
+        }
+        if (! empty($validated['expense_id'])) {
+            $linkedExp = Expense::query()->find($validated['expense_id']);
+            if ($linkedExp !== null) {
+                $this->branchScope->assertBranchAccess($actor, $linkedExp->branch_id);
+                $validated['branch_id'] = $validated['branch_id'] ?? $linkedExp->branch_id;
+            }
+        }
+        if (! empty($validated['purchase_bill_id'])) {
+            $linkedBill = PurchaseBill::query()->find($validated['purchase_bill_id']);
+            if ($linkedBill !== null) {
+                $this->branchScope->assertBranchAccess($actor, $linkedBill->branch_id);
+                $validated['branch_id'] = $validated['branch_id'] ?? $linkedBill->branch_id;
+            }
+        }
+
+        $validated['branch_id'] = $this->branchScope->resolveBranchIdForWrite($actor, $validated['branch_id'] ?? null);
 
         $payment = $this->paymentService->recordPayment($validated, $actor, $request);
 

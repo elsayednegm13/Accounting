@@ -58,7 +58,7 @@ export function InventoryHubPage(): React.JSX.Element {
   const isAr = direction === 'rtl';
   const locale = isAr ? 'ar' : 'en';
   const amountLocale = isAr ? 'ar-SA' : 'en-US';
-  const { bootstrap, hasPermission, isReadOnly } = useTenantAuth();
+  const { bootstrap, activeBranchFilter, lockedBranchId, hasPermission, isReadOnly } = useTenantAuth();
   const currency = asGccCurrency(bootstrap?.tenant.currency);
   const canManage = hasPermission('inventory.manage') && !isReadOnly;
 
@@ -68,7 +68,11 @@ export function InventoryHubPage(): React.JSX.Element {
   const [branches, setBranches] = React.useState<TenantBranch[]>([]);
   const [items, setItems] = React.useState<ItemDto[]>([]);
 
-  const [branchFilter, setBranchFilter] = React.useState('');
+  const [branchFilter, setBranchFilter] = React.useState(activeBranchFilter ?? '');
+
+  React.useEffect(() => {
+    setBranchFilter(lockedBranchId ?? activeBranchFilter ?? '');
+  }, [activeBranchFilter, lockedBranchId]);
   const [healthFilter, setHealthFilter] = React.useState<StockHealthFilter>('all');
   const [radarBucket, setRadarBucket] = React.useState<ExpiryRadarTab>('30');
   const [activeTab, setActiveTab] = React.useState('stocks');

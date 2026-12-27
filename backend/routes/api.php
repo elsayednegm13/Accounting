@@ -49,6 +49,7 @@ use App\Http\Controllers\Api\V1\Tenant\Operations\ModifierGroupController as Ten
 use App\Http\Controllers\Api\V1\Tenant\Operations\PaymentController as TenantPaymentController;
 use App\Http\Controllers\Api\V1\Tenant\Operations\QuoteController as TenantQuoteController;
 use App\Http\Controllers\Api\V1\Tenant\Pos\PosCashMovementController as TenantPosCashMovementController;
+use App\Http\Controllers\Api\V1\Tenant\Pos\PosDashboardController as TenantPosDashboardController;
 use App\Http\Controllers\Api\V1\Tenant\Pos\PosDiningController as TenantPosDiningController;
 use App\Http\Controllers\Api\V1\Tenant\Pos\PosKdsController as TenantPosKdsController;
 use App\Http\Controllers\Api\V1\Tenant\Pos\PosOrderController as TenantPosOrderController;
@@ -132,6 +133,8 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/dashboard', [SuperAdminDashboardController::class, 'index'])->name('dashboard');
 
             Route::apiResource('plans', SuperAdminPlanController::class);
+            Route::put('/tenants/{tenant}/customization', [SuperAdminTenantController::class, 'customization'])
+                ->name('tenants.customization');
             Route::apiResource('tenants', SuperAdminTenantController::class);
 
             Route::get('/cms', [SuperAdminCmsController::class, 'index'])->name('cms.index');
@@ -335,7 +338,7 @@ Route::prefix('v1')->group(function (): void {
                 // Internal Real-Time Chat (Feature-gated + Permission-gated + RLS-isolated)
                 Route::prefix('chat')
                     ->name('chat.')
-                    ->middleware(['tenant.feature:internal_chat', 'tenant.permission:chat.access'])
+                    ->middleware(['tenant.feature:internal_chat|chat', 'tenant.permission:chat.access'])
                     ->group(function (): void {
                         Route::get('/channels', [TenantChatController::class, 'channels'])->name('channels.index');
                         Route::post('/channels', [TenantChatController::class, 'storeChannel'])->name('channels.store');
@@ -354,10 +357,18 @@ Route::prefix('v1')->group(function (): void {
                 Route::post('/notifications/read-all', [TenantNotificationController::class, 'markAllRead'])->name('notifications.read-all');
                 Route::post('/notifications/{notification}/read', [TenantNotificationController::class, 'markRead'])->name('notifications.read');
 
-                // Accounting Core (Phase 5 — Feature-gated + Granular RBAC + PostgreSQL RLS & Triggers)
+                // Shared Tax Rates lookup (accessible to Accounting, Invoicing, Inventory, and POS-only tenants)
+                Route::get('/accounting/tax-rates', [TenantTaxRateController::class, 'index'])
+                    ->middleware([
+                        'tenant.feature:accounting_suite|invoicing_suite|pos_retail|pos_fnb|inventory',
+                        'tenant.permission:accounting.view|operations.items.view',
+                    ])
+                    ->name('accounting.tax-rates.index');
+
+                // Accounting Core (Phase 5 & 16 — Feature-gated by `accounting_suite` + Granular RBAC + PostgreSQL RLS & Triggers)
                 Route::prefix('accounting')
                     ->name('accounting.')
-                    ->middleware('tenant.feature:accounting_core')
+                    ->middleware('tenant.feature:accounting_suite')
                     ->group(function (): void {
                         Route::get('/overview', [TenantAccountingOverviewController::class, 'overview'])
                             ->middleware('tenant.permission:accounting.view')
@@ -437,10 +448,7 @@ Route::prefix('v1')->group(function (): void {
                             ->middleware('tenant.permission:accounting.partners.manage')
                             ->name('partners.movements');
 
-                        // GCC / ZATCA Tax Rates
-                        Route::get('/tax-rates', [TenantTaxRateController::class, 'index'])
-                            ->middleware('tenant.permission:accounting.view')
-                            ->name('tax-rates.index');
+                        // GCC / ZATCA Tax Rates (mutations strictly require accounting_suite)
                         Route::post('/tax-rates', [TenantTaxRateController::class, 'store'])
                             ->middleware('tenant.permission:accounting.coa.manage')
                             ->name('tax-rates.store');
@@ -474,151 +482,157 @@ Route::prefix('v1')->group(function (): void {
                             ->name('cost-centers.destroy');
                     });
 
-                // Daily Operations Engine (Phase 6 — Catalog, Contacts, Quotes, ZATCA Invoices, Expenses, Payments)
+                // Daily Operations Engine (Phase 6 & 16 — Modular Catalog/Contacts vs. Invoicing Suite)
                 Route::prefix('operations')
                     ->name('operations.')
                     ->group(function (): void {
-                        // Item Categories
-                        Route::get('/item-categories', [TenantItemCategoryController::class, 'index'])
-                            ->middleware('tenant.permission:operations.items.view')
-                            ->name('item-categories.index');
-                        Route::post('/item-categories', [TenantItemCategoryController::class, 'store'])
-                            ->middleware('tenant.permission:operations.items.manage')
-                            ->name('item-categories.store');
-                        Route::put('/item-categories/{category}', [TenantItemCategoryController::class, 'update'])
-                            ->middleware('tenant.permission:operations.items.manage')
-                            ->name('item-categories.update');
-                        Route::delete('/item-categories/{category}', [TenantItemCategoryController::class, 'destroy'])
-                            ->middleware('tenant.permission:operations.items.manage')
-                            ->name('item-categories.destroy');
+                        // Catalog & Contacts (available when invoicing_suite OR POS OR Inventory is enabled)
+                        Route::middleware('tenant.feature:invoicing_suite|pos_retail|pos_fnb|inventory')->group(function (): void {
+                            // Item Categories
+                            Route::get('/item-categories', [TenantItemCategoryController::class, 'index'])
+                                ->middleware('tenant.permission:operations.items.view')
+                                ->name('item-categories.index');
+                            Route::post('/item-categories', [TenantItemCategoryController::class, 'store'])
+                                ->middleware('tenant.permission:operations.items.manage')
+                                ->name('item-categories.store');
+                            Route::put('/item-categories/{category}', [TenantItemCategoryController::class, 'update'])
+                                ->middleware('tenant.permission:operations.items.manage')
+                                ->name('item-categories.update');
+                            Route::delete('/item-categories/{category}', [TenantItemCategoryController::class, 'destroy'])
+                                ->middleware('tenant.permission:operations.items.manage')
+                                ->name('item-categories.destroy');
 
-                        // Items & Optional Inventory Adjustment
-                        Route::get('/items', [TenantItemController::class, 'index'])
-                            ->middleware('tenant.permission:operations.items.view')
-                            ->name('items.index');
-                        Route::post('/items', [TenantItemController::class, 'store'])
-                            ->middleware('tenant.permission:operations.items.manage')
-                            ->name('items.store');
-                        Route::get('/items/{item}', [TenantItemController::class, 'show'])
-                            ->middleware('tenant.permission:operations.items.view')
-                            ->name('items.show');
-                        Route::put('/items/{item}', [TenantItemController::class, 'update'])
-                            ->middleware('tenant.permission:operations.items.manage')
-                            ->name('items.update');
-                        Route::delete('/items/{item}', [TenantItemController::class, 'destroy'])
-                            ->middleware('tenant.permission:operations.items.manage')
-                            ->name('items.destroy');
-                        Route::post('/items/{item}/adjust-stock', [TenantItemController::class, 'adjustStock'])
-                            ->middleware(['tenant.feature:inventory', 'tenant.permission:operations.items.manage'])
-                            ->name('items.adjust-stock');
+                            // Items & Optional Inventory Adjustment
+                            Route::get('/items', [TenantItemController::class, 'index'])
+                                ->middleware('tenant.permission:operations.items.view')
+                                ->name('items.index');
+                            Route::post('/items', [TenantItemController::class, 'store'])
+                                ->middleware('tenant.permission:operations.items.manage')
+                                ->name('items.store');
+                            Route::get('/items/{item}', [TenantItemController::class, 'show'])
+                                ->middleware('tenant.permission:operations.items.view')
+                                ->name('items.show');
+                            Route::put('/items/{item}', [TenantItemController::class, 'update'])
+                                ->middleware('tenant.permission:operations.items.manage')
+                                ->name('items.update');
+                            Route::delete('/items/{item}', [TenantItemController::class, 'destroy'])
+                                ->middleware('tenant.permission:operations.items.manage')
+                                ->name('items.destroy');
+                            Route::post('/items/{item}/adjust-stock', [TenantItemController::class, 'adjustStock'])
+                                ->middleware(['tenant.feature:inventory', 'tenant.permission:operations.items.manage'])
+                                ->name('items.adjust-stock');
 
-                        // F&B Modifier Groups
-                        Route::get('/modifier-groups', [TenantModifierGroupController::class, 'index'])
-                            ->middleware('tenant.permission:operations.items.view')
-                            ->name('modifier-groups.index');
-                        Route::post('/modifier-groups', [TenantModifierGroupController::class, 'store'])
-                            ->middleware('tenant.permission:operations.items.manage')
-                            ->name('modifier-groups.store');
-                        Route::put('/modifier-groups/{modifierGroup}', [TenantModifierGroupController::class, 'update'])
-                            ->middleware('tenant.permission:operations.items.manage')
-                            ->name('modifier-groups.update');
-                        Route::delete('/modifier-groups/{modifierGroup}', [TenantModifierGroupController::class, 'destroy'])
-                            ->middleware('tenant.permission:operations.items.manage')
-                            ->name('modifier-groups.destroy');
+                            // F&B Modifier Groups
+                            Route::get('/modifier-groups', [TenantModifierGroupController::class, 'index'])
+                                ->middleware('tenant.permission:operations.items.view')
+                                ->name('modifier-groups.index');
+                            Route::post('/modifier-groups', [TenantModifierGroupController::class, 'store'])
+                                ->middleware('tenant.permission:operations.items.manage')
+                                ->name('modifier-groups.store');
+                            Route::put('/modifier-groups/{modifierGroup}', [TenantModifierGroupController::class, 'update'])
+                                ->middleware('tenant.permission:operations.items.manage')
+                                ->name('modifier-groups.update');
+                            Route::delete('/modifier-groups/{modifierGroup}', [TenantModifierGroupController::class, 'destroy'])
+                                ->middleware('tenant.permission:operations.items.manage')
+                                ->name('modifier-groups.destroy');
 
-                        // Contacts, Statements & Aging Report (aging MUST precede {contact})
-                        Route::get('/contacts/aging', [TenantContactController::class, 'aging'])
-                            ->middleware('tenant.permission:operations.contacts.view')
-                            ->name('contacts.aging');
-                        Route::get('/contacts', [TenantContactController::class, 'index'])
-                            ->middleware('tenant.permission:operations.contacts.view')
-                            ->name('contacts.index');
-                        Route::post('/contacts', [TenantContactController::class, 'store'])
-                            ->middleware('tenant.permission:operations.contacts.manage')
-                            ->name('contacts.store');
-                        Route::get('/contacts/{contact}', [TenantContactController::class, 'show'])
-                            ->middleware('tenant.permission:operations.contacts.view')
-                            ->name('contacts.show');
-                        Route::put('/contacts/{contact}', [TenantContactController::class, 'update'])
-                            ->middleware('tenant.permission:operations.contacts.manage')
-                            ->name('contacts.update');
-                        Route::delete('/contacts/{contact}', [TenantContactController::class, 'destroy'])
-                            ->middleware('tenant.permission:operations.contacts.manage')
-                            ->name('contacts.destroy');
-                        Route::get('/contacts/{contact}/statement', [TenantContactController::class, 'statement'])
-                            ->middleware('tenant.permission:operations.contacts.view')
-                            ->name('contacts.statement');
+                            // Contacts, Statements & Aging Report (aging MUST precede {contact})
+                            Route::get('/contacts/aging', [TenantContactController::class, 'aging'])
+                                ->middleware('tenant.permission:operations.contacts.view')
+                                ->name('contacts.aging');
+                            Route::get('/contacts', [TenantContactController::class, 'index'])
+                                ->middleware('tenant.permission:operations.contacts.view')
+                                ->name('contacts.index');
+                            Route::post('/contacts', [TenantContactController::class, 'store'])
+                                ->middleware('tenant.permission:operations.contacts.manage')
+                                ->name('contacts.store');
+                            Route::get('/contacts/{contact}', [TenantContactController::class, 'show'])
+                                ->middleware('tenant.permission:operations.contacts.view')
+                                ->name('contacts.show');
+                            Route::put('/contacts/{contact}', [TenantContactController::class, 'update'])
+                                ->middleware('tenant.permission:operations.contacts.manage')
+                                ->name('contacts.update');
+                            Route::delete('/contacts/{contact}', [TenantContactController::class, 'destroy'])
+                                ->middleware('tenant.permission:operations.contacts.manage')
+                                ->name('contacts.destroy');
+                            Route::get('/contacts/{contact}/statement', [TenantContactController::class, 'statement'])
+                                ->middleware('tenant.permission:operations.contacts.view')
+                                ->name('contacts.statement');
+                        });
 
-                        // Quotes & Conversion to Invoice
-                        Route::get('/quotes', [TenantQuoteController::class, 'index'])
-                            ->middleware('tenant.permission:operations.quotes.view')
-                            ->name('quotes.index');
-                        Route::post('/quotes', [TenantQuoteController::class, 'store'])
-                            ->middleware('tenant.permission:operations.quotes.manage')
-                            ->name('quotes.store');
-                        Route::get('/quotes/{quote}', [TenantQuoteController::class, 'show'])
-                            ->middleware('tenant.permission:operations.quotes.view')
-                            ->name('quotes.show');
-                        Route::put('/quotes/{quote}', [TenantQuoteController::class, 'update'])
-                            ->middleware('tenant.permission:operations.quotes.manage')
-                            ->name('quotes.update');
-                        Route::delete('/quotes/{quote}', [TenantQuoteController::class, 'destroy'])
-                            ->middleware('tenant.permission:operations.quotes.manage')
-                            ->name('quotes.destroy');
-                        Route::patch('/quotes/{quote}/status', [TenantQuoteController::class, 'updateStatus'])
-                            ->middleware('tenant.permission:operations.quotes.manage')
-                            ->name('quotes.status');
-                        Route::post('/quotes/{quote}/convert', [TenantQuoteController::class, 'convert'])
-                            ->middleware('tenant.permission:operations.quotes.manage')
-                            ->name('quotes.convert');
+                        // Invoicing, Quotes, Expenses & Payments (strictly gated by `invoicing_suite`)
+                        Route::middleware('tenant.feature:invoicing_suite')->group(function (): void {
+                            // Quotes & Conversion to Invoice
+                            Route::get('/quotes', [TenantQuoteController::class, 'index'])
+                                ->middleware('tenant.permission:operations.quotes.view')
+                                ->name('quotes.index');
+                            Route::post('/quotes', [TenantQuoteController::class, 'store'])
+                                ->middleware('tenant.permission:operations.quotes.manage')
+                                ->name('quotes.store');
+                            Route::get('/quotes/{quote}', [TenantQuoteController::class, 'show'])
+                                ->middleware('tenant.permission:operations.quotes.view')
+                                ->name('quotes.show');
+                            Route::put('/quotes/{quote}', [TenantQuoteController::class, 'update'])
+                                ->middleware('tenant.permission:operations.quotes.manage')
+                                ->name('quotes.update');
+                            Route::delete('/quotes/{quote}', [TenantQuoteController::class, 'destroy'])
+                                ->middleware('tenant.permission:operations.quotes.manage')
+                                ->name('quotes.destroy');
+                            Route::patch('/quotes/{quote}/status', [TenantQuoteController::class, 'updateStatus'])
+                                ->middleware('tenant.permission:operations.quotes.manage')
+                                ->name('quotes.status');
+                            Route::post('/quotes/{quote}/convert', [TenantQuoteController::class, 'convert'])
+                                ->middleware('tenant.permission:operations.quotes.manage')
+                                ->name('quotes.convert');
 
-                        // Tax Invoices & Credit Notes (ZATCA Phase 1 & 2)
-                        Route::get('/invoices', [TenantInvoiceController::class, 'index'])
-                            ->middleware('tenant.permission:operations.invoices.view')
-                            ->name('invoices.index');
-                        Route::post('/invoices', [TenantInvoiceController::class, 'store'])
-                            ->middleware('tenant.permission:operations.invoices.manage')
-                            ->name('invoices.store');
-                        Route::get('/invoices/{invoice}', [TenantInvoiceController::class, 'show'])
-                            ->middleware('tenant.permission:operations.invoices.view')
-                            ->name('invoices.show');
-                        Route::put('/invoices/{invoice}', [TenantInvoiceController::class, 'update'])
-                            ->middleware('tenant.permission:operations.invoices.manage')
-                            ->name('invoices.update');
-                        Route::delete('/invoices/{invoice}', [TenantInvoiceController::class, 'destroy'])
-                            ->middleware('tenant.permission:operations.invoices.manage')
-                            ->name('invoices.destroy');
-                        Route::post('/invoices/{invoice}/post', [TenantInvoiceController::class, 'post'])
-                            ->middleware('tenant.permission:operations.invoices.post')
-                            ->name('invoices.post');
-                        Route::post('/invoices/{invoice}/credit-note', [TenantInvoiceController::class, 'creditNote'])
-                            ->middleware('tenant.permission:operations.invoices.manage')
-                            ->name('invoices.credit-note');
+                            // Tax Invoices & Credit Notes (ZATCA Phase 1 & 2)
+                            Route::get('/invoices', [TenantInvoiceController::class, 'index'])
+                                ->middleware('tenant.permission:operations.invoices.view')
+                                ->name('invoices.index');
+                            Route::post('/invoices', [TenantInvoiceController::class, 'store'])
+                                ->middleware('tenant.permission:operations.invoices.manage')
+                                ->name('invoices.store');
+                            Route::get('/invoices/{invoice}', [TenantInvoiceController::class, 'show'])
+                                ->middleware('tenant.permission:operations.invoices.view')
+                                ->name('invoices.show');
+                            Route::put('/invoices/{invoice}', [TenantInvoiceController::class, 'update'])
+                                ->middleware('tenant.permission:operations.invoices.manage')
+                                ->name('invoices.update');
+                            Route::delete('/invoices/{invoice}', [TenantInvoiceController::class, 'destroy'])
+                                ->middleware('tenant.permission:operations.invoices.manage')
+                                ->name('invoices.destroy');
+                            Route::post('/invoices/{invoice}/post', [TenantInvoiceController::class, 'post'])
+                                ->middleware('tenant.permission:operations.invoices.post')
+                                ->name('invoices.post');
+                            Route::post('/invoices/{invoice}/credit-note', [TenantInvoiceController::class, 'creditNote'])
+                                ->middleware('tenant.permission:operations.invoices.manage')
+                                ->name('invoices.credit-note');
 
-                        // Expenses & Supplier Bills
-                        Route::get('/expenses', [TenantExpenseController::class, 'index'])
-                            ->middleware('tenant.permission:operations.expenses.view')
-                            ->name('expenses.index');
-                        Route::post('/expenses', [TenantExpenseController::class, 'store'])
-                            ->middleware('tenant.permission:operations.expenses.manage')
-                            ->name('expenses.store');
-                        Route::get('/expenses/{expense}', [TenantExpenseController::class, 'show'])
-                            ->middleware('tenant.permission:operations.expenses.view')
-                            ->name('expenses.show');
-                        Route::delete('/expenses/{expense}', [TenantExpenseController::class, 'destroy'])
-                            ->middleware('tenant.permission:operations.expenses.manage')
-                            ->name('expenses.destroy');
-                        Route::post('/expenses/{expense}/post', [TenantExpenseController::class, 'post'])
-                            ->middleware('tenant.permission:operations.expenses.post')
-                            ->name('expenses.post');
+                            // Expenses & Supplier Bills
+                            Route::get('/expenses', [TenantExpenseController::class, 'index'])
+                                ->middleware('tenant.permission:operations.expenses.view')
+                                ->name('expenses.index');
+                            Route::post('/expenses', [TenantExpenseController::class, 'store'])
+                                ->middleware('tenant.permission:operations.expenses.manage')
+                                ->name('expenses.store');
+                            Route::get('/expenses/{expense}', [TenantExpenseController::class, 'show'])
+                                ->middleware('tenant.permission:operations.expenses.view')
+                                ->name('expenses.show');
+                            Route::delete('/expenses/{expense}', [TenantExpenseController::class, 'destroy'])
+                                ->middleware('tenant.permission:operations.expenses.manage')
+                                ->name('expenses.destroy');
+                            Route::post('/expenses/{expense}/post', [TenantExpenseController::class, 'post'])
+                                ->middleware('tenant.permission:operations.expenses.post')
+                                ->name('expenses.post');
 
-                        // Customer Receipts & Supplier Payments
-                        Route::get('/payments', [TenantPaymentController::class, 'index'])
-                            ->middleware('tenant.permission:operations.payments.view')
-                            ->name('payments.index');
-                        Route::post('/payments', [TenantPaymentController::class, 'store'])
-                            ->middleware('tenant.permission:operations.payments.manage')
-                            ->name('payments.store');
+                            // Customer Receipts & Supplier Payments
+                            Route::get('/payments', [TenantPaymentController::class, 'index'])
+                                ->middleware('tenant.permission:operations.payments.view')
+                                ->name('payments.index');
+                            Route::post('/payments', [TenantPaymentController::class, 'store'])
+                                ->middleware('tenant.permission:operations.payments.manage')
+                                ->name('payments.store');
+                        });
                     });
 
                 // Advanced Multi-Branch Inventory Engine (Phase 12A — WAC, FEFO Batches, Variants, Bundles, Transfers, Stocktake, Barcodes)
@@ -692,10 +706,10 @@ Route::prefix('v1')->group(function (): void {
                             ->name('barcode-labels.pdf');
                     });
 
-                // Purchasing Cycle: Purchase Orders, Inventory Purchase Bills, Purchase Returns (Phase 12B)
+                // Purchasing Cycle: Purchase Orders, Inventory Purchase Bills, Purchase Returns (Phase 12B & 16)
                 Route::prefix('purchasing')
                     ->name('purchasing.')
-                    ->middleware('tenant.feature:inventory')
+                    ->middleware(['tenant.feature:inventory', 'tenant.feature:purchasing_suite'])
                     ->group(function (): void {
                         // Purchase Orders
                         Route::get('/orders', [TenantPurchaseOrderController::class, 'index'])
@@ -764,11 +778,16 @@ Route::prefix('v1')->group(function (): void {
                             ->name('returns.cancel');
                     });
 
-                // Dual POS Engine: Retail + F&B + Offline Sync + KDS (Phase 7)
+                // Dual POS Engine: Retail + F&B + Offline Sync + KDS (Phase 7 & 16)
                 Route::prefix('pos')
                     ->name('pos.')
                     ->middleware('tenant.feature:pos_retail|pos_fnb')
                     ->group(function (): void {
+                        // POS-Only Focused Dashboard Summary (Branch-scoped)
+                        Route::get('/dashboard-summary', [TenantPosDashboardController::class, 'summary'])
+                            ->middleware('tenant.permission:pos.access')
+                            ->name('dashboard-summary');
+
                         // Registers CRUD (quota-checked)
                         Route::get('/registers', [TenantPosRegisterController::class, 'index'])
                             ->middleware('tenant.permission:pos.access')
@@ -926,25 +945,25 @@ Route::prefix('v1')->group(function (): void {
                     ->name('print.')
                     ->group(function (): void {
                         Route::get('/invoices/{invoice}/html', [TenantDocumentPrintController::class, 'invoiceHtml'])
-                            ->middleware('tenant.permission:operations.invoices.view')
+                            ->middleware(['tenant.feature:invoicing_suite', 'tenant.permission:operations.invoices.view'])
                             ->name('invoices.html');
                         Route::get('/invoices/{invoice}/pdf', [TenantDocumentPrintController::class, 'invoicePdf'])
-                            ->middleware(['tenant.permission:operations.invoices.view', 'throttle:heavy-io'])
+                            ->middleware(['tenant.feature:invoicing_suite', 'tenant.permission:operations.invoices.view', 'throttle:heavy-io'])
                             ->name('invoices.pdf');
                         Route::get('/quotes/{quote}/html', [TenantDocumentPrintController::class, 'quoteHtml'])
-                            ->middleware('tenant.permission:operations.quotes.view')
+                            ->middleware(['tenant.feature:invoicing_suite', 'tenant.permission:operations.quotes.view'])
                             ->name('quotes.html');
                         Route::get('/quotes/{quote}/pdf', [TenantDocumentPrintController::class, 'quotePdf'])
-                            ->middleware(['tenant.permission:operations.quotes.view', 'throttle:heavy-io'])
+                            ->middleware(['tenant.feature:invoicing_suite', 'tenant.permission:operations.quotes.view', 'throttle:heavy-io'])
                             ->name('quotes.pdf');
                         Route::get('/reports/{reportType}/pdf', [TenantDocumentPrintController::class, 'reportPdf'])
                             ->middleware(['tenant.permission:reports.export', 'throttle:heavy-io'])
                             ->name('reports.pdf');
                         Route::get('/purchase-orders/{purchaseOrder}/pdf', [TenantDocumentPrintController::class, 'purchaseOrderPdf'])
-                            ->middleware(['tenant.feature:inventory', 'tenant.permission:purchasing.view', 'throttle:heavy-io'])
+                            ->middleware(['tenant.feature:inventory', 'tenant.feature:purchasing_suite', 'tenant.permission:purchasing.view', 'throttle:heavy-io'])
                             ->name('purchase-orders.pdf');
                         Route::get('/purchase-bills/{purchaseBill}/pdf', [TenantDocumentPrintController::class, 'purchaseBillPdf'])
-                            ->middleware(['tenant.feature:inventory', 'tenant.permission:purchasing.view', 'throttle:heavy-io'])
+                            ->middleware(['tenant.feature:inventory', 'tenant.feature:purchasing_suite', 'tenant.permission:purchasing.view', 'throttle:heavy-io'])
                             ->name('purchase-bills.pdf');
                     });
 

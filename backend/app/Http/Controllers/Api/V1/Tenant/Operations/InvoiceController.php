@@ -12,6 +12,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Operations\InvoiceService;
 use App\Services\Operations\ZatcaQrService;
+use App\Services\Tenancy\BranchScopeService;
 use App\Services\TenantHub\TenantRbacService;
 use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
@@ -25,12 +26,17 @@ class InvoiceController extends Controller
         private readonly InvoiceService $invoiceService,
         private readonly ZatcaQrService $zatcaQr,
         private readonly TenantRbacService $rbac,
+        private readonly BranchScopeService $branchScope,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+
         $query = Invoice::query()
             ->with([
+                'branch:id,code,name_ar,name_en',
                 'contact:id,code,name_ar,name_en,vat_number',
                 'costCenter:id,code,name_ar,name_en',
                 'journalEntry:id,entry_number,status',
@@ -38,6 +44,8 @@ class InvoiceController extends Controller
             ])
             ->orderByDesc('issue_date')
             ->orderByDesc('created_at');
+
+        $this->branchScope->scopeQuery($query, $actor, 'branch_id', $request->query('branch_id'));
 
         if ($request->filled('document_type')) {
             $query->where('document_type', (string) $request->query('document_type'));
@@ -105,6 +113,8 @@ class InvoiceController extends Controller
             'lines.*.revenue_account_id' => ['nullable', 'uuid'],
         ]);
 
+        $validated['branch_id'] = $this->branchScope->resolveBranchIdForWrite($actor, $validated['branch_id'] ?? null);
+
         $postImmediately = (bool) ($validated['post_immediately'] ?? false);
         if ($postImmediately && ! $this->rbac->userHasPermission($tenant, $actor, TenantPermissions::OPERATIONS_INVOICES_POST)) {
             return ApiResponse::error('You do not have permission to post invoices.', 403);
@@ -123,8 +133,12 @@ class InvoiceController extends Controller
         );
     }
 
-    public function show(Invoice $invoice): JsonResponse
+    public function show(Request $request, Invoice $invoice): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $invoice->branch_id);
+
         $invoice->load([
             'contact',
             'lines.item:id,sku,name_ar,name_en,track_inventory,current_stock',
@@ -142,6 +156,10 @@ class InvoiceController extends Controller
 
     public function update(Request $request, Invoice $invoice): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $invoice->branch_id);
+
         $validated = $request->validate([
             'branch_id' => ['nullable', 'uuid'],
             'contact_id' => ['sometimes', 'uuid'],
@@ -163,13 +181,21 @@ class InvoiceController extends Controller
             'lines.*.tax_inclusive' => ['nullable', 'boolean'],
         ]);
 
+        if (array_key_exists('branch_id', $validated)) {
+            $validated['branch_id'] = $this->branchScope->resolveBranchIdForWrite($actor, $validated['branch_id']);
+        }
+
         $updated = $this->invoiceService->updateDraft($invoice, $validated);
 
         return ApiResponse::success(['invoice' => $this->formatDetailedInvoice($updated)], 'Invoice draft updated.');
     }
 
-    public function destroy(Invoice $invoice): JsonResponse
+    public function destroy(Request $request, Invoice $invoice): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $invoice->branch_id);
+
         $this->invoiceService->deleteDraft($invoice);
 
         return ApiResponse::success(null, 'Invoice draft deleted.');
@@ -179,6 +205,7 @@ class InvoiceController extends Controller
     {
         /** @var User $actor */
         $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $invoice->branch_id);
 
         $posted = $this->invoiceService->post($invoice, $actor, $request);
 
@@ -194,6 +221,7 @@ class InvoiceController extends Controller
         $tenant = $this->tenantContext->tenant();
         /** @var User $actor */
         $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $invoice->branch_id);
 
         $validated = $request->validate([
             'issue_date' => ['nullable', 'date'],

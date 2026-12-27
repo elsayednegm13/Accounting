@@ -22,6 +22,7 @@ class TenantProvisioningService
         private readonly AuditLogger $auditLogger,
         private readonly TenantRbacService $rbacService,
         private readonly AccountingBootstrapService $accountingBootstrap,
+        private readonly TenantFeatureService $featureService,
     ) {}
 
     /**
@@ -38,9 +39,27 @@ class TenantProvisioningService
                 ? Plan::query()->findOrFail($data['plan_id'])
                 : null;
 
+            $deploymentPreset = isset($data['deployment_preset']) && in_array((string) $data['deployment_preset'], TenantFeatureService::VALID_PRESETS, true)
+                ? (string) $data['deployment_preset']
+                : ($plan?->preset_type ?: TenantFeatureService::PRESET_FULL_SUITE);
+
+            $applyPresetDefaults = (bool) ($data['apply_preset_defaults'] ?? false);
             $planFeatures = is_array($plan?->features) ? $plan->features : Plan::DEFAULT_FEATURES;
             $overrideFeatures = is_array($data['features'] ?? null) ? $data['features'] : [];
             $mergedFeatures = array_merge($planFeatures, $overrideFeatures);
+
+            $featureOverrides = is_array($data['feature_overrides'] ?? null)
+                ? $this->featureService->normalizeFeatureOverrides($data['feature_overrides'])
+                : [];
+
+            if ($applyPresetDefaults && $deploymentPreset !== TenantFeatureService::PRESET_CUSTOM) {
+                $presetDefaults = $this->featureService->presetFeatures($deploymentPreset);
+                $featureOverrides = array_merge($presetDefaults, $featureOverrides);
+            }
+
+            $quotaOverrides = is_array($data['quota_overrides'] ?? null)
+                ? $this->featureService->normalizeQuotaOverrides($data['quota_overrides'])
+                : [];
 
             $status = (string) ($data['status'] ?? Tenant::STATUS_TRIAL);
             $trialDays = (int) ($data['trial_days'] ?? $plan?->trial_days ?? 14);
@@ -57,6 +76,7 @@ class TenantProvisioningService
                     : null,
                 'status' => $status,
                 'plan_id' => $plan?->id,
+                'deployment_preset' => $deploymentPreset,
                 'trial_ends_at' => $trialEndsAt,
                 'subscription_ends_at' => $data['subscription_ends_at'] ?? null,
                 'locale' => (string) ($data['locale'] ?? 'ar'),
@@ -64,6 +84,8 @@ class TenantProvisioningService
                 'timezone' => (string) ($data['timezone'] ?? 'Asia/Riyadh'),
                 'settings' => is_array($data['settings'] ?? null) ? $data['settings'] : [],
                 'features' => $mergedFeatures,
+                'feature_overrides' => $featureOverrides,
+                'quota_overrides' => $quotaOverrides,
                 'branding' => is_array($data['branding'] ?? null) ? $data['branding'] : [],
             ]);
 

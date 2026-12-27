@@ -1,5 +1,12 @@
 import * as React from 'react';
-import { AlertTriangle, Building2, CheckCircle2, Plus, Settings2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  Building2,
+  CheckCircle2,
+  Plus,
+  SlidersHorizontal,
+  Sparkles,
+} from 'lucide-react';
 import { getTenantStatusLabel } from '@accounting/shared';
 import {
   Badge,
@@ -34,10 +41,13 @@ import {
 } from '@accounting/ui';
 import {
   ApiError,
+  DEPLOYMENT_PRESETS,
   getBaseDomain,
+  getDeploymentPresetLabel,
   superAdminApi,
   TENANT_FEATURE_KEYS,
   validateTenantSlug,
+  type DeploymentPresetKey,
   type PaginationMeta,
   type PlanRecord,
   type TenantRecord,
@@ -45,6 +55,20 @@ import {
 } from '../lib/api';
 
 const STATUS_OPTIONS: TenantStatus[] = ['trial', 'active', 'grace', 'readonly', 'suspended'];
+
+function buildInitialFeatureMap(source?: Record<string, boolean>): Record<string, boolean> {
+  return {
+    accounting_suite: source?.accounting_suite ?? source?.accounting_core ?? true,
+    invoicing_suite: source?.invoicing_suite ?? true,
+    purchasing_suite: source?.purchasing_suite ?? true,
+    inventory: Boolean(source?.inventory),
+    pos_retail: Boolean(source?.pos_retail),
+    pos_fnb: Boolean(source?.pos_fnb),
+    custom_print_templates: Boolean(source?.custom_print_templates),
+    excel_io: Boolean(source?.excel_io),
+    internal_chat: source?.internal_chat ?? source?.chat ?? true,
+  };
+}
 
 export function TenantsPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
@@ -67,30 +91,47 @@ export function TenantsPage(): React.JSX.Element {
     slug: '',
     plan_id: '',
     status: 'trial' as TenantStatus,
+    deployment_preset: 'full_suite' as DeploymentPresetKey,
     locale: 'ar',
     currency: 'SAR',
     admin_name: '',
     admin_email: '',
     admin_password: '',
-    features: {
-      accounting_core: true,
+    features: buildInitialFeatureMap({
+      accounting_suite: true,
+      invoicing_suite: true,
+      purchasing_suite: true,
+      inventory: false,
       pos_retail: false,
       pos_fnb: false,
-      inventory: false,
       internal_chat: true,
       custom_print_templates: true,
       excel_io: true,
-    } as Record<string, boolean>,
+    }),
   });
 
-  // Manage Tenant Sheet state
+  // Customize & Manage Tenant Sheet state
   const [editingTenant, setEditingTenant] = React.useState<TenantRecord | null>(null);
   const [savingEdit, setSavingEdit] = React.useState(false);
   const [editState, setEditState] = React.useState<{
     status: TenantStatus;
     plan_id: string;
-    features: Record<string, boolean>;
-  }>({ status: 'active', plan_id: '', features: {} });
+    deployment_preset: DeploymentPresetKey;
+    feature_overrides: Record<string, boolean>;
+    quota_max_users: string;
+    quota_max_branches: string;
+    quota_max_registers: string;
+    quota_storage_mb: string;
+  }>({
+    status: 'active',
+    plan_id: '',
+    deployment_preset: 'full_suite',
+    feature_overrides: buildInitialFeatureMap(),
+    quota_max_users: '',
+    quota_max_branches: '',
+    quota_max_registers: '',
+    quota_storage_mb: '',
+  });
 
   const loadAll = React.useCallback(async (): Promise<void> => {
     setLoading(true);
@@ -124,7 +165,17 @@ export function TenantsPage(): React.JSX.Element {
     setForm((prev) => ({
       ...prev,
       plan_id: planId,
-      features: selected?.features ? { ...prev.features, ...selected.features } : prev.features,
+      deployment_preset: selected?.preset_type ?? prev.deployment_preset,
+      features: selected?.features ? buildInitialFeatureMap(selected.features) : prev.features,
+    }));
+  };
+
+  const handleCreatePresetSelect = (presetKey: DeploymentPresetKey): void => {
+    const preset = DEPLOYMENT_PRESETS.find((p) => p.key === presetKey);
+    setForm((prev) => ({
+      ...prev,
+      deployment_preset: presetKey,
+      features: preset?.features ? { ...preset.features } : prev.features,
     }));
   };
 
@@ -145,6 +196,7 @@ export function TenantsPage(): React.JSX.Element {
         ...form,
         slug: slugCheck.normalized,
         plan_id: form.plan_id || null,
+        feature_overrides: form.features,
       });
       notify.success(isAr ? 'تم تأسيس الشركة وإرسال بريد الترحيب بنجاح' : 'Tenant provisioned and welcome email queued');
       setCreateOpen(false);
@@ -165,24 +217,85 @@ export function TenantsPage(): React.JSX.Element {
   };
 
   const openManageDrawer = (tenant: TenantRecord): void => {
+    const effective = tenant.effective_features ?? tenant.features;
+    const qo = tenant.quota_overrides ?? {};
     setEditingTenant(tenant);
     setEditState({
       status: tenant.status,
       plan_id: tenant.plan_id ?? '',
-      features: { ...tenant.features },
+      deployment_preset: tenant.deployment_preset ?? 'full_suite',
+      feature_overrides: buildInitialFeatureMap(effective),
+      quota_max_users: qo.max_users !== undefined ? String(qo.max_users) : '',
+      quota_max_branches: qo.max_branches !== undefined ? String(qo.max_branches) : '',
+      quota_max_registers: qo.max_registers !== undefined ? String(qo.max_registers) : '',
+      quota_storage_mb:
+        qo.storage_limit_mb !== undefined
+          ? String(qo.storage_limit_mb)
+          : qo.max_storage_mb !== undefined
+            ? String(qo.max_storage_mb)
+            : '',
     });
+  };
+
+  const handleEditPresetSelect = (presetKey: DeploymentPresetKey): void => {
+    const preset = DEPLOYMENT_PRESETS.find((p) => p.key === presetKey);
+    setEditState((prev) => ({
+      ...prev,
+      deployment_preset: presetKey,
+      feature_overrides: preset?.features ? { ...preset.features } : prev.feature_overrides,
+    }));
+  };
+
+  const handleToggleEditFeature = (key: string, checked: boolean): void => {
+    setEditState((prev) => ({
+      ...prev,
+      feature_overrides: {
+        ...prev.feature_overrides,
+        [key]: checked,
+      },
+    }));
   };
 
   const handleSaveEdit = async (): Promise<void> => {
     if (!editingTenant) return;
     setSavingEdit(true);
     try {
-      await superAdminApi.updateTenant(editingTenant.id, {
-        status: editState.status,
-        plan_id: editState.plan_id || null,
-        features: editState.features,
+      const statusOrPlanChanged =
+        editState.status !== editingTenant.status ||
+        (editState.plan_id || null) !== (editingTenant.plan_id || null);
+
+      if (statusOrPlanChanged) {
+        await superAdminApi.updateTenant(editingTenant.id, {
+          status: editState.status,
+          plan_id: editState.plan_id || null,
+        });
+      }
+
+      const quotaOverrides: Record<string, number | null> = {};
+      if (editState.quota_max_users.trim() !== '') {
+        quotaOverrides.max_users = Number(editState.quota_max_users);
+      }
+      if (editState.quota_max_branches.trim() !== '') {
+        quotaOverrides.max_branches = Number(editState.quota_max_branches);
+      }
+      if (editState.quota_max_registers.trim() !== '') {
+        quotaOverrides.max_registers = Number(editState.quota_max_registers);
+      }
+      if (editState.quota_storage_mb.trim() !== '') {
+        quotaOverrides.storage_limit_mb = Number(editState.quota_storage_mb);
+      }
+
+      await superAdminApi.updateTenantCustomization(editingTenant.id, {
+        deployment_preset: editState.deployment_preset,
+        feature_overrides: editState.feature_overrides,
+        quota_overrides: quotaOverrides,
       });
-      notify.success(isAr ? 'تم تحديث بيانات الشركة وتفعيل التغييرات فوراً' : 'Tenant updated successfully');
+
+      notify.success(
+        isAr
+          ? 'تم حفظ تخصيص الوحدات والحدود وتفعيله فوراً للشركة'
+          : 'Tenant module & quota customization saved and activated immediately'
+      );
       setEditingTenant(null);
       await loadAll();
     } catch (err) {
@@ -210,6 +323,15 @@ export function TenantsPage(): React.JSX.Element {
       accessor: (row) => (isAr ? row.plan?.name_ar : row.plan?.name_en) ?? '-',
     },
     {
+      key: 'deployment_preset',
+      header: isAr ? 'وضع التشغيل' : 'Deployment Mode',
+      cell: (row) => (
+        <Badge variant={row.is_pos_only ? 'info' : 'brand'} className="text-[11px]">
+          {getDeploymentPresetLabel(row.deployment_preset, isAr)}
+        </Badge>
+      ),
+    },
+    {
       key: 'status',
       header: isAr ? 'الحالة' : 'Status',
       sortable: true,
@@ -234,7 +356,8 @@ export function TenantsPage(): React.JSX.Element {
       key: 'features',
       header: isAr ? 'الوحدات المفعلة' : 'Enabled Modules',
       cell: (row) => {
-        const enabled = TENANT_FEATURE_KEYS.filter((f) => Boolean(row.features?.[f.key]));
+        const effective = row.effective_features ?? row.features ?? {};
+        const enabled = TENANT_FEATURE_KEYS.filter((f) => Boolean(effective[f.key]));
         return (
           <div className="flex flex-wrap gap-1">
             {enabled.slice(0, 3).map((f) => (
@@ -255,13 +378,22 @@ export function TenantsPage(): React.JSX.Element {
       key: 'actions',
       header: isAr ? 'إدارة' : 'Manage',
       cell: (row) => (
-        <Button variant="outline" size="sm" onClick={() => openManageDrawer(row)}>
-          <Settings2 className="h-3.5 w-3.5" />
-          {isAr ? 'تخصيص' : 'Configure'}
+        <Button
+          variant="outline"
+          size="sm"
+          data-testid={`customize-tenant-${row.slug}`}
+          onClick={() => openManageDrawer(row)}
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5" />
+          {isAr ? 'تخصيص الوحدات والحدود' : 'Customize Modules'}
         </Button>
       ),
     },
   ];
+
+  const inheritedPlan = editingTenant
+    ? plans.find((p) => p.id === (editState.plan_id || editingTenant.plan_id))
+    : undefined;
 
   return (
     <div>
@@ -269,8 +401,8 @@ export function TenantsPage(): React.JSX.Element {
         title={isAr ? 'إدارة الشركات المشتركة' : 'Tenants Management'}
         subtitle={
           isAr
-            ? 'تأسيس الشركات الجديدة، التحكم بحالة الاشتراك ودورة الحياة، وتخصيص وحدات نقاط البيع والمخزون.'
-            : 'Provision companies, manage tenant lifecycle states, and override modular features.'
+            ? 'تأسيس الشركات الجديدة، التحكم بحالة الاشتراك، وتخصيص الوحدات وحدود الاستخدام لكل شركة منفرداً.'
+            : 'Provision companies, manage lifecycle states, and customize per-tenant modules and quotas.'
         }
         actions={
           <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
@@ -352,7 +484,7 @@ export function TenantsPage(): React.JSX.Element {
         />
       </SectionCard>
 
-      {/* Provision New Tenant Dialog (Flex-Scroll Compliant) */}
+      {/* Provision New Tenant Dialog */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent size="lg">
           <DialogHeader>
@@ -362,8 +494,8 @@ export function TenantsPage(): React.JSX.Element {
             </DialogTitle>
             <DialogDescription>
               {isAr
-                ? 'ينشئ الشركة ومديرها الأول ببيئة معزولة بالكامل مع فحص النطاقات المحجوزة وإرسال بريد الترحيب.'
-                : 'Creates the tenant and initial admin user in an isolated workspace with reserved-address checks.'}
+                ? 'ينشئ الشركة ومديرها الأول ببيئة معزولة بالكامل مع اختيار القالب السريع والوحدات.'
+                : 'Creates the tenant and initial admin user in an isolated workspace with preset modules.'}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={(e) => void handleCreateTenant(e)} className="flex min-h-0 flex-1 flex-col">
@@ -421,7 +553,7 @@ export function TenantsPage(): React.JSX.Element {
                   </div>
                 </GridItem>
 
-                <GridItem colSpan={12} mdColSpan={6}>
+                <GridItem colSpan={12} mdColSpan={4}>
                   <FormField htmlFor="t-plan" label={isAr ? 'الباقة' : 'Subscription Plan'}>
                     <StyledSelect
                       id="t-plan"
@@ -438,7 +570,23 @@ export function TenantsPage(): React.JSX.Element {
                   </FormField>
                 </GridItem>
 
-                <GridItem colSpan={12} mdColSpan={6}>
+                <GridItem colSpan={12} mdColSpan={4}>
+                  <FormField htmlFor="t-preset" label={isAr ? 'قالب التشغيل السريع' : 'Deployment Preset'}>
+                    <StyledSelect
+                      id="t-preset"
+                      value={form.deployment_preset}
+                      onChange={(e) => handleCreatePresetSelect(e.target.value as DeploymentPresetKey)}
+                    >
+                      {DEPLOYMENT_PRESETS.map((pr) => (
+                        <option key={pr.key} value={pr.key}>
+                          {isAr ? pr.labelAr : pr.labelEn}
+                        </option>
+                      ))}
+                    </StyledSelect>
+                  </FormField>
+                </GridItem>
+
+                <GridItem colSpan={12} mdColSpan={4}>
                   <FormField htmlFor="t-status" label={isAr ? 'الحالة الابتدائية' : 'Initial Status'}>
                     <StyledSelect
                       id="t-status"
@@ -506,6 +654,7 @@ export function TenantsPage(): React.JSX.Element {
                           onCheckedChange={(checked) =>
                             setForm((p) => ({
                               ...p,
+                              deployment_preset: 'custom',
                               features: { ...p.features, [feat.key]: checked },
                             }))
                           }
@@ -528,72 +677,181 @@ export function TenantsPage(): React.JSX.Element {
         </DialogContent>
       </Dialog>
 
-      {/* Manage Tenant Drawer (Sheet) */}
+      {/* Per-Tenant Modular Customization & Quotas Drawer (Sheet size="xl") */}
       <Sheet open={Boolean(editingTenant)} onOpenChange={(open) => !open && setEditingTenant(null)}>
         <SheetContent side="end" size="xl">
           <SheetHeader>
-            <SheetTitle>{editingTenant?.name}</SheetTitle>
+            <SheetTitle className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-brand-primary" />
+              {editingTenant?.name}
+            </SheetTitle>
             <SheetDescription dir="ltr">
               https://{editingTenant?.slug}.{baseDomain}
             </SheetDescription>
           </SheetHeader>
-          <SheetBody>
-            <FormField htmlFor="edit-status" label={isAr ? 'حالة الاشتراك' : 'Lifecycle Status'}>
-              <StyledSelect
-                id="edit-status"
-                value={editState.status}
-                onChange={(e) =>
-                  setEditState((prev) => ({ ...prev, status: e.target.value as TenantStatus }))
-                }
-              >
-                {STATUS_OPTIONS.map((st) => (
-                  <option key={st} value={st}>
-                    {getTenantStatusLabel(st, isAr ? 'ar' : 'en')}
-                  </option>
-                ))}
-              </StyledSelect>
-            </FormField>
+          <SheetBody className="space-y-6">
+            {/* Lifecycle Status & Base Plan */}
+            <Grid cols={12} gap="md">
+              <GridItem colSpan={12} smColSpan={6}>
+                <FormField htmlFor="edit-status" label={isAr ? 'حالة الاشتراك' : 'Lifecycle Status'}>
+                  <StyledSelect
+                    id="edit-status"
+                    value={editState.status}
+                    onChange={(e) =>
+                      setEditState((prev) => ({ ...prev, status: e.target.value as TenantStatus }))
+                    }
+                  >
+                    {STATUS_OPTIONS.map((st) => (
+                      <option key={st} value={st}>
+                        {getTenantStatusLabel(st, isAr ? 'ar' : 'en')}
+                      </option>
+                    ))}
+                  </StyledSelect>
+                </FormField>
+              </GridItem>
 
-            <FormField htmlFor="edit-plan" label={isAr ? 'الباقة المرتبطة' : 'Assigned Plan'}>
-              <StyledSelect
-                id="edit-plan"
-                value={editState.plan_id}
-                onChange={(e) => setEditState((prev) => ({ ...prev, plan_id: e.target.value }))}
-              >
-                <option value="">{isAr ? 'بدون باقة' : 'No plan'}</option>
-                {plans.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {isAr ? p.name_ar : p.name_en}
-                  </option>
-                ))}
-              </StyledSelect>
-            </FormField>
+              <GridItem colSpan={12} smColSpan={6}>
+                <FormField htmlFor="edit-plan" label={isAr ? 'الباقة المرتبطة' : 'Assigned Plan'}>
+                  <StyledSelect
+                    id="edit-plan"
+                    value={editState.plan_id}
+                    onChange={(e) => setEditState((prev) => ({ ...prev, plan_id: e.target.value }))}
+                  >
+                    <option value="">{isAr ? 'بدون باقة' : 'No plan'}</option>
+                    {plans.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {isAr ? p.name_ar : p.name_en}
+                      </option>
+                    ))}
+                  </StyledSelect>
+                </FormField>
+              </GridItem>
+            </Grid>
 
-            <div className="space-y-2.5">
-              <Label>{isAr ? 'تخصيص الوحدات المفعّلة' : 'Module Overrides'}</Label>
-              <div className="flex flex-col gap-2.5">
+            {/* Quick Turnkey Deployment Preset Selector */}
+            <div className="space-y-2.5 text-start">
+              <Label>{isAr ? 'اختر قالب التشغيل السريع بضغطة زر' : 'One-Click Deployment Preset'}</Label>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {DEPLOYMENT_PRESETS.map((preset) => {
+                  const selected = editState.deployment_preset === preset.key;
+                  return (
+                    <button
+                      key={preset.key}
+                      type="button"
+                      data-testid={`preset-card-${preset.key}`}
+                      onClick={() => handleEditPresetSelect(preset.key)}
+                      className={`rounded-xl border p-3 text-start transition-all cursor-pointer ${
+                        selected
+                          ? 'border-brand-primary bg-brand-primary-soft/50 ring-2 ring-brand-primary/20'
+                          : 'border-edge-subtle bg-surface-card hover:border-edge-strong'
+                      }`}
+                    >
+                      <p className="text-xs font-bold text-ink-primary">
+                        {isAr ? preset.labelAr : preset.labelEn}
+                      </p>
+                      <p className="mt-1 text-[11px] leading-relaxed text-ink-secondary">
+                        {isAr ? preset.descriptionAr : preset.descriptionEn}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Granular Per-Tenant Module Overrides */}
+            <div className="space-y-2.5 text-start">
+              <Label>{isAr ? 'تشغيل وإيقاف الوحدات منفرداً لهذه الشركة' : 'Per-Tenant Module Overrides'}</Label>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {TENANT_FEATURE_KEYS.map((feat) => (
                   <SwitchCard
                     key={feat.key}
+                    data-testid={`feature-switch-${feat.key}`}
                     title={isAr ? feat.labelAr : feat.labelEn}
-                    checked={Boolean(editState.features[feat.key])}
-                    onCheckedChange={(checked) =>
-                      setEditState((prev) => ({
-                        ...prev,
-                        features: { ...prev.features, [feat.key]: checked },
-                      }))
-                    }
+                    checked={Boolean(editState.feature_overrides[feat.key])}
+                    onCheckedChange={(checked) => handleToggleEditFeature(feat.key, checked)}
                   />
                 ))}
               </div>
+            </div>
+
+            {/* Per-Tenant Quota Overrides */}
+            <div className="space-y-3 rounded-2xl border border-edge-subtle bg-surface-muted/35 p-4 text-start">
+              <div>
+                <p className="text-sm font-bold text-ink-primary">
+                  {isAr ? 'تخصيص الحدود والاستهلاك لهذه الشركة' : 'Per-Tenant Quota Overrides'}
+                </p>
+                <p className="text-xs text-ink-secondary">
+                  {isAr
+                    ? 'اترك الحقل فارغاً لوراثة الحد الافتراضي للباقة المرتبطة.'
+                    : 'Leave blank to inherit the assigned plan default limit.'}
+                </p>
+              </div>
+              <Grid cols={12} gap="sm">
+                <GridItem colSpan={6} smColSpan={3}>
+                  <FormField htmlFor="q-users" label={isAr ? 'أقصى مستخدمين' : 'Max Users'}>
+                    <Input
+                      id="q-users"
+                      type="number"
+                      min="0"
+                      dir="ltr"
+                      value={editState.quota_max_users}
+                      placeholder={String(inheritedPlan?.quotas?.max_users ?? 5)}
+                      onChange={(e) => setEditState((p) => ({ ...p, quota_max_users: e.target.value }))}
+                    />
+                  </FormField>
+                </GridItem>
+                <GridItem colSpan={6} smColSpan={3}>
+                  <FormField htmlFor="q-branches" label={isAr ? 'أقصى فروع' : 'Max Branches'}>
+                    <Input
+                      id="q-branches"
+                      type="number"
+                      min="0"
+                      dir="ltr"
+                      value={editState.quota_max_branches}
+                      placeholder={String(inheritedPlan?.quotas?.max_branches ?? 1)}
+                      onChange={(e) => setEditState((p) => ({ ...p, quota_max_branches: e.target.value }))}
+                    />
+                  </FormField>
+                </GridItem>
+                <GridItem colSpan={6} smColSpan={3}>
+                  <FormField htmlFor="q-registers" label={isAr ? 'أقصى أجهزة كاشير' : 'Max Registers'}>
+                    <Input
+                      id="q-registers"
+                      type="number"
+                      min="0"
+                      dir="ltr"
+                      value={editState.quota_max_registers}
+                      placeholder={String(inheritedPlan?.quotas?.max_registers ?? 1)}
+                      onChange={(e) => setEditState((p) => ({ ...p, quota_max_registers: e.target.value }))}
+                    />
+                  </FormField>
+                </GridItem>
+                <GridItem colSpan={6} smColSpan={3}>
+                  <FormField htmlFor="q-storage" label={isAr ? 'التخزين (ميجابايت)' : 'Storage (MB)'}>
+                    <Input
+                      id="q-storage"
+                      type="number"
+                      min="0"
+                      dir="ltr"
+                      value={editState.quota_storage_mb}
+                      placeholder={String(inheritedPlan?.quotas?.max_storage_mb ?? 2048)}
+                      onChange={(e) => setEditState((p) => ({ ...p, quota_storage_mb: e.target.value }))}
+                    />
+                  </FormField>
+                </GridItem>
+              </Grid>
             </div>
           </SheetBody>
           <SheetFooter>
             <Button variant="outline" onClick={() => setEditingTenant(null)}>
               {isAr ? 'إلغاء' : 'Cancel'}
             </Button>
-            <Button onClick={() => void handleSaveEdit()} loading={savingEdit}>
-              {isAr ? 'حفظ التغييرات' : 'Save Changes'}
+            <Button
+              data-testid="save-tenant-customization"
+              onClick={() => void handleSaveEdit()}
+              loading={savingEdit}
+            >
+              {isAr ? 'حفظ التخصيص وتفعيله' : 'Save & Apply Customization'}
             </Button>
           </SheetFooter>
         </SheetContent>

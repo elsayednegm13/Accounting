@@ -8,6 +8,7 @@ use App\Models\PosCashMovement;
 use App\Models\PosSession;
 use App\Models\User;
 use App\Services\Pos\PosCashMovementService;
+use App\Services\Tenancy\BranchScopeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -16,10 +17,15 @@ class PosCashMovementController extends Controller
 {
     public function __construct(
         private readonly PosCashMovementService $cashMovementService,
+        private readonly BranchScopeService $branchScope,
     ) {}
 
-    public function index(PosSession $session): JsonResponse
+    public function index(Request $request, PosSession $session): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $session->branch_id);
+
         $movements = PosCashMovement::query()
             ->where('session_id', $session->id)
             ->with([
@@ -42,6 +48,7 @@ class PosCashMovementController extends Controller
     {
         /** @var User $actor */
         $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $session->branch_id);
 
         $validated = $request->validate([
             'movement_type' => ['required', 'string', Rule::in(PosCashMovement::VALID_TYPES)],

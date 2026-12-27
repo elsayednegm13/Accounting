@@ -13,6 +13,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Inventory\ProductVariantAndBundleService;
 use App\Services\Operations\InventoryService;
+use App\Services\Tenancy\BranchScopeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -23,22 +24,24 @@ class InventoryOverviewController extends Controller
         private readonly TenantContext $tenantContext,
         private readonly InventoryService $inventoryService,
         private readonly ProductVariantAndBundleService $variantBundleService,
+        private readonly BranchScopeService $branchScope,
     ) {}
 
     public function overview(Request $request): JsonResponse
     {
         /** @var Tenant $tenant */
         $tenant = $this->tenantContext->tenant();
-        $branchId = $request->filled('branch_id') ? (string) $request->query('branch_id') : null;
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $requestedBranchId = $request->filled('branch_id') ? (string) $request->query('branch_id') : null;
+        $scope = $this->branchScope->resolveReportBranchFilter($actor, $requestedBranchId);
         $days = max(1, min(365, (int) $request->query('days', (int) data_get($tenant->settings, 'default_expiry_alert_days', 60))));
 
-        $alerts = $this->inventoryService->getExpiryAndLowStockAlerts($branchId, $days);
-        $inTransitCount = StockTransfer::query()
-            ->where('status', StockTransfer::STATUS_IN_TRANSIT)
-            ->when($branchId !== null, static fn ($q) => $q->where(static function ($sub) use ($branchId): void {
-                $sub->where('from_branch_id', $branchId)->orWhere('to_branch_id', $branchId);
-            }))
-            ->count();
+        $alerts = $this->inventoryService->getExpiryAndLowStockAlerts($scope['branch_id'], $days, $scope['allowed_branch_ids']);
+        $transfersQuery = StockTransfer::query()
+            ->where('status', StockTransfer::STATUS_IN_TRANSIT);
+        $this->branchScope->scopeTransferQuery($transfersQuery, $actor, $requestedBranchId);
+        $inTransitCount = $transfersQuery->count();
 
         $alerts['summary']['in_transit_transfers_count'] = $inTransitCount;
         $alerts['summary']['currency'] = $tenant->currency ?: 'SAR';
@@ -48,6 +51,9 @@ class InventoryOverviewController extends Controller
 
     public function branchStocks(Request $request): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+
         $query = BranchItemStock::query()
             ->with([
                 'branch:id,code,name_ar,name_en',
@@ -55,9 +61,7 @@ class InventoryOverviewController extends Controller
             ])
             ->orderByDesc('updated_at');
 
-        if ($request->filled('branch_id')) {
-            $query->where('branch_id', (string) $request->query('branch_id'));
-        }
+        $this->branchScope->scopeQuery($query, $actor, 'branch_id', $request->query('branch_id'));
         if ($request->filled('item_id')) {
             $query->where('item_id', (string) $request->query('item_id'));
         }
@@ -86,6 +90,9 @@ class InventoryOverviewController extends Controller
 
     public function listBatches(Request $request): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+
         $query = ItemBatch::query()
             ->with([
                 'branch:id,code,name_ar,name_en',
@@ -94,9 +101,7 @@ class InventoryOverviewController extends Controller
             ->orderByRaw('expiry_date ASC NULLS LAST')
             ->orderByDesc('created_at');
 
-        if ($request->filled('branch_id')) {
-            $query->where('branch_id', (string) $request->query('branch_id'));
-        }
+        $this->branchScope->scopeQuery($query, $actor, 'branch_id', $request->query('branch_id'));
         if ($request->filled('item_id')) {
             $query->where('item_id', (string) $request->query('item_id'));
         }
@@ -131,6 +136,8 @@ class InventoryOverviewController extends Controller
             'unit_cost' => ['required', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
+
+        $validated['branch_id'] = $this->branchScope->resolveBranchIdForWrite($actor, $validated['branch_id'] ?? null);
 
         /** @var Item|null $item */
         $item = Item::query()->whereKey($validated['item_id'])->first();
@@ -208,6 +215,8 @@ class InventoryOverviewController extends Controller
             'variants.*.cost_price' => ['nullable', 'numeric', 'min:0'],
             'variants.*.opening_stock' => ['nullable', 'numeric', 'min:0'],
         ]);
+
+        $validated['branch_id'] = $this->branchScope->resolveBranchIdForWrite($actor, $validated['branch_id'] ?? null);
 
         $res = $this->variantBundleService->createVariableProductWithMatrix($validated, $actor, $request);
 

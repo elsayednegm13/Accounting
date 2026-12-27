@@ -76,7 +76,7 @@ export function ExpensesPage(): React.JSX.Element {
   const isAr = direction === 'rtl';
   const appLocale = normalizeAppLocale(direction);
   const locale = isAr ? 'ar-SA' : 'en-US';
-  const { bootstrap, hasPermission, hasFeature, isReadOnly } = useTenantAuth();
+  const { bootstrap, activeBranchFilter, hasPermission, hasFeature, isReadOnly } = useTenantAuth();
   const currency = asGccCurrency(bootstrap?.tenant.currency);
 
   const canManage = hasPermission('operations.expenses.manage') && !isReadOnly;
@@ -121,14 +121,14 @@ export function ExpensesPage(): React.JSX.Element {
     setLoading(true);
     try {
       const [expRes, suppRes] = await Promise.all([
-        tenantApi.listExpenses({ page, per_page: perPage }),
+        tenantApi.listExpenses({ branch_id: activeBranchFilter, page, per_page: perPage }),
         tenantApi.listContacts({ type: 'supplier' }),
       ]);
       setExpenses(expRes.expenses);
       setMeta(expRes.meta ?? null);
       setSuppliers(suppRes.contacts);
 
-      if (hasPermission('accounting.view') && hasFeature('accounting_core')) {
+      if (hasPermission('accounting.view') && hasFeature('accounting_suite')) {
         const [accRes, trRes, partRes, ccRes] = await Promise.all([
           tenantApi.listAccounts({ postable_only: true }).catch(() => ({ accounts: [] })),
           tenantApi.listTreasuries().catch(() => ({ treasuries: [] })),
@@ -155,7 +155,7 @@ export function ExpensesPage(): React.JSX.Element {
     } finally {
       setLoading(false);
     }
-  }, [page, perPage, hasFeature, hasPermission, isAr]);
+  }, [activeBranchFilter, page, perPage, hasFeature, hasPermission, isAr]);
 
   React.useEffect(() => {
     void loadAll();
@@ -201,6 +201,7 @@ export function ExpensesPage(): React.JSX.Element {
     setSaving(true);
     try {
       const res = await tenantApi.createExpense({
+        ...(activeBranchFilter ? { branch_id: activeBranchFilter } : {}),
         contact_id: contactId || null,
         ...(costCenterId ? { cost_center_id: costCenterId } : {}),
         expense_type: expenseType,

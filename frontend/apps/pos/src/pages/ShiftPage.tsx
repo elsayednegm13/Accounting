@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChefHat, LogOut, Play, RefreshCw, Wifi, WifiOff } from 'lucide-react';
+import { Building2, ChefHat, LogOut, Play, RefreshCw, Wifi, WifiOff } from 'lucide-react';
 import { getPosRegisterModeLabel } from '@accounting/shared';
 import {
   Badge,
@@ -81,6 +81,15 @@ export function ShiftPage(): React.JSX.Element {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {bootstrap?.user.branch_access_mode === 'assigned' &&
+              (bootstrap.user.allowed_branches?.length ?? 0) > 0 && (
+                <Badge variant="brand" data-testid="pos-branch-scope-badge">
+                  <Building2 className="me-1 h-3.5 w-3.5" />
+                  {bootstrap.user.allowed_branches!
+                    .map((b) => (isAr ? b.name_ar : b.name_en))
+                    .join(' · ')}
+                </Badge>
+              )}
             <Badge variant={isOnline ? 'success' : 'warning'}>
               {isOnline ? <Wifi className="me-1 h-3.5 w-3.5" /> : <WifiOff className="me-1 h-3.5 w-3.5" />}
               {isOnline ? (isAr ? 'متصل' : 'Online') : isAr ? 'غير متصل' : 'Offline'}

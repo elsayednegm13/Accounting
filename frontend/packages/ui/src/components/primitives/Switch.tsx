@@ -60,7 +60,8 @@ export const Switch = React.forwardRef<HTMLButtonElement, SwitchProps>(
 
 Switch.displayName = 'Switch';
 
-export interface SwitchCardProps {
+export interface SwitchCardProps
+  extends Omit<React.HTMLAttributes<HTMLDivElement>, 'title' | 'onClick'> {
   title: React.ReactNode;
   description?: React.ReactNode;
   icon?: React.ReactNode;
@@ -83,12 +84,14 @@ export function SwitchCard({
   disabled = false,
   id,
   className,
+  ...props
 }: SwitchCardProps): React.JSX.Element {
   const autoId = React.useId();
   const switchId = id ?? autoId;
 
   return (
     <div
+      {...props}
       onClick={() => {
         if (!disabled) {
           onCheckedChange(!checked);

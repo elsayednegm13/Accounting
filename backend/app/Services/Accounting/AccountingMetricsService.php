@@ -41,20 +41,37 @@ class AccountingMetricsService
      * Compute real-time Startup/Founder liquidity, Burn Rate, Runway, Treasury balances,
      * Partner Current Account balances, and Period status (cached in Redis per tenant).
      *
+     * @param  list<string>|null  $allowedBranchIds
      * @return array<string, mixed>
      */
-    public function getDashboardMetrics(Tenant $tenant): array
+    public function getDashboardMetrics(Tenant $tenant, ?string $branchId = null, ?array $allowedBranchIds = null): array
     {
-        return Cache::remember($this->cacheKey($tenant->id), self::CACHE_TTL_SECONDS, function () use ($tenant): array {
-            $accountTotals = $this->getPostedAccountTotalsMap();
+        $hasBranchScope = ($branchId !== null && $branchId !== '') || $allowedBranchIds !== null;
+        $cacheKey = $hasBranchScope
+            ? $this->cacheKey($tenant->id).':v'.$this->getReportCacheVersion($tenant->id).':'.md5(json_encode([$branchId, $allowedBranchIds]) ?: '')
+            : $this->cacheKey($tenant->id);
+
+        return Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, function () use ($tenant, $branchId, $allowedBranchIds): array {
+            $accountTotals = $this->getPostedAccountTotalsMap($branchId, $allowedBranchIds);
 
             // 1. Treasury accounts & total liquidity (cash + bank + mada_wallet)
-            $treasuries = TreasuryAccount::query()
+            $treasuryQuery = TreasuryAccount::query()
                 ->with(['account:id,code,name_ar,name_en,normal_balance', 'branch:id,code,name_ar,name_en'])
                 ->where('is_active', true)
                 ->orderByDesc('is_default')
-                ->orderBy('name_ar')
-                ->get();
+                ->orderBy('name_ar');
+
+            if ($branchId !== null && $branchId !== '') {
+                $treasuryQuery->where('branch_id', $branchId);
+            } elseif ($allowedBranchIds !== null) {
+                if ($allowedBranchIds === []) {
+                    $treasuryQuery->whereRaw('1 = 0');
+                } else {
+                    $treasuryQuery->whereIn('branch_id', $allowedBranchIds);
+                }
+            }
+
+            $treasuries = $treasuryQuery->get();
 
             $totalLiquidity = '0.0000';
             $treasuryList = [];
@@ -102,18 +119,20 @@ class AccountingMetricsService
             $monthStart = now()->startOfMonth()->toDateString();
             $monthEnd = now()->endOfMonth()->toDateString();
 
-            $currentMonthTotals = $this->getTypeTotalsBetween($monthStart, $monthEnd);
+            $currentMonthTotals = $this->getTypeTotalsBetween($monthStart, $monthEnd, $branchId, $allowedBranchIds);
             $monthRevenue = $currentMonthTotals['revenue'];
             $monthExpense = $currentMonthTotals['expense'];
 
             $burnStart = now()->subMonths(2)->startOfMonth()->toDateString();
-            $monthlyExpenses = DB::connection('pgsql')
+            $monthlyExpensesQuery = DB::connection('pgsql')
                 ->table('journal_entry_lines as jel')
                 ->join('journal_entries as je', 'je.id', '=', 'jel.journal_entry_id')
                 ->join('accounts as acc', 'acc.id', '=', 'jel.account_id')
                 ->whereIn('je.status', ['posted', 'reversed'])
                 ->where('acc.type', 'expense')
-                ->whereBetween('je.entry_date', [$burnStart, $monthEnd])
+                ->whereBetween('je.entry_date', [$burnStart, $monthEnd]);
+            $this->applyJournalBranchFilter($monthlyExpensesQuery, $branchId, $allowedBranchIds);
+            $monthlyExpenses = $monthlyExpensesQuery
                 ->selectRaw("to_char(je.entry_date, 'YYYY-MM') as ym, COALESCE(SUM(jel.base_debit - jel.base_credit), 0) as net_expense")
                 ->groupBy('ym')
                 ->get();
@@ -392,14 +411,19 @@ class AccountingMetricsService
     /**
      * Map of account_id => ['debit' => string, 'credit' => string] for posted & reversed entries.
      *
+     * @param  list<string>|null  $allowedBranchIds
      * @return array<string, array{debit: string, credit: string}>
      */
-    public function getPostedAccountTotalsMap(): array
+    public function getPostedAccountTotalsMap(?string $branchId = null, ?array $allowedBranchIds = null): array
     {
-        $rows = DB::connection('pgsql')
+        $query = DB::connection('pgsql')
             ->table('journal_entry_lines as jel')
             ->join('journal_entries as je', 'je.id', '=', 'jel.journal_entry_id')
-            ->whereIn('je.status', ['posted', 'reversed'])
+            ->whereIn('je.status', ['posted', 'reversed']);
+
+        $this->applyJournalBranchFilter($query, $branchId, $allowedBranchIds);
+
+        $rows = $query
             ->selectRaw('jel.account_id, COALESCE(SUM(jel.base_debit), 0) as total_debit, COALESCE(SUM(jel.base_credit), 0) as total_credit')
             ->groupBy('jel.account_id')
             ->get();
@@ -428,17 +452,22 @@ class AccountingMetricsService
     }
 
     /**
+     * @param  list<string>|null  $allowedBranchIds
      * @return array{revenue: string, expense: string}
      */
-    private function getTypeTotalsBetween(string $fromDate, string $toDate): array
+    private function getTypeTotalsBetween(string $fromDate, string $toDate, ?string $branchId = null, ?array $allowedBranchIds = null): array
     {
-        $rows = DB::connection('pgsql')
+        $query = DB::connection('pgsql')
             ->table('journal_entry_lines as jel')
             ->join('journal_entries as je', 'je.id', '=', 'jel.journal_entry_id')
             ->join('accounts as acc', 'acc.id', '=', 'jel.account_id')
             ->whereIn('je.status', ['posted', 'reversed'])
             ->whereIn('acc.type', ['revenue', 'expense'])
-            ->whereBetween('je.entry_date', [$fromDate, $toDate])
+            ->whereBetween('je.entry_date', [$fromDate, $toDate]);
+
+        $this->applyJournalBranchFilter($query, $branchId, $allowedBranchIds);
+
+        $rows = $query
             ->selectRaw('acc.type, COALESCE(SUM(jel.base_debit), 0) as d, COALESCE(SUM(jel.base_credit), 0) as c')
             ->groupBy('acc.type')
             ->get()
@@ -451,5 +480,28 @@ class AccountingMetricsService
             'revenue' => $rev ? bcsub(bcadd((string) $rev->c, '0', 4), bcadd((string) $rev->d, '0', 4), 4) : '0.0000',
             'expense' => $exp ? bcsub(bcadd((string) $exp->d, '0', 4), bcadd((string) $exp->c, '0', 4), 4) : '0.0000',
         ];
+    }
+
+    /**
+     * @param  \Illuminate\Database\Query\Builder  $query
+     * @param  list<string>|null  $allowedBranchIds
+     */
+    private function applyJournalBranchFilter(object $query, ?string $branchId, ?array $allowedBranchIds): void
+    {
+        if ($branchId !== null && $branchId !== '') {
+            $query->whereRaw('COALESCE(jel.branch_id, je.branch_id) = ?', [$branchId]);
+
+            return;
+        }
+
+        if ($allowedBranchIds !== null) {
+            if ($allowedBranchIds === []) {
+                $query->whereRaw('1 = 0');
+
+                return;
+            }
+            $placeholders = implode(', ', array_fill(0, count($allowedBranchIds), '?'));
+            $query->whereRaw("COALESCE(jel.branch_id, je.branch_id) IN ({$placeholders})", $allowedBranchIds);
+        }
     }
 }

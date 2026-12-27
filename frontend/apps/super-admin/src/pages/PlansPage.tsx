@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
   FinancialAmount,
+  FormField,
   Grid,
   GridItem,
   Input,
@@ -18,14 +19,24 @@ import {
   notify,
   PageHeader,
   SectionCard,
+  StyledSelect,
   SwitchCard,
   Textarea,
   useAccountingUi,
 } from '@accounting/ui';
-import { ApiError, superAdminApi, TENANT_FEATURE_KEYS, type PlanRecord } from '../lib/api';
+import {
+  ApiError,
+  DEPLOYMENT_PRESETS,
+  getDeploymentPresetLabel,
+  superAdminApi,
+  TENANT_FEATURE_KEYS,
+  type DeploymentPresetKey,
+  type PlanRecord,
+} from '../lib/api';
 
 const EMPTY_FORM = {
   code: '',
+  preset_type: 'full_suite' as DeploymentPresetKey,
   name_ar: '',
   name_en: '',
   description_ar: '',
@@ -42,7 +53,9 @@ const EMPTY_FORM = {
   max_registers: '1',
   max_storage_mb: '2048',
   features: {
-    accounting_core: true,
+    accounting_suite: true,
+    invoicing_suite: true,
+    purchasing_suite: true,
     pos_retail: false,
     pos_fnb: false,
     inventory: false,
@@ -90,6 +103,7 @@ export function PlansPage(): React.JSX.Element {
     setEditingId(plan.id);
     setForm({
       code: plan.code,
+      preset_type: plan.preset_type ?? 'full_suite',
       name_ar: plan.name_ar,
       name_en: plan.name_en,
       description_ar: plan.description_ar ?? '',
@@ -105,9 +119,24 @@ export function PlansPage(): React.JSX.Element {
       max_branches: String(plan.quotas?.max_branches ?? 1),
       max_registers: String(plan.quotas?.max_registers ?? 0),
       max_storage_mb: String(plan.quotas?.max_storage_mb ?? 2048),
-      features: { ...EMPTY_FORM.features, ...(plan.features ?? {}) },
+      features: {
+        ...EMPTY_FORM.features,
+        ...(plan.features ?? {}),
+        accounting_suite: plan.features?.accounting_suite ?? plan.features?.accounting_core ?? true,
+        invoicing_suite: plan.features?.invoicing_suite ?? true,
+        purchasing_suite: plan.features?.purchasing_suite ?? true,
+      },
     });
     setDialogOpen(true);
+  };
+
+  const handlePlanPresetChange = (presetKey: DeploymentPresetKey): void => {
+    const preset = DEPLOYMENT_PRESETS.find((p) => p.key === presetKey);
+    setForm((prev) => ({
+      ...prev,
+      preset_type: presetKey,
+      features: preset?.features ? { ...preset.features } : prev.features,
+    }));
   };
 
   const handleSave = async (e: React.FormEvent): Promise<void> => {
@@ -115,6 +144,7 @@ export function PlansPage(): React.JSX.Element {
     setSaving(true);
     const payload = {
       code: form.code,
+      preset_type: form.preset_type,
       name_ar: form.name_ar,
       name_en: form.name_en,
       description_ar: form.description_ar || null,
@@ -212,6 +242,12 @@ export function PlansPage(): React.JSX.Element {
                   {isAr ? plan.description_ar : plan.description_en}
                 </p>
 
+                <div className="flex items-center gap-1.5">
+                  <Badge variant="info" className="text-[11px]">
+                    {getDeploymentPresetLabel(plan.preset_type, isAr)}
+                  </Badge>
+                </div>
+
                 <div className="grid grid-cols-2 gap-2 rounded-brand bg-surface-muted/50 p-2.5 text-xs tabular-nums">
                   <span>{isAr ? 'مستخدمون:' : 'Users:'} <strong>{plan.quotas?.max_users ?? 0}</strong></span>
                   <span>{isAr ? 'فروع:' : 'Branches:'} <strong>{plan.quotas?.max_branches ?? 0}</strong></span>
@@ -263,6 +299,22 @@ export function PlansPage(): React.JSX.Element {
                 <GridItem colSpan={12} mdColSpan={4}>
                   <Label htmlFor="p-en" required className="mb-1">{isAr ? 'الاسم (إنجليزي)' : 'Name (EN)'}</Label>
                   <Input id="p-en" dir="ltr" required value={form.name_en} onChange={(e) => setForm((p) => ({ ...p, name_en: e.target.value }))} />
+                </GridItem>
+
+                <GridItem colSpan={12}>
+                  <FormField htmlFor="p-preset" label={isAr ? 'نوع القالب الافتراضي للباقة' : 'Default Deployment Preset'}>
+                    <StyledSelect
+                      id="p-preset"
+                      value={form.preset_type}
+                      onChange={(e) => handlePlanPresetChange(e.target.value as DeploymentPresetKey)}
+                    >
+                      {DEPLOYMENT_PRESETS.map((pr) => (
+                        <option key={pr.key} value={pr.key}>
+                          {isAr ? pr.labelAr : pr.labelEn}
+                        </option>
+                      ))}
+                    </StyledSelect>
+                  </FormField>
                 </GridItem>
 
                 <GridItem colSpan={12} mdColSpan={6}>

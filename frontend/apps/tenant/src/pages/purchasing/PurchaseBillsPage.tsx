@@ -95,7 +95,7 @@ export function PurchaseBillsPage(): React.JSX.Element {
   const isAr = direction === 'rtl';
   const locale = isAr ? 'ar-SA' : 'en-US';
   const navigate = useNavigate();
-  const { bootstrap, hasPermission, isReadOnly } = useTenantAuth();
+  const { bootstrap, activeBranchFilter, lockedBranchId, hasFeature, hasPermission, isReadOnly } = useTenantAuth();
   const currency = asGccCurrency(bootstrap?.tenant.currency);
   const canManage = hasPermission('purchasing.manage') && !isReadOnly;
   const canPost = hasPermission('purchasing.post') && !isReadOnly;
@@ -141,15 +141,22 @@ export function PurchaseBillsPage(): React.JSX.Element {
       const [billsRes, brRes, contRes, itmRes, trRes, partRes, ccRes] = await Promise.all([
         tenantApi.listPurchaseBills({
           status: statusFilter === 'all' ? undefined : statusFilter,
+          branch_id: activeBranchFilter,
           page,
           per_page: perPage,
         }),
         tenantApi.listBranches().catch(() => ({ branches: [] })),
         tenantApi.listContacts().catch(() => ({ contacts: [] })),
         tenantApi.listItems({ type: 'product' }).catch(() => ({ items: [] })),
-        tenantApi.listTreasuries().catch(() => ({ treasuries: [] })),
-        tenantApi.listPartners().catch(() => ({ partners: [] })),
-        tenantApi.listCostCenters({ is_active: true }).catch(() => ({ cost_centers: [] })),
+        hasFeature('accounting_suite')
+          ? tenantApi.listTreasuries().catch(() => ({ treasuries: [] }))
+          : Promise.resolve({ treasuries: [] }),
+        hasFeature('accounting_suite')
+          ? tenantApi.listPartners().catch(() => ({ partners: [] }))
+          : Promise.resolve({ partners: [] }),
+        hasFeature('accounting_suite')
+          ? tenantApi.listCostCenters({ is_active: true }).catch(() => ({ cost_centers: [] }))
+          : Promise.resolve({ cost_centers: [] }),
       ]);
       setBills(billsRes.bills);
       setMeta(billsRes.meta ?? null);
@@ -159,8 +166,8 @@ export function PurchaseBillsPage(): React.JSX.Element {
       setTreasuries(trRes.treasuries);
       setPartners(partRes.partners);
       setCostCenters(ccRes.cost_centers);
-      const mainBranch = brRes.branches.find((b) => b.is_main) ?? brRes.branches[0];
-      if (mainBranch) setBranchId((prev) => prev || mainBranch.id);
+      const defaultBr = lockedBranchId ?? activeBranchFilter ?? brRes.branches.find((b) => b.is_main)?.id ?? brRes.branches[0]?.id;
+      if (defaultBr) setBranchId(defaultBr);
       if (trRes.treasuries[0]) setTreasuryId((prev) => prev || trRes.treasuries[0]!.id);
       if (partRes.partners[0]) setPartnerId((prev) => prev || partRes.partners[0]!.id);
     } catch (err) {
@@ -168,7 +175,7 @@ export function PurchaseBillsPage(): React.JSX.Element {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, page, perPage, isAr]);
+  }, [activeBranchFilter, hasFeature, lockedBranchId, statusFilter, page, perPage, isAr]);
 
   React.useEffect(() => {
     void loadAll();

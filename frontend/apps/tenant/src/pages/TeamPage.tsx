@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Edit3, Shield, UserPlus, Users } from 'lucide-react';
+import { Building2, Edit3, Shield, UserPlus, Users } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -10,10 +10,13 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  FormField,
   Input,
   Label,
   PageHeader,
   SectionCard,
+  StyledSelect,
+  SwitchCard,
   Tabs,
   TabsContent,
   TabsList,
@@ -56,6 +59,8 @@ export function TeamPage(): React.JSX.Element {
   const [userPassword, setUserPassword] = React.useState('');
   const [userJobTitle, setUserJobTitle] = React.useState('');
   const [userBranchId, setUserBranchId] = React.useState('');
+  const [userBranchAccessMode, setUserBranchAccessMode] = React.useState<'all' | 'assigned'>('all');
+  const [userAssignedBranchIds, setUserAssignedBranchIds] = React.useState<string[]>([]);
   const [userRoleIds, setUserRoleIds] = React.useState<string[]>([]);
   const [savingUser, setSavingUser] = React.useState(false);
 
@@ -105,6 +110,8 @@ export function TeamPage(): React.JSX.Element {
     setUserPassword('');
     setUserJobTitle('');
     setUserBranchId(branches[0]?.id ?? '');
+    setUserBranchAccessMode('all');
+    setUserAssignedBranchIds(branches[0] ? [branches[0].id] : []);
     const defaultRole = roles.find((r) => r.code === 'accountant') ?? roles[0];
     setUserRoleIds(defaultRole ? [defaultRole.id] : []);
     setUserDialogOpen(true);
@@ -117,8 +124,34 @@ export function TeamPage(): React.JSX.Element {
     setUserPassword('');
     setUserJobTitle(u.job_title ?? '');
     setUserBranchId(u.default_branch_id ?? '');
+    const mode = u.branch_access_mode === 'assigned' ? 'assigned' : 'all';
+    setUserBranchAccessMode(mode);
+    const assignedIds = (u.assigned_branches ?? []).map((b) => b.id);
+    setUserAssignedBranchIds(
+      assignedIds.length > 0
+        ? assignedIds
+        : u.default_branch_id
+          ? [u.default_branch_id]
+          : branches[0]
+            ? [branches[0].id]
+            : []
+    );
     setUserRoleIds(u.roles.map((r) => r.id));
     setUserDialogOpen(true);
+  };
+
+  const toggleAssignedBranch = (branchId: string, checked: boolean): void => {
+    setUserAssignedBranchIds((prev) => {
+      const next = checked
+        ? Array.from(new Set([...prev, branchId]))
+        : prev.filter((id) => id !== branchId);
+      if (checked && !userBranchId) {
+        setUserBranchId(branchId);
+      } else if (!checked && userBranchId === branchId) {
+        setUserBranchId(next[0] ?? '');
+      }
+      return next;
+    });
   };
 
   const handleSaveUser = async (e: React.FormEvent): Promise<void> => {
@@ -127,6 +160,21 @@ export function TeamPage(): React.JSX.Element {
       notify.error(isAr ? 'اختر دوراً واحداً على الأقل' : 'Select at least one role');
       return;
     }
+    if (userBranchAccessMode === 'assigned' && userAssignedBranchIds.length === 0) {
+      notify.error(
+        isAr
+          ? 'اختر فرعاً واحداً على الأقل للموظف المقيد بفروع محددة'
+          : 'Select at least one branch for assigned branch scope'
+      );
+      return;
+    }
+
+    const effectiveDefaultBranch =
+      userBranchAccessMode === 'assigned'
+        ? userAssignedBranchIds.includes(userBranchId)
+          ? userBranchId
+          : userAssignedBranchIds[0] ?? null
+        : userBranchId || null;
 
     setSavingUser(true);
     try {
@@ -134,17 +182,21 @@ export function TeamPage(): React.JSX.Element {
         await tenantApi.updateUser(editingUser.id, {
           name: userName.trim(),
           job_title: userJobTitle.trim() || undefined,
-          default_branch_id: userBranchId || null,
+          default_branch_id: effectiveDefaultBranch,
+          branch_access_mode: userBranchAccessMode,
+          assigned_branch_ids: userBranchAccessMode === 'assigned' ? userAssignedBranchIds : [],
           role_ids: userRoleIds,
         });
-        notify.success(isAr ? 'تم تحديث بيانات الموظف وصلاحياته' : 'Team member updated');
+        notify.success(isAr ? 'تم تحديث بيانات الموظف وصلاحياته ونطاق فروعه' : 'Team member updated');
       } else {
         await tenantApi.createUser({
           name: userName.trim(),
           email: userEmail.trim(),
           password: userPassword,
           job_title: userJobTitle.trim() || undefined,
-          default_branch_id: userBranchId || null,
+          default_branch_id: effectiveDefaultBranch,
+          branch_access_mode: userBranchAccessMode,
+          assigned_branch_ids: userBranchAccessMode === 'assigned' ? userAssignedBranchIds : [],
           role_ids: userRoleIds,
         });
         notify.success(isAr ? 'تم إنشاء الموظف وإرسال الدعوة بالبريد' : 'Member created & invite email queued');
@@ -281,10 +333,31 @@ export function TeamPage(): React.JSX.Element {
       ),
     },
     {
-      key: 'branch',
-      header: isAr ? 'الفرع الافتراضي' : 'Default Branch',
-      cell: (u) =>
-        u.default_branch ? (isAr ? u.default_branch.name_ar : u.default_branch.name_en) : '—',
+      key: 'branch_scope',
+      header: isAr ? 'نطاق الفروع' : 'Branch Scope',
+      cell: (u) => {
+        if (u.branch_access_mode === 'assigned') {
+          const list = u.assigned_branches && u.assigned_branches.length > 0
+            ? u.assigned_branches
+            : u.default_branch
+              ? [u.default_branch]
+              : [];
+          return (
+            <div className="flex flex-wrap gap-1">
+              {list.map((b) => (
+                <Badge key={b.id} variant="warning" className="text-[11px]">
+                  {isAr ? b.name_ar : b.name_en}
+                </Badge>
+              ))}
+            </div>
+          );
+        }
+        return (
+          <Badge variant="brand" className="text-[11px]">
+            {isAr ? 'جميع الفروع' : 'All Branches'}
+          </Badge>
+        );
+      },
     },
     {
       key: 'is_active',
@@ -473,21 +546,91 @@ export function TeamPage(): React.JSX.Element {
                 )}
               </div>
 
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="u-branch">{isAr ? 'الفرع الافتراضي' : 'Default Branch'}</Label>
-                <select
-                  id="u-branch"
-                  value={userBranchId}
-                  onChange={(e) => setUserBranchId(e.target.value)}
-                  className="h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-3 text-sm text-ink-primary"
-                >
-                  <option value="">{isAr ? 'بدون تحديد' : 'None'}</option>
-                  {branches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {isAr ? b.name_ar : b.name_en} ({b.code})
-                    </option>
-                  ))}
-                </select>
+              {/* 3-Tier Branch Access Scope Section */}
+              <div className="space-y-3 rounded-2xl border border-edge-subtle bg-surface-muted/35 p-4 text-start">
+                <div className="flex items-center gap-2">
+                  <Building2 className="h-4 w-4 text-brand-primary" />
+                  <span className="text-sm font-bold text-ink-primary">
+                    {isAr ? 'نطاق صلاحيات الفروع' : 'Branch Access Scope'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    data-testid="branch-scope-all"
+                    onClick={() => setUserBranchAccessMode('all')}
+                    className={`rounded-xl border p-3 text-start transition-all cursor-pointer ${
+                      userBranchAccessMode === 'all'
+                        ? 'border-brand-primary bg-brand-primary-soft/50 ring-2 ring-brand-primary/20'
+                        : 'border-edge-subtle bg-surface-card hover:border-edge-strong'
+                    }`}
+                  >
+                    <p className="text-xs font-bold text-ink-primary">
+                      {isAr ? 'جميع فروع المنشأة' : 'All Company Branches'}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-ink-secondary">
+                      {isAr
+                        ? 'يستطيع التبديل والعمل على كافة الفروع الحالية والمستقبلية'
+                        : 'Can view, filter, and operate across every branch'}
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="branch-scope-assigned"
+                    onClick={() => setUserBranchAccessMode('assigned')}
+                    className={`rounded-xl border p-3 text-start transition-all cursor-pointer ${
+                      userBranchAccessMode === 'assigned'
+                        ? 'border-brand-primary bg-brand-primary-soft/50 ring-2 ring-brand-primary/20'
+                        : 'border-edge-subtle bg-surface-card hover:border-edge-strong'
+                    }`}
+                  >
+                    <p className="text-xs font-bold text-ink-primary">
+                      {isAr ? 'فروع محددة فقط' : 'Specific Assigned Branches'}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-ink-secondary">
+                      {isAr
+                        ? 'حصر الموظف على فرع واحد أو عدة فروع معيّنة بدقة'
+                        : 'Restrict access strictly to selected branch(es)'}
+                    </p>
+                  </button>
+                </div>
+
+                {userBranchAccessMode === 'assigned' && (
+                  <div className="space-y-2 pt-1" data-testid="assigned-branches-selector">
+                    <Label required>{isAr ? 'اختر الفروع المسموحة للموظف' : 'Allowed Branches'}</Label>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {branches.map((b) => (
+                        <SwitchCard
+                          key={b.id}
+                          title={isAr ? b.name_ar : b.name_en}
+                          description={b.code}
+                          checked={userAssignedBranchIds.includes(b.id)}
+                          onCheckedChange={(checked) => toggleAssignedBranch(b.id, checked)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <FormField htmlFor="u-branch" label={isAr ? 'الفرع الافتراضي للموظف' : 'Default Branch'}>
+                  <StyledSelect
+                    id="u-branch"
+                    value={userBranchId}
+                    onChange={(e) => setUserBranchId(e.target.value)}
+                  >
+                    <option value="">{isAr ? 'بدون تحديد' : 'None'}</option>
+                    {(userBranchAccessMode === 'assigned'
+                      ? branches.filter((b) => userAssignedBranchIds.includes(b.id))
+                      : branches
+                    ).map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {isAr ? b.name_ar : b.name_en} ({b.code})
+                      </option>
+                    ))}
+                  </StyledSelect>
+                </FormField>
               </div>
 
               <div className="flex flex-col gap-2">

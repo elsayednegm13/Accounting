@@ -11,6 +11,7 @@ use App\Models\PosRegister;
 use App\Models\Tenant;
 use App\Models\TreasuryAccount;
 use App\Models\User;
+use App\Services\Tenancy\BranchScopeService;
 use App\Services\TenantHub\TenantQuotaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,15 +22,18 @@ class PosRegisterController extends Controller
     public function __construct(
         private readonly TenantContext $tenantContext,
         private readonly TenantQuotaService $quotaService,
+        private readonly BranchScopeService $branchScope,
         private readonly AuditLogger $auditLogger,
     ) {}
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
         /** @var Tenant $tenant */
         $tenant = $this->tenantContext->tenant();
+        /** @var User $actor */
+        $actor = $request->user('tenant');
 
-        $registers = PosRegister::query()
+        $query = PosRegister::query()
             ->with([
                 'branch:id,code,name_ar,name_en',
                 'cashTreasury:id,name_ar,name_en,type',
@@ -37,11 +41,20 @@ class PosRegisterController extends Controller
                 'cardTreasury:id,name_ar,name_en,type',
                 'openSession:id,register_id,session_number,opened_at,opening_cash',
             ])
-            ->orderBy('code')
-            ->get();
+            ->orderBy('code');
+
+        $this->branchScope->scopeQuery($query, $actor, 'branch_id', $request->query('branch_id'));
+        $registers = $query->get();
+
+        $treasuryOptions = TreasuryAccount::query()
+            ->where('is_active', true)
+            ->orderByDesc('is_default')
+            ->orderBy('name_ar')
+            ->get(['id', 'name_ar', 'name_en', 'type', 'currency', 'is_default']);
 
         return ApiResponse::success([
             'registers' => $registers,
+            'treasury_options' => $treasuryOptions,
             'quotas' => $this->quotaService->summary($tenant),
         ], 'POS registers loaded.');
     }
@@ -81,6 +94,7 @@ class PosRegisterController extends Controller
         if (! Branch::query()->whereKey($validated['branch_id'])->exists()) {
             return ApiResponse::error('Branch not found.', 422);
         }
+        $this->branchScope->assertBranchAccess($actor, (string) $validated['branch_id']);
         if (! TreasuryAccount::query()->whereKey($validated['cash_treasury_account_id'])->exists()) {
             return ApiResponse::error('Cash treasury account not found.', 422);
         }
@@ -120,8 +134,12 @@ class PosRegisterController extends Controller
         );
     }
 
-    public function show(PosRegister $register): JsonResponse
+    public function show(Request $request, PosRegister $register): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $register->branch_id);
+
         $register->load([
             'branch:id,code,name_ar,name_en',
             'cashTreasury:id,name_ar,name_en,type',
@@ -137,6 +155,9 @@ class PosRegisterController extends Controller
     {
         /** @var Tenant $tenant */
         $tenant = $this->tenantContext->tenant();
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $register->branch_id);
 
         $validated = $request->validate([
             'code' => [
@@ -169,8 +190,12 @@ class PosRegisterController extends Controller
         return ApiResponse::success(['register' => $register->fresh(['branch', 'cashTreasury', 'madaTreasury', 'cardTreasury'])], 'POS register updated.');
     }
 
-    public function destroy(PosRegister $register): JsonResponse
+    public function destroy(Request $request, PosRegister $register): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $register->branch_id);
+
         if ($register->openSession()->exists()) {
             return ApiResponse::error('لا يمكن حذف جهاز كاشير عليه وردية مفتوحة | Cannot delete a register with an open session.', 422);
         }

@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Api\V1\Tenant\Purchasing;
 
 use App\Core\Http\ApiResponse;
 use App\Http\Controllers\Controller;
+use App\Models\PurchaseBill;
 use App\Models\PurchaseReturn;
 use App\Models\User;
 use App\Services\Purchasing\PurchaseReturnService;
+use App\Services\Tenancy\BranchScopeService;
 use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,10 +18,14 @@ class PurchaseReturnController extends Controller
 {
     public function __construct(
         private readonly PurchaseReturnService $returnService,
+        private readonly BranchScopeService $branchScope,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+
         $query = PurchaseReturn::query()
             ->with([
                 'branch:id,code,name_ar,name_en',
@@ -35,9 +41,7 @@ class PurchaseReturnController extends Controller
         if ($request->filled('status')) {
             $query->where('status', (string) $request->query('status'));
         }
-        if ($request->filled('branch_id')) {
-            $query->where('branch_id', (string) $request->query('branch_id'));
-        }
+        $this->branchScope->scopeQuery($query, $actor, 'branch_id', $request->query('branch_id'));
 
         $paged = ApiPaginator::paginate($query, $request);
 
@@ -76,6 +80,15 @@ class PurchaseReturnController extends Controller
             'lines.*.tax_inclusive' => ['nullable', 'boolean'],
         ]);
 
+        if (! empty($validated['purchase_bill_id'])) {
+            $linkedBill = PurchaseBill::query()->find($validated['purchase_bill_id']);
+            if ($linkedBill !== null) {
+                $this->branchScope->assertBranchAccess($actor, $linkedBill->branch_id);
+                $validated['branch_id'] = $validated['branch_id'] ?? $linkedBill->branch_id;
+            }
+        }
+        $validated['branch_id'] = $this->branchScope->resolveBranchIdForWrite($actor, $validated['branch_id'] ?? null);
+
         $return = $this->returnService->createDraft($validated, $actor);
 
         if (! empty($validated['post_immediately'])) {
@@ -89,8 +102,12 @@ class PurchaseReturnController extends Controller
         );
     }
 
-    public function show(PurchaseReturn $return): JsonResponse
+    public function show(Request $request, PurchaseReturn $return): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $return->branch_id);
+
         $return->load([
             'branch:id,code,name_ar,name_en',
             'contact:id,code,name_ar,name_en,vat_number',
@@ -111,6 +128,7 @@ class PurchaseReturnController extends Controller
     {
         /** @var User $actor */
         $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $return->branch_id);
         $posted = $this->returnService->post($return, $actor, $request);
 
         return ApiResponse::success(['return' => $posted], 'Purchase return posted and journal created.');
@@ -120,6 +138,7 @@ class PurchaseReturnController extends Controller
     {
         /** @var User $actor */
         $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $return->branch_id);
         $cancelled = $this->returnService->cancelDraft($return, $actor);
 
         return ApiResponse::success(['return' => $cancelled], 'Purchase return cancelled.');

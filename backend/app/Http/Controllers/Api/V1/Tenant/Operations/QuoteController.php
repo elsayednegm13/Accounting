@@ -9,6 +9,7 @@ use App\Models\Invoice;
 use App\Models\Quote;
 use App\Models\User;
 use App\Services\Operations\QuoteService;
+use App\Services\Tenancy\BranchScopeService;
 use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,17 +19,24 @@ class QuoteController extends Controller
 {
     public function __construct(
         private readonly QuoteService $quoteService,
+        private readonly BranchScopeService $branchScope,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+
         $query = Quote::query()
             ->with([
+                'branch:id,code,name_ar,name_en',
                 'contact:id,code,name_ar,name_en,vat_number',
                 'convertedInvoice:id,invoice_number,status',
             ])
             ->orderByDesc('issue_date')
             ->orderByDesc('created_at');
+
+        $this->branchScope->scopeQuery($query, $actor, 'branch_id', $request->query('branch_id'));
 
         if ($request->filled('status')) {
             $query->where('status', (string) $request->query('status'));
@@ -82,13 +90,19 @@ class QuoteController extends Controller
             'lines.*.tax_inclusive' => ['nullable', 'boolean'],
         ]);
 
+        $validated['branch_id'] = $this->branchScope->resolveBranchIdForWrite($actor, $validated['branch_id'] ?? null);
+
         $quote = $this->quoteService->create($validated, $actor, $request);
 
         return ApiResponse::success(['quote' => $quote], 'Quote created.', 201);
     }
 
-    public function show(Quote $quote): JsonResponse
+    public function show(Request $request, Quote $quote): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $quote->branch_id);
+
         $quote->load([
             'contact',
             'lines.item:id,sku,name_ar,name_en',
@@ -108,6 +122,7 @@ class QuoteController extends Controller
     {
         /** @var User $actor */
         $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $quote->branch_id);
 
         $validated = $request->validate([
             'branch_id' => ['nullable', 'uuid'],
@@ -130,13 +145,21 @@ class QuoteController extends Controller
             'lines.*.tax_inclusive' => ['nullable', 'boolean'],
         ]);
 
+        if (array_key_exists('branch_id', $validated)) {
+            $validated['branch_id'] = $this->branchScope->resolveBranchIdForWrite($actor, $validated['branch_id']);
+        }
+
         $updated = $this->quoteService->update($quote, $validated, $actor);
 
         return ApiResponse::success(['quote' => $updated], 'Quote updated.');
     }
 
-    public function destroy(Quote $quote): JsonResponse
+    public function destroy(Request $request, Quote $quote): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $quote->branch_id);
+
         if ($quote->status === 'converted') {
             return ApiResponse::error('Converted quotes cannot be deleted.', 422);
         }
@@ -148,6 +171,10 @@ class QuoteController extends Controller
 
     public function updateStatus(Request $request, Quote $quote): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $quote->branch_id);
+
         if ($quote->status === 'converted') {
             return ApiResponse::error('Converted quote status cannot be changed.', 422);
         }
@@ -165,6 +192,7 @@ class QuoteController extends Controller
     {
         /** @var User $actor */
         $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $quote->branch_id);
 
         $validated = $request->validate([
             'invoice_type' => ['nullable', 'string', Rule::in([Invoice::TYPE_B2B, Invoice::TYPE_B2C])],

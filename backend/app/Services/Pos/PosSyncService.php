@@ -20,6 +20,8 @@ use App\Models\TaxRate;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Operations\InventoryService;
+use App\Services\Platform\TenantFeatureService;
+use App\Services\Tenancy\BranchScopeService;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 
@@ -29,6 +31,8 @@ class PosSyncService
         private readonly TenantContext $tenantContext,
         private readonly PosOrderService $orderService,
         private readonly InventoryService $inventoryService,
+        private readonly BranchScopeService $branchScope,
+        private readonly TenantFeatureService $featureService,
     ) {}
 
     /**
@@ -36,16 +40,24 @@ class PosSyncService
      *
      * @return array<string, mixed>
      */
-    public function getBootstrapSnapshot(?PosRegister $register = null): array
+    public function getBootstrapSnapshot(?PosRegister $register = null, ?User $user = null): array
     {
         /** @var Tenant $tenant */
         $tenant = $this->tenantContext->tenant();
 
-        $registers = PosRegister::query()
+        $registersQuery = PosRegister::query()
             ->where('is_active', true)
             ->with(['branch:id,code,name_ar,name_en'])
-            ->orderBy('code')
-            ->get();
+            ->orderBy('code');
+
+        if ($user !== null) {
+            if ($register !== null) {
+                $this->branchScope->assertBranchAccess($user, $register->branch_id);
+            }
+            $this->branchScope->scopeQuery($registersQuery, $user, 'branch_id');
+        }
+
+        $registers = $registersQuery->get();
 
         $selectedRegister = $register ?? $registers->first();
         $openSession = $selectedRegister !== null
@@ -186,7 +198,7 @@ class PosSyncService
                 'vat_number' => (string) (data_get($tenant->settings, 'vat_number') ?: '300000000000003'),
                 'cr_number' => (string) (data_get($tenant->settings, 'cr_number') ?: ''),
                 'currency' => $tenant->currency ?: 'SAR',
-                'features' => $tenant->features ?? [],
+                'features' => $this->featureService->effectiveFeatures($tenant),
                 'branding' => $tenant->branding ?? [],
             ],
             'thermal_template' => $thermalTemplate,

@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Stocktake;
 use App\Models\User;
 use App\Services\Inventory\StocktakeService;
+use App\Services\Tenancy\BranchScopeService;
 use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,10 +17,14 @@ class StocktakeController extends Controller
 {
     public function __construct(
         private readonly StocktakeService $stocktakeService,
+        private readonly BranchScopeService $branchScope,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+
         $query = Stocktake::query()
             ->with([
                 'branch:id,code,name_ar,name_en',
@@ -32,9 +37,7 @@ class StocktakeController extends Controller
         if ($request->filled('status')) {
             $query->where('status', (string) $request->query('status'));
         }
-        if ($request->filled('branch_id')) {
-            $query->where('branch_id', (string) $request->query('branch_id'));
-        }
+        $this->branchScope->scopeQuery($query, $actor, 'branch_id', $request->query('branch_id'));
 
         $paged = ApiPaginator::paginate($query, $request);
 
@@ -58,13 +61,19 @@ class StocktakeController extends Controller
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
+        $validated['branch_id'] = $this->branchScope->resolveBranchIdForWrite($actor, $validated['branch_id'] ?? null);
+
         $stocktake = $this->stocktakeService->startStocktake($validated, $actor, $request);
 
         return ApiResponse::success(['stocktake' => $stocktake], 'Stocktake session started.', 201);
     }
 
-    public function show(Stocktake $stocktake): JsonResponse
+    public function show(Request $request, Stocktake $stocktake): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $stocktake->branch_id);
+
         $stocktake->load([
             'branch:id,code,name_ar,name_en',
             'category:id,code,name_ar,name_en',
@@ -83,6 +92,7 @@ class StocktakeController extends Controller
     {
         /** @var User $actor */
         $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $stocktake->branch_id);
 
         $validated = $request->validate([
             'lines' => ['required', 'array', 'min:1'],
@@ -102,6 +112,7 @@ class StocktakeController extends Controller
     {
         /** @var User $actor */
         $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $stocktake->branch_id);
 
         $posted = $this->stocktakeService->postStocktake($stocktake, $actor, $request);
 

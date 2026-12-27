@@ -120,12 +120,22 @@ export interface TenantBranch {
   created_at?: string;
 }
 
+export interface TenantBranchRef {
+  id: string;
+  code: string;
+  name_ar: string;
+  name_en: string;
+  is_main?: boolean;
+}
+
 export interface TenantBootstrap {
   tenant: {
     id: string;
     name: string;
     slug: string;
     status: 'trial' | 'active' | 'grace' | 'readonly' | 'suspended';
+    deployment_preset?: string;
+    is_pos_only?: boolean;
     locale: 'ar' | 'en';
     currency: string;
     timezone: string;
@@ -133,10 +143,12 @@ export interface TenantBootstrap {
     subscription_ends_at?: string | null;
     settings: TenantSettingsData;
     features: Record<string, boolean>;
+    effective_features?: Record<string, boolean>;
     branding: TenantBranding;
     plan?: {
       id: string;
       code: string;
+      preset_type?: string;
       name_ar: string;
       name_en: string;
     } | null;
@@ -152,12 +164,48 @@ export interface TenantBootstrap {
     theme_preference?: 'light' | 'dark' | 'system';
     avatar_url?: string | null;
     has_pos_pin?: boolean;
+    branch_access_mode?: 'all' | 'assigned';
+    allowed_branches?: TenantBranchRef[];
     default_branch_id?: string | null;
     default_branch?: { id: string; code: string; name_ar: string; name_en: string } | null;
     roles: TenantRoleRef[];
     permissions: string[];
   };
   unread_notifications_count: number;
+}
+
+export interface PosDashboardSummaryDto {
+  currency: string;
+  branch_id: string | null;
+  today_sales: string;
+  month_sales: string;
+  today_orders_count: number;
+  month_orders_count: number;
+  open_sessions_count: number;
+  open_sessions: Array<{
+    id: string;
+    session_number: string;
+    opened_at?: string | null;
+    opening_cash?: string;
+    register?: { id: string; code: string; name_ar: string; name_en: string; mode: string } | null;
+    branch?: { id: string; code: string; name_ar: string; name_en: string } | null;
+    opener?: { id: string; name: string } | null;
+  }>;
+  active_registers_count: number;
+  fnb_enabled: boolean;
+  tables_summary: {
+    total: number;
+    available: number;
+    occupied: number;
+    reserved: number;
+    billing: number;
+  } | null;
+  kds_summary: {
+    pending: number;
+    preparing: number;
+    ready: number;
+    active_total: number;
+  } | null;
 }
 
 export interface TenantRoleDto extends TenantRoleRef {
@@ -185,6 +233,8 @@ export interface TenantUserDto {
   job_title?: string | null;
   locale: 'ar' | 'en';
   is_active: boolean;
+  branch_access_mode?: 'all' | 'assigned';
+  assigned_branches?: TenantBranchRef[];
   default_branch_id?: string | null;
   default_branch?: { id: string; code: string; name_ar: string; name_en: string } | null;
   roles: TenantRoleRef[];
@@ -1770,6 +1820,8 @@ export const tenantApi = {
     phone?: string;
     job_title?: string;
     default_branch_id?: string | null;
+    branch_access_mode?: 'all' | 'assigned';
+    assigned_branch_ids?: string[];
     role_ids: string[];
   }) => apiRequest<{ user: TenantUserDto }>('/api/v1/tenant/users', { method: 'POST', body: payload }),
   updateUser: (
@@ -1780,6 +1832,8 @@ export const tenantApi = {
       job_title?: string;
       is_active?: boolean;
       default_branch_id?: string | null;
+      branch_access_mode?: 'all' | 'assigned';
+      assigned_branch_ids?: string[];
       role_ids?: string[];
     }
   ) => apiRequest<{ user: TenantUserDto }>(`/api/v1/tenant/users/${id}`, { method: 'PUT', body: payload }),
@@ -1879,8 +1933,12 @@ export const tenantApi = {
     }),
 
   // Accounting Core (Phase 5)
-  getAccountingOverview: () =>
-    apiRequest<AccountingOverviewDto>('/api/v1/tenant/accounting/overview'),
+  getAccountingOverview: (params?: { branch_id?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.branch_id) qs.set('branch_id', params.branch_id);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<AccountingOverviewDto>(`/api/v1/tenant/accounting/overview${suffix}`);
+  },
 
   getTrialBalance: (params?: { from_date?: string; to_date?: string }) => {
     const qs = new URLSearchParams();
@@ -2236,9 +2294,10 @@ export const tenantApi = {
     return apiRequest<AgingReportDto>(`/api/v1/tenant/operations/contacts/aging${suffix}`);
   },
 
-  listQuotes: (params?: { status?: string; page?: number; per_page?: number; bypassCache?: boolean }) => {
+  listQuotes: (params?: { status?: string; branch_id?: string; page?: number; per_page?: number; bypassCache?: boolean }) => {
     const qs = new URLSearchParams();
     if (params?.status) qs.set('status', params.status);
+    if (params?.branch_id) qs.set('branch_id', params.branch_id);
     if (params?.page) qs.set('page', String(params.page));
     if (params?.per_page) qs.set('per_page', String(params.per_page));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
@@ -2250,6 +2309,7 @@ export const tenantApi = {
   getQuote: (id: string) =>
     apiRequest<{ quote: QuoteDto }>(`/api/v1/tenant/operations/quotes/${id}`),
   createQuote: (payload: {
+    branch_id?: string | null;
     contact_id: string;
     issue_date: string;
     expiry_date?: string;
@@ -2280,10 +2340,11 @@ export const tenantApi = {
       { method: 'POST', body: { invoice_type: invoiceType } }
     ),
 
-  listInvoices: (params?: { document_type?: string; status?: string; page?: number; per_page?: number; bypassCache?: boolean }) => {
+  listInvoices: (params?: { document_type?: string; status?: string; branch_id?: string; page?: number; per_page?: number; bypassCache?: boolean }) => {
     const qs = new URLSearchParams();
     if (params?.document_type) qs.set('document_type', params.document_type);
     if (params?.status) qs.set('status', params.status);
+    if (params?.branch_id) qs.set('branch_id', params.branch_id);
     if (params?.page) qs.set('page', String(params.page));
     if (params?.per_page) qs.set('per_page', String(params.per_page));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
@@ -2295,6 +2356,7 @@ export const tenantApi = {
   getInvoice: (id: string) =>
     apiRequest<{ invoice: InvoiceDto }>(`/api/v1/tenant/operations/invoices/${id}`),
   createInvoice: (payload: {
+    branch_id?: string | null;
     contact_id: string;
     cost_center_id?: string | null;
     invoice_type: 'b2b' | 'b2c';
@@ -2329,10 +2391,11 @@ export const tenantApi = {
       body: payload,
     }),
 
-  listExpenses: (params?: { payment_source?: string; status?: string; page?: number; per_page?: number; bypassCache?: boolean }) => {
+  listExpenses: (params?: { payment_source?: string; status?: string; branch_id?: string; page?: number; per_page?: number; bypassCache?: boolean }) => {
     const qs = new URLSearchParams();
     if (params?.payment_source) qs.set('payment_source', params.payment_source);
     if (params?.status) qs.set('status', params.status);
+    if (params?.branch_id) qs.set('branch_id', params.branch_id);
     if (params?.page) qs.set('page', String(params.page));
     if (params?.per_page) qs.set('per_page', String(params.per_page));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
@@ -2344,6 +2407,7 @@ export const tenantApi = {
   getExpense: (id: string) =>
     apiRequest<{ expense: ExpenseDto }>(`/api/v1/tenant/operations/expenses/${id}`),
   createExpense: (payload: {
+    branch_id?: string | null;
     contact_id?: string | null;
     cost_center_id?: string | null;
     expense_type: 'direct_expense' | 'supplier_bill';
@@ -2374,9 +2438,10 @@ export const tenantApi = {
       method: 'POST',
     }),
 
-  listPayments: (params?: { direction?: 'inbound' | 'outbound'; page?: number; per_page?: number; bypassCache?: boolean }) => {
+  listPayments: (params?: { direction?: 'inbound' | 'outbound'; branch_id?: string; page?: number; per_page?: number; bypassCache?: boolean }) => {
     const qs = new URLSearchParams();
     if (params?.direction) qs.set('direction', params.direction);
+    if (params?.branch_id) qs.set('branch_id', params.branch_id);
     if (params?.page) qs.set('page', String(params.page));
     if (params?.per_page) qs.set('per_page', String(params.per_page));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
@@ -2387,6 +2452,7 @@ export const tenantApi = {
     }>(`/api/v1/tenant/operations/payments${suffix}`, { bypassCache: params?.bypassCache });
   },
   recordPayment: (payload: {
+    branch_id?: string | null;
     direction: 'inbound' | 'outbound';
     contact_id?: string | null;
     invoice_id?: string | null;
@@ -2405,9 +2471,23 @@ export const tenantApi = {
       body: payload,
     }),
 
-  // Phase 7 — POS Setup & Monitoring
-  listPosRegisters: () =>
-    apiRequest<{ registers: PosRegisterSetupDto[]; quotas: TenantQuotaSummary }>('/api/v1/tenant/pos/registers'),
+  // Phase 7 & 16 — POS Setup, Dashboard Summary & Monitoring
+  getPosDashboardSummary: (params?: { branch_id?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.branch_id) qs.set('branch_id', params.branch_id);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<PosDashboardSummaryDto>(`/api/v1/tenant/pos/dashboard-summary${suffix}`);
+  },
+  listPosRegisters: (params?: { branch_id?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.branch_id) qs.set('branch_id', params.branch_id);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{
+      registers: PosRegisterSetupDto[];
+      treasury_options?: TreasuryAccountDto[];
+      quotas: TenantQuotaSummary;
+    }>(`/api/v1/tenant/pos/registers${suffix}`);
+  },
   createPosRegister: (payload: {
     branch_id: string;
     code: string;
@@ -2425,10 +2505,18 @@ export const tenantApi = {
     }),
   deletePosRegister: (id: string) =>
     apiRequest<null>(`/api/v1/tenant/pos/registers/${id}`, { method: 'DELETE' }),
-  listPosSessions: () =>
-    apiRequest<{ sessions: PosSessionSetupDto[] }>('/api/v1/tenant/pos/sessions'),
-  listPosDiningAreas: () =>
-    apiRequest<{ dining_areas: PosDiningAreaSetupDto[] }>('/api/v1/tenant/pos/dining-areas'),
+  listPosSessions: (params?: { branch_id?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.branch_id) qs.set('branch_id', params.branch_id);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ sessions: PosSessionSetupDto[] }>(`/api/v1/tenant/pos/sessions${suffix}`);
+  },
+  listPosDiningAreas: (params?: { branch_id?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.branch_id) qs.set('branch_id', params.branch_id);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ dining_areas: PosDiningAreaSetupDto[] }>(`/api/v1/tenant/pos/dining-areas${suffix}`);
+  },
   createPosDiningArea: (payload: { branch_id: string; name_ar: string; name_en?: string }) =>
     apiRequest<{ dining_area: PosDiningAreaSetupDto }>('/api/v1/tenant/pos/dining-areas', {
       method: 'POST',
