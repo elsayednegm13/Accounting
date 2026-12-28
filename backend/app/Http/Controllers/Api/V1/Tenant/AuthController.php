@@ -9,8 +9,8 @@ use App\Http\Controllers\Controller;
 use App\Mail\TenantEmailVerificationMail;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Auth\UnifiedTenantAuthService;
 use App\Services\Platform\SelfServeCheckoutService;
-use App\Services\Profile\SessionManagementService;
 use App\Services\TenantPasswordResetService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,7 +25,7 @@ class AuthController extends Controller
         private readonly TenantContext $tenantContext,
         private readonly TenantPasswordResetService $passwordResetService,
         private readonly AuditLogger $auditLogger,
-        private readonly SessionManagementService $sessionService,
+        private readonly UnifiedTenantAuthService $unifiedAuthService,
     ) {}
 
     public function login(Request $request): JsonResponse
@@ -52,44 +52,14 @@ class AuthController extends Controller
             return ApiResponse::error('User account is inactive.', 403);
         }
 
-        $tokenName = $validated['device_name'] ?? 'tenant-api';
-        $plainTextToken = $this->sessionService->issueToken(
-            $user,
-            $tokenName,
-            ['guard:tenant', 'tenant:'.$tenant->id],
-            $request
-        )->plainTextToken;
-
-        $this->auditLogger->record(
-            event: 'tenant.auth.login',
-            actor: $user,
-            auditable: $user,
+        $payload = $this->unifiedAuthService->issueTenantLoginPayload(
+            tenant: $tenant,
+            user: $user,
+            deviceName: $validated['device_name'] ?? 'tenant-api',
             request: $request,
-            tenantId: $tenant->id,
         );
 
-        return ApiResponse::success([
-            'token_type' => 'Bearer',
-            'token' => $plainTextToken,
-            'tenant' => [
-                'id' => $tenant->id,
-                'name' => $tenant->name,
-                'slug' => $tenant->slug,
-                'status' => $tenant->status,
-                'locale' => $tenant->locale,
-                'currency' => $tenant->currency,
-                'timezone' => $tenant->timezone,
-            ],
-            'user' => [
-                'id' => $user->id,
-                'tenant_id' => $user->tenant_id,
-                'name' => $user->name,
-                'email' => $user->email,
-                'locale' => $user->locale,
-                'is_active' => $user->is_active,
-                'email_verified_at' => $user->email_verified_at?->toIso8601String(),
-            ],
-        ], 'Authenticated successfully.');
+        return ApiResponse::success($payload, 'Authenticated successfully.');
     }
 
     public function handoffExchange(Request $request, SelfServeCheckoutService $checkoutService): JsonResponse

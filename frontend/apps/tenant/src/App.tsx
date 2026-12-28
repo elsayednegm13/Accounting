@@ -53,7 +53,7 @@ function RouteLoadingFallback(): React.JSX.Element {
 }
 
 export function ProtectedTenantRoutes(): React.JSX.Element {
-  const { bootstrap, authStatus } = useTenantAuth();
+  const { bootstrap, authStatus, isBillingOnly, unpaidInvoiceId } = useTenantAuth();
   const location = useLocation();
 
   if (authStatus === 'checking') {
@@ -79,6 +79,16 @@ export function ProtectedTenantRoutes(): React.JSX.Element {
 
     const qs = loginQuery.toString();
     return <Navigate to={qs ? `/login?${qs}` : '/login'} replace />;
+  }
+
+  // Suspended Billing-Recovery Guard: lock navigation strictly to /billing and /billing/pay/:invoiceId
+  if (isBillingOnly) {
+    const isAllowedBillingRoute =
+      location.pathname === '/billing' || location.pathname.startsWith('/billing/pay/');
+    if (!isAllowedBillingRoute) {
+      const target = unpaidInvoiceId ? `/billing/pay/${unpaidInvoiceId}` : '/billing';
+      return <Navigate to={target} replace />;
+    }
   }
 
   return <TenantLayout />;

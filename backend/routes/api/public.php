@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\Internal\CaddyTlsAskController;
 use App\Http\Controllers\Api\V1\PublicSite\CheckoutController as PublicCheckoutController;
 use App\Http\Controllers\Api\V1\PublicSite\ContactController as PublicContactController;
 use App\Http\Controllers\Api\V1\PublicSite\SiteController as PublicSiteController;
+use App\Http\Controllers\Api\V1\PublicSite\UnifiedAuthController;
 use Illuminate\Support\Facades\Route;
 
 // Central System Health & Readiness Endpoints
@@ -14,6 +15,15 @@ Route::get('/health/ready', [HealthController::class, 'ready'])->name('api.v1.he
 
 // Internal Infrastructure Hook for Caddy On-Demand TLS (not exposed externally by Caddy)
 Route::get('/internal/caddy/ask', CaddyTlsAskController::class)->name('api.v1.internal.caddy.ask');
+
+// Phase 21 — Unified Email + Password Login & Multi-Workspace Selector (Zero-Trust RLS Safe)
+Route::prefix('auth')
+    ->name('auth.')
+    ->middleware('throttle:auth-login')
+    ->group(function (): void {
+        Route::post('/unified-login', [UnifiedAuthController::class, 'login'])->name('unified-login');
+        Route::post('/select-workspace', [UnifiedAuthController::class, 'selectWorkspace'])->name('select-workspace');
+    });
 
 // Public Marketing Website, CMS, Self-Serve Checkout & Onboarding Endpoints
 Route::prefix('public')->name('public.')->group(function (): void {

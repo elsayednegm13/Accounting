@@ -6,6 +6,7 @@ use App\Core\Http\ApiResponse;
 use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
+use App\Models\PlatformInvoice;
 use App\Models\Tenant;
 use App\Models\TenantFile;
 use App\Models\TenantNotification;
@@ -82,12 +83,22 @@ class BootstrapController extends Controller
             ->whereNull('read_at')
             ->count();
 
+        $unpaidInvoiceId = PlatformInvoice::query()
+            ->where('tenant_id', $tenant->id)
+            ->whereIn('status', [PlatformInvoice::STATUS_ISSUED, PlatformInvoice::STATUS_OVERDUE])
+            ->orderBy('due_date')
+            ->orderByDesc('created_at')
+            ->value('id');
+
         return ApiResponse::success([
             'tenant' => [
                 'id' => $tenant->id,
                 'name' => $tenant->name,
                 'slug' => $tenant->slug,
                 'status' => $tenant->status,
+                'billing_only' => $tenant->isSuspended(),
+                'is_readonly' => $tenant->isReadOnly(),
+                'unpaid_invoice_id' => is_string($unpaidInvoiceId) && $unpaidInvoiceId !== '' ? $unpaidInvoiceId : null,
                 'deployment_preset' => $tenant->deployment_preset ?: TenantFeatureService::PRESET_FULL_SUITE,
                 'is_pos_only' => $isPosOnly,
                 'locale' => $tenant->locale,

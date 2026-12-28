@@ -1,8 +1,11 @@
 import * as React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountingUiProvider } from '@accounting/ui';
 import { PosAuthProvider, usePosAuth } from '../src/context/PosAuthContext';
+import { posApi } from '../src/lib/api';
 import {
   extractSubdomainSlug,
   getActivePosTenantSlug,
@@ -10,6 +13,7 @@ import {
   setPosToken,
 } from '../src/lib/tenant';
 import { getPosDb } from '../src/offline/posDb';
+import { LoginPage } from '../src/pages/LoginPage';
 
 const TEST_SLUG = 'pos-loop-guard-test';
 
@@ -181,5 +185,127 @@ describe('Phase 18 (v2.5) — POS Auth Hydrate Loop Guard & Per-Tab Tenant Isola
 
     expect(extractSubdomainSlug('ofoq-trading.erp.sa', 'erp.sa')).toBe('ofoq-trading');
     expect(extractSubdomainSlug('superadmin.erp.sa', 'erp.sa')).toBeNull();
+  });
+
+  it('renders POS unified login without a company slug input and supports multi-workspace selection (Phase 21)', async () => {
+    const user = userEvent.setup();
+
+    const unifiedSpy = vi.spyOn(posApi, 'unifiedLogin').mockResolvedValue({
+      mode: 'select_workspace',
+      selection_token: 'pos-sel-tok-1234567890123456789012345678',
+      expires_in_seconds: 300,
+      workspaces: [
+        {
+          id: 't-cafe',
+          slug: 'najd-cafe',
+          name: 'مقهى نجد',
+          name_ar: 'مقهى نجد المختص',
+          name_en: 'Najd Specialty Cafe',
+          status: 'active',
+          billing_only: false,
+          is_readonly: false,
+        },
+        {
+          id: 't-mart',
+          slug: 'ofoq-mart',
+          name: 'متجر أفق',
+          name_ar: 'متجر أفق للتجزئة',
+          name_en: 'Ofoq Retail Mart',
+          status: 'active',
+          billing_only: false,
+          is_readonly: false,
+        },
+      ],
+    });
+
+    const selectSpy = vi.spyOn(posApi, 'selectWorkspace').mockResolvedValue({
+      mode: 'authenticated',
+      token: 'pos-tok-cafe-01',
+      tenant: { id: 't-cafe', slug: 'najd-cafe', name: 'مقهى نجد المختص', status: 'active' },
+      user: { id: 'u-cashier', name: 'كاشير نجد', email: 'cashier@multi.test' },
+    });
+
+    vi.spyOn(posApi, 'getBootstrap').mockResolvedValue({
+      tenant: {
+        id: 't-cafe',
+        name: 'مقهى نجد المختص',
+        slug: 'najd-cafe',
+        status: 'active',
+        locale: 'ar',
+        currency: 'SAR',
+        settings: { name_ar: 'مقهى نجد المختص', name_en: 'Najd Cafe' },
+        features: { pos_fnb: true },
+        branding: { primary_color: '#0F766E' },
+      },
+      user: {
+        id: 'u-cashier',
+        name: 'كاشير نجد',
+        email: 'cashier@multi.test',
+        branch_access_mode: 'all',
+        permissions: ['pos.access'],
+      },
+    });
+
+    vi.spyOn(posApi, 'getBootstrapSnapshot').mockResolvedValue({
+      snapshot_at: '2026-12-28T10:00:00Z',
+      tenant_tax_profile: {
+        name_ar: 'مقهى نجد المختص',
+        name_en: 'Najd Cafe',
+        vat_number: '310123456700003',
+        cr_number: '1010123456',
+        currency: 'SAR',
+        features: { pos_fnb: true },
+        branding: { primary_color: '#0F766E' },
+      },
+      registers: [],
+      active_register: null,
+      open_session: null,
+      categories: [],
+      items: [],
+      modifier_groups: [],
+      tax_rates: [],
+      contacts: [],
+      dining_areas: [],
+      tables: [],
+      held_orders: [],
+    });
+
+    render(
+      <AccountingUiProvider defaultDirection="rtl" defaultThemeMode="light" disableToaster>
+        <PosAuthProvider>
+          <MemoryRouter initialEntries={['/login']}>
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/shift" element={<div data-testid="pos-shift-landed">شاشة الوردية</div>} />
+            </Routes>
+          </MemoryRouter>
+        </PosAuthProvider>
+      </AccountingUiProvider>
+    );
+
+    // Company slug input is NOT rendered in POS unified login
+    expect(screen.queryByLabelText(/معرّف المنشأة|Company Identifier/i)).toBeNull();
+
+    await user.type(screen.getByLabelText(/^البريد الإلكتروني/), 'cashier@multi.test');
+    await user.type(screen.getByLabelText(/^كلمة المرور/), 'Cashier123!');
+    await user.click(screen.getByRole('button', { name: 'دخول ومزامنة نقطة البيع' }));
+
+    await waitFor(() => {
+      expect(unifiedSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ email: 'cashier@multi.test', password: 'Cashier123!' })
+      );
+    });
+
+    expect(await screen.findByTestId('pos-workspace-picker-step')).toBeInTheDocument();
+    await user.click(screen.getByTestId('pos-workspace-card-najd-cafe'));
+
+    await waitFor(() => {
+      expect(selectSpy).toHaveBeenCalledWith({
+        selection_token: 'pos-sel-tok-1234567890123456789012345678',
+        tenant_slug: 'najd-cafe',
+      });
+    });
+
+    expect(await screen.findByTestId('pos-shift-landed')).toBeInTheDocument();
   });
 });

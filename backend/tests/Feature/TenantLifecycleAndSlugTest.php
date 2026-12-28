@@ -92,7 +92,7 @@ it('blocks suspended tenants with 403 and restricts readonly tenants to GET/HEAD
     Route::middleware(['api', 'tenant.resolve', 'tenant.guard'])
         ->match(['get', 'post', 'put', 'delete'], '/api/v1/tenant/_readonly-probe', static fn () => ApiResponse::success(['ok' => true]));
 
-    // Switch to readonly -> GET allowed (200), POST/PUT/DELETE rejected (403)
+    // Switch to readonly -> GET + auth/billing recovery allowed (200), operational POST/PUT/DELETE rejected (403)
     $tenant->update(['status' => Tenant::STATUS_READONLY]);
 
     $authHeaders = [
@@ -107,10 +107,6 @@ it('blocks suspended tenants with 403 and restricts readonly tenants to GET/HEAD
     $this->getJson('/api/v1/tenant/_readonly-probe', $authHeaders)
         ->assertOk();
 
-    $this->postJson('/api/v1/tenant/auth/logout', [], $authHeaders)
-        ->assertForbidden()
-        ->assertJsonPath('success', false);
-
     $this->postJson('/api/v1/tenant/_readonly-probe', [], $authHeaders)
         ->assertForbidden()
         ->assertJsonPath('success', false);
@@ -123,19 +119,26 @@ it('blocks suspended tenants with 403 and restricts readonly tenants to GET/HEAD
         ->assertForbidden()
         ->assertJsonPath('success', false);
 
-    // Switch to suspended -> GET and POST both rejected with 403
+    // Switch to suspended -> operational routes blocked with 403 TENANT_SUSPENDED_BILLING_ONLY,
+    // while billing-recovery login/me remain accessible so owners can settle overdue invoices.
     $tenant->update(['status' => Tenant::STATUS_SUSPENDED]);
 
-    $this->getJson('/api/v1/tenant/auth/me', $authHeaders)
+    $this->getJson('/api/v1/tenant/_readonly-probe', $authHeaders)
         ->assertForbidden()
-        ->assertJsonPath('success', false);
+        ->assertJsonPath('success', false)
+        ->assertJsonPath('data.error_code', 'TENANT_SUSPENDED_BILLING_ONLY');
+
+    $this->postJson('/api/v1/tenant/_readonly-probe', [], $authHeaders)
+        ->assertForbidden()
+        ->assertJsonPath('success', false)
+        ->assertJsonPath('data.error_code', 'TENANT_SUSPENDED_BILLING_ONLY');
 
     $this->postJson('/api/v1/tenant/auth/login', [
         'email' => 'owner@lifecycle.test',
         'password' => 'Password123!',
     ], ['X-Tenant-Slug' => 'lifecycle-co'])
-        ->assertForbidden()
-        ->assertJsonPath('success', false);
+        ->assertOk()
+        ->assertJsonPath('data.billing_only', true);
 });
 
 it('caches tenant metadata in redis and invalidates cache immediately on tenant update', function (): void {

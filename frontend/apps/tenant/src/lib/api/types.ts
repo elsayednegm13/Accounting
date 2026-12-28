@@ -79,6 +79,9 @@ export interface TenantBootstrap {
     name: string;
     slug: string;
     status: 'trial' | 'active' | 'grace' | 'readonly' | 'suspended';
+    billing_only?: boolean;
+    is_readonly?: boolean;
+    unpaid_invoice_id?: string | null;
     deployment_preset?: string;
     is_pos_only?: boolean;
     locale: 'ar' | 'en';
@@ -1670,4 +1673,52 @@ export interface TenantBillingInvoiceDetailDto {
   payment_url: string;
   payment_gateways: TenantPaymentGatewayOptionDto[];
 }
+
+export interface UnifiedWorkspaceSummaryDto {
+  id: string;
+  slug: string;
+  name: string;
+  name_ar: string;
+  name_en: string;
+  status: 'trial' | 'active' | 'grace' | 'readonly' | 'suspended';
+  billing_only: boolean;
+  is_readonly: boolean;
+}
+
+export interface UnifiedLoginAuthenticatedDto {
+  mode: 'authenticated';
+  token_type: string;
+  token: string;
+  billing_only: boolean;
+  is_readonly: boolean;
+  unpaid_invoice_id: string | null;
+  tenant: {
+    id: string;
+    name: string;
+    name_ar?: string;
+    name_en?: string;
+    slug: string;
+    status: 'trial' | 'active' | 'grace' | 'readonly' | 'suspended';
+    billing_only?: boolean;
+    is_readonly?: boolean;
+    unpaid_invoice_id?: string | null;
+  };
+  user: {
+    id: string;
+    tenant_id?: string;
+    name: string;
+    email: string;
+  };
+}
+
+export interface UnifiedLoginSelectWorkspaceDto {
+  mode: 'select_workspace';
+  selection_token: string;
+  expires_in_seconds: number;
+  workspaces: UnifiedWorkspaceSummaryDto[];
+}
+
+export type UnifiedLoginResponseDto =
+  | UnifiedLoginAuthenticatedDto
+  | UnifiedLoginSelectWorkspaceDto;
 

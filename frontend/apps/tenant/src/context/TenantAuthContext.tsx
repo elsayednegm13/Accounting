@@ -9,6 +9,7 @@ import {
   type TenantBootstrap,
   type TenantBranchRef,
   type TenantNotificationDto,
+  type UnifiedWorkspaceSummaryDto,
 } from '../lib/api';
 import { createTenantEcho, type TenantEchoInstance } from '../lib/echo';
 import {
@@ -65,6 +66,21 @@ function readStoredWorkspaceMode(): WorkspaceMode {
   return 'founder';
 }
 
+export interface TenantLoginOutcome {
+  slug: string;
+  billingOnly: boolean;
+  isReadOnly: boolean;
+  unpaidInvoiceId: string | null;
+}
+
+export type UnifiedLoginOutcome =
+  | ({ mode: 'authenticated' } & TenantLoginOutcome)
+  | {
+      mode: 'select_workspace';
+      selectionToken: string;
+      workspaces: UnifiedWorkspaceSummaryDto[];
+    };
+
 export interface TenantAuthContextValue {
   bootstrap: TenantBootstrap | null;
   authStatus: TenantAuthStatus;
@@ -84,10 +100,14 @@ export interface TenantAuthContextValue {
   isBranchRestricted: boolean;
   setActiveBranchId: (branchId: string) => void;
   isPosOnly: boolean;
+  isBillingOnly: boolean;
+  unpaidInvoiceId: string | null;
   hasPermission: (code: string) => boolean;
   hasFeature: (feature: string) => boolean;
   isReadOnly: boolean;
-  login: (email: string, password: string, slug: string) => Promise<void>;
+  login: (email: string, password: string, slug: string) => Promise<TenantLoginOutcome>;
+  unifiedLogin: (email: string, password: string, preferredSlug?: string) => Promise<UnifiedLoginOutcome>;
+  selectWorkspace: (selectionToken: string, slug: string) => Promise<TenantLoginOutcome>;
   loginWithHandoff: (handoffToken: string, slug: string) => Promise<{ tenantName: string; userName: string }>;
   logout: () => Promise<void>;
   refreshBootstrap: () => Promise<void>;
@@ -347,7 +367,10 @@ export function TenantAuthProvider({
         setUnreadCount(data.unread_notifications_count);
         applyCompanyBranding(data);
         setAuthStatus('authenticated');
-        void refreshNotifications();
+        const isSuspendedRecovery = Boolean(data.tenant.billing_only || data.tenant.status === 'suspended');
+        if (!isSuspendedRecovery) {
+          void refreshNotifications();
+        }
       } catch (err) {
         if (err instanceof TenantApiError && (err.status === 401 || err.status === 403)) {
           setTenantToken(null, activeSlug);
@@ -376,9 +399,10 @@ export function TenantAuthProvider({
     void refreshBootstrap();
   }, [initialBootstrap, refreshBootstrap]);
 
-  // Subscribe to isolated personal Reverb notification channel ONLY when authenticated
+  // Subscribe to isolated personal Reverb notification channel ONLY when authenticated (and not in suspended billing-only recovery)
   React.useEffect(() => {
-    if (authStatus !== 'authenticated' || !bootstrap) {
+    const suspendedRecovery = Boolean(bootstrap?.tenant.billing_only || bootstrap?.tenant.status === 'suspended');
+    if (authStatus !== 'authenticated' || !bootstrap || suspendedRecovery) {
       setEcho(null);
       return;
     }
@@ -425,18 +449,75 @@ export function TenantAuthProvider({
     };
   }, [authStatus, bootstrap?.tenant.id, bootstrap?.tenant.slug, bootstrap?.user.id]);
 
-  const login = React.useCallback(
-    async (email: string, password: string, slug: string): Promise<void> => {
+  const completeAuthenticatedLogin = React.useCallback(
+    async (
+      slug: string,
+      token: string,
+      hints?: { billing_only?: boolean; is_readonly?: boolean; unpaid_invoice_id?: string | null }
+    ): Promise<TenantLoginOutcome> => {
       const normalizedSlug = slug.toLowerCase().trim();
       clearTenantApiCache();
       setActiveTenantSlug(normalizedSlug);
       setTenantSlugState(normalizedSlug);
-
-      const res = await tenantApi.login({ email, password, tenantSlug: normalizedSlug });
-      setTenantToken(res.token, normalizedSlug);
+      setTenantToken(token, normalizedSlug);
       await refreshBootstrap(normalizedSlug);
+
+      const loaded = bootstrapRef.current;
+      return {
+        slug: normalizedSlug,
+        billingOnly: Boolean(
+          hints?.billing_only ?? loaded?.tenant.billing_only ?? loaded?.tenant.status === 'suspended'
+        ),
+        isReadOnly: Boolean(
+          hints?.is_readonly ?? loaded?.tenant.is_readonly ?? loaded?.tenant.status === 'readonly'
+        ),
+        unpaidInvoiceId: hints?.unpaid_invoice_id ?? loaded?.tenant.unpaid_invoice_id ?? null,
+      };
     },
     [refreshBootstrap]
+  );
+
+  const login = React.useCallback(
+    async (email: string, password: string, slug: string): Promise<TenantLoginOutcome> => {
+      const normalizedSlug = slug.toLowerCase().trim();
+      const res = await tenantApi.login({ email, password, tenantSlug: normalizedSlug });
+      return completeAuthenticatedLogin(normalizedSlug, res.token, res);
+    },
+    [completeAuthenticatedLogin]
+  );
+
+  const unifiedLogin = React.useCallback(
+    async (email: string, password: string, preferredSlug?: string): Promise<UnifiedLoginOutcome> => {
+      const res = await tenantApi.unifiedLogin({
+        email,
+        password,
+        portal: 'tenant',
+        ...(preferredSlug ? { tenant_slug: preferredSlug.toLowerCase().trim() } : {}),
+      });
+
+      if (res.mode === 'select_workspace') {
+        return {
+          mode: 'select_workspace',
+          selectionToken: res.selection_token,
+          workspaces: res.workspaces,
+        };
+      }
+
+      const outcome = await completeAuthenticatedLogin(res.tenant.slug, res.token, res);
+      return { mode: 'authenticated', ...outcome };
+    },
+    [completeAuthenticatedLogin]
+  );
+
+  const selectWorkspace = React.useCallback(
+    async (selectionToken: string, slug: string): Promise<TenantLoginOutcome> => {
+      const res = await tenantApi.selectWorkspace({
+        selection_token: selectionToken,
+        tenant_slug: slug.toLowerCase().trim(),
+      });
+      return completeAuthenticatedLogin(res.tenant.slug, res.token, res);
+    },
+    [completeAuthenticatedLogin]
   );
 
   const loginWithHandoff = React.useCallback(
@@ -550,7 +631,9 @@ export function TenantAuthProvider({
     );
   }, [bootstrap?.tenant.is_pos_only, hasFeature]);
 
-  const isReadOnly = bootstrap?.tenant.status === 'readonly';
+  const isBillingOnly = Boolean(bootstrap?.tenant.billing_only || bootstrap?.tenant.status === 'suspended');
+  const unpaidInvoiceId = bootstrap?.tenant.unpaid_invoice_id ?? null;
+  const isReadOnly = Boolean(bootstrap?.tenant.is_readonly || bootstrap?.tenant.status === 'readonly');
 
   const value = React.useMemo<TenantAuthContextValue>(
     () => ({
@@ -572,10 +655,14 @@ export function TenantAuthProvider({
       isBranchRestricted,
       setActiveBranchId,
       isPosOnly,
+      isBillingOnly,
+      unpaidInvoiceId,
       hasPermission,
       hasFeature,
       isReadOnly,
       login,
+      unifiedLogin,
+      selectWorkspace,
       loginWithHandoff,
       logout,
       refreshBootstrap,
@@ -602,10 +689,14 @@ export function TenantAuthProvider({
       isBranchRestricted,
       setActiveBranchId,
       isPosOnly,
+      isBillingOnly,
+      unpaidInvoiceId,
       hasPermission,
       hasFeature,
       isReadOnly,
       login,
+      unifiedLogin,
+      selectWorkspace,
       loginWithHandoff,
       logout,
       refreshBootstrap,

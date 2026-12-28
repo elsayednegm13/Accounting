@@ -6,6 +6,7 @@ import {
   type PosBootstrapUser,
   type PosRegisterDto,
   type PosSessionDto,
+  type PosUnifiedWorkspaceDto,
 } from '../lib/api';
 import {
   getActivePosTenantSlug,
@@ -19,6 +20,10 @@ import { getKvState, getPosDb, setKvState } from '../offline/posDb';
 import { downloadSnapshot, getPendingSyncCount, syncPendingOrders } from '../offline/syncEngine';
 
 export type PosAuthStatus = 'checking' | 'authenticated' | 'unauthenticated';
+
+export type PosUnifiedLoginOutcome =
+  | { mode: 'authenticated'; slug: string }
+  | { mode: 'select_workspace'; selectionToken: string; workspaces: PosUnifiedWorkspaceDto[] };
 
 export interface PosAuthContextValue {
   tenantSlug: string;
@@ -34,6 +39,8 @@ export interface PosAuthContextValue {
   hasFeature: (key: string) => boolean;
   hasPermission: (code: string) => boolean;
   login: (email: string, password: string, tenantSlug: string) => Promise<void>;
+  unifiedLogin: (email: string, password: string, preferredSlug?: string) => Promise<PosUnifiedLoginOutcome>;
+  selectWorkspace: (selectionToken: string, slug: string) => Promise<void>;
   logout: () => Promise<void>;
   selectRegister: (register: PosRegisterDto) => Promise<void>;
   setOpenSessionState: (session: PosSessionDto | null) => Promise<void>;
@@ -301,13 +308,11 @@ export function PosAuthProvider({
     };
   }, [applyBranding, filterAllowedRegisters, initialBootstrap, refreshPendingCount, refreshSnapshot, tenantSlug]);
 
-  const login = async (email: string, password: string, slug: string): Promise<void> => {
-    const cleanSlug = slug.trim().toLowerCase();
-    const res = await posApi.login({ email, password, tenantSlug: cleanSlug });
-    hydratedKeyRef.current = `${cleanSlug}:${res.token}`;
+  const completeSessionHydration = async (cleanSlug: string, token: string): Promise<void> => {
+    hydratedKeyRef.current = `${cleanSlug}:${token}`;
     setPosTenantSlug(cleanSlug);
     setTenantSlugState(cleanSlug);
-    setPosToken(res.token, cleanSlug);
+    setPosToken(token, cleanSlug);
     const b = await posApi.getBootstrap();
     bootstrapRef.current = b;
     setBootstrap(b);
@@ -333,6 +338,43 @@ export function PosAuthProvider({
     }
     const cnt = await getPendingSyncCount(cleanSlug);
     setPendingCount(cnt);
+  };
+
+  const login = async (email: string, password: string, slug: string): Promise<void> => {
+    const cleanSlug = slug.trim().toLowerCase();
+    const res = await posApi.login({ email, password, tenantSlug: cleanSlug });
+    await completeSessionHydration(cleanSlug, res.token);
+  };
+
+  const unifiedLogin = async (
+    email: string,
+    password: string,
+    preferredSlug?: string
+  ): Promise<PosUnifiedLoginOutcome> => {
+    const res = await posApi.unifiedLogin({
+      email,
+      password,
+      ...(preferredSlug ? { tenant_slug: preferredSlug.trim().toLowerCase() } : {}),
+    });
+
+    if (res.mode === 'select_workspace') {
+      return {
+        mode: 'select_workspace',
+        selectionToken: res.selection_token,
+        workspaces: res.workspaces,
+      };
+    }
+
+    await completeSessionHydration(res.tenant.slug.trim().toLowerCase(), res.token);
+    return { mode: 'authenticated', slug: res.tenant.slug };
+  };
+
+  const selectWorkspace = async (selectionToken: string, slug: string): Promise<void> => {
+    const res = await posApi.selectWorkspace({
+      selection_token: selectionToken,
+      tenant_slug: slug.trim().toLowerCase(),
+    });
+    await completeSessionHydration(res.tenant.slug.trim().toLowerCase(), res.token);
   };
 
   const logout = async (): Promise<void> => {
@@ -390,6 +432,8 @@ export function PosAuthProvider({
     hasFeature,
     hasPermission,
     login,
+    unifiedLogin,
+    selectWorkspace,
     logout,
     selectRegister,
     setOpenSessionState,

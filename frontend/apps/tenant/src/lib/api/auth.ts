@@ -2,12 +2,56 @@ import { apiRequest } from './client';
 import type {
   TenantUserProfileDto,
   TenantActiveSessionDto,
+  UnifiedLoginAuthenticatedDto,
+  UnifiedLoginResponseDto,
 } from './types';
 
 export const tenantAuthApi = {
   // Auth
+  unifiedLogin: (payload: {
+    email: string;
+    password: string;
+    portal?: 'tenant' | 'pos';
+    tenant_slug?: string;
+    device_name?: string;
+  }) =>
+    apiRequest<UnifiedLoginResponseDto>('/api/v1/auth/unified-login', {
+      method: 'POST',
+      body: {
+        email: payload.email,
+        password: payload.password,
+        portal: payload.portal ?? 'tenant',
+        ...(payload.tenant_slug ? { tenant_slug: payload.tenant_slug } : {}),
+        device_name: payload.device_name ?? 'tenant-portal-web',
+      },
+      tenantSlug: '',
+      token: null,
+    }),
+
+  selectWorkspace: (payload: {
+    selection_token: string;
+    tenant_slug: string;
+    device_name?: string;
+  }) =>
+    apiRequest<UnifiedLoginAuthenticatedDto>('/api/v1/auth/select-workspace', {
+      method: 'POST',
+      body: {
+        selection_token: payload.selection_token,
+        tenant_slug: payload.tenant_slug,
+        device_name: payload.device_name ?? 'tenant-portal-web',
+      },
+      tenantSlug: '',
+      token: null,
+    }),
+
   login: (payload: { email: string; password: string; tenantSlug: string }) =>
-    apiRequest<{ token: string; user: { id: string; name: string; email: string } }>('/api/v1/tenant/auth/login', {
+    apiRequest<{
+      token: string;
+      billing_only?: boolean;
+      is_readonly?: boolean;
+      unpaid_invoice_id?: string | null;
+      user: { id: string; name: string; email: string };
+    }>('/api/v1/tenant/auth/login', {
       method: 'POST',
       body: { email: payload.email, password: payload.password, device_name: 'tenant-portal-web' },
       tenantSlug: payload.tenantSlug,

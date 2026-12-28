@@ -266,9 +266,14 @@ export function InvoicePaymentPage(): React.JSX.Element {
               </p>
             </div>
           </div>
-          <Button asChild variant="primary" size="sm">
-            <Link to="/billing">{isAr ? 'عرض تفاصيل الاشتراك' : 'View Subscription'}</Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="primary" size="sm" data-testid="go-to-dashboard-after-pay-btn">
+              <Link to="/">{isAr ? 'الانتقال إلى لوحة التحكم' : 'Go to Dashboard'}</Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link to="/billing">{isAr ? 'عرض تفاصيل الاشتراك' : 'View Subscription'}</Link>
+            </Button>
+          </div>
         </div>
       )}
 

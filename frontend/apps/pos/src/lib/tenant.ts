@@ -29,6 +29,19 @@ export function extractSubdomainSlug(hostname: string, baseDomain = 'localhost')
   return null;
 }
 
+export function getPosSubdomainSlug(): string | null {
+  if (typeof window === 'undefined') return null;
+  const baseDomain =
+    (import.meta.env.VITE_BASE_DOMAIN as string | undefined) ||
+    (import.meta.env.VITE_TENANT_BASE_DOMAIN as string | undefined) ||
+    'localhost';
+  return extractSubdomainSlug(window.location.hostname, baseDomain);
+}
+
+export function isSubdomainPosTenant(): boolean {
+  return getPosSubdomainSlug() !== null;
+}
+
 function safeSessionGet(key: string): string | null {
   try {
     if (typeof window !== 'undefined' && window.sessionStorage && typeof window.sessionStorage.getItem === 'function') {

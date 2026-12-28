@@ -397,13 +397,38 @@ interface RequestOptions {
   token?: string | null;
 }
 
+export interface PosUnifiedWorkspaceDto {
+  id: string;
+  slug: string;
+  name: string;
+  name_ar: string;
+  name_en: string;
+  status: string;
+  billing_only: boolean;
+  is_readonly: boolean;
+}
+
+export type PosUnifiedLoginResponseDto =
+  | {
+      mode: 'authenticated';
+      token: string;
+      tenant: { id: string; slug: string; name: string; status: string };
+      user: { id: string; name: string; email: string };
+    }
+  | {
+      mode: 'select_workspace';
+      selection_token: string;
+      expires_in_seconds: number;
+      workspaces: PosUnifiedWorkspaceDto[];
+    };
+
 async function posRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const slug = options.tenantSlug ?? getActivePosTenantSlug();
+  const slug = options.tenantSlug !== undefined ? options.tenantSlug : getActivePosTenantSlug();
   const token = options.token !== undefined ? options.token : getPosToken();
 
   const headers: Record<string, string> = {
     Accept: 'application/json',
-    'X-Tenant-Slug': slug,
+    ...(slug !== '' ? { 'X-Tenant-Slug': slug } : {}),
   };
   if (token) {
     headers.Authorization = `Bearer ${token}`;
@@ -433,6 +458,37 @@ async function posRequest<T>(path: string, options: RequestOptions = {}): Promis
 }
 
 export const posApi = {
+  unifiedLogin: (payload: { email: string; password: string; tenant_slug?: string }) =>
+    posRequest<PosUnifiedLoginResponseDto>('/api/v1/auth/unified-login', {
+      method: 'POST',
+      body: {
+        email: payload.email,
+        password: payload.password,
+        portal: 'pos',
+        ...(payload.tenant_slug ? { tenant_slug: payload.tenant_slug } : {}),
+        device_name: 'pos-pwa',
+      },
+      tenantSlug: '',
+      token: null,
+    }),
+
+  selectWorkspace: (payload: { selection_token: string; tenant_slug: string }) =>
+    posRequest<{
+      mode: 'authenticated';
+      token: string;
+      tenant: { id: string; slug: string; name: string; status: string };
+      user: { id: string; name: string; email: string };
+    }>('/api/v1/auth/select-workspace', {
+      method: 'POST',
+      body: {
+        selection_token: payload.selection_token,
+        tenant_slug: payload.tenant_slug,
+        device_name: 'pos-pwa',
+      },
+      tenantSlug: '',
+      token: null,
+    }),
+
   login: (payload: { email: string; password: string; tenantSlug: string }) =>
     posRequest<{ token: string; user: { id: string; name: string; email: string } }>('/api/v1/tenant/auth/login', {
       method: 'POST',

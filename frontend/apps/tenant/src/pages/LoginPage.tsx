@@ -2,8 +2,12 @@ import * as React from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
+  ArrowLeft,
+  ArrowRight,
   Boxes,
   Building2,
+  ChevronLeft,
+  ChevronRight,
   CreditCard,
   Eye,
   EyeOff,
@@ -15,41 +19,80 @@ import {
   ShieldCheck,
   Sun,
 } from 'lucide-react';
-import { BrandMark, Button, Input, Label, notify, useAccountingUi } from '@accounting/ui';
-import { useTenantAuth } from '../context/TenantAuthContext';
+import { Badge, BrandMark, Button, Input, Label, notify, useAccountingUi } from '@accounting/ui';
+import { useTenantAuth, type TenantLoginOutcome } from '../context/TenantAuthContext';
+import type { UnifiedWorkspaceSummaryDto } from '../lib/api';
 import { sanitizeInternalRedirect } from '../lib/safeRedirect';
-import { isSubdomainTenant } from '../lib/tenant';
+import { extractSubdomainSlug, isSubdomainTenant } from '../lib/tenant';
+
+function workspaceStatusBadge(
+  ws: UnifiedWorkspaceSummaryDto,
+  isAr: boolean
+): { label: string; variant: 'success' | 'warning' | 'danger' | 'info' | 'default' } {
+  if (ws.billing_only || ws.status === 'suspended') {
+    return { label: isAr ? 'بانتظار السداد' : 'Pending Payment', variant: 'danger' };
+  }
+  if (ws.is_readonly || ws.status === 'readonly') {
+    return { label: isAr ? 'قراءة فقط' : 'Read Only', variant: 'warning' };
+  }
+  if (ws.status === 'trial') {
+    return { label: isAr ? 'تجريبي' : 'Trial', variant: 'info' };
+  }
+  return { label: isAr ? 'نشط' : 'Active', variant: 'success' };
+}
 
 export function LoginPage(): React.JSX.Element {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { direction, toggleDirection, resolvedTheme, setThemeMode } = useAccountingUi();
-  const { login, tenantSlug } = useTenantAuth();
+  const { login, unifiedLogin, selectWorkspace } = useTenantAuth();
   const isAr = direction === 'rtl';
 
   const safeRedirect = sanitizeInternalRedirect(searchParams.get('redirect'), '/');
   const isBillingPayRedirect = safeRedirect.startsWith('/billing/pay/');
-  const queryTenant = searchParams.get('tenant')?.toLowerCase().trim() ?? '';
 
-  const subdomainLocked = isSubdomainTenant();
-  const [slug, setSlug] = React.useState<string>(subdomainLocked ? tenantSlug : queryTenant || tenantSlug);
+  // Subdomain is strictly authoritative (P1-09): ?tenant= cannot override a locked subdomain
+  const subdomainSlug = extractSubdomainSlug();
+  const subdomainLocked = isSubdomainTenant() && subdomainSlug !== null;
+  const queryTenant = subdomainLocked ? '' : (searchParams.get('tenant')?.toLowerCase().trim() ?? '');
+  const explicitSlug = subdomainLocked ? subdomainSlug : queryTenant;
+
   const [email, setEmail] = React.useState<string>(import.meta.env.DEV ? 'owner@ofoq.local' : '');
   const [password, setPassword] = React.useState<string>(import.meta.env.DEV ? 'Password123!' : '');
   const [showPassword, setShowPassword] = React.useState(false);
   const [fieldErrors, setFieldErrors] = React.useState<{
-    slug?: string;
     email?: string;
     password?: string;
   }>({});
   const [submitting, setSubmitting] = React.useState<boolean>(false);
 
+  // Multi-workspace selection step state
+  const [selectionToken, setSelectionToken] = React.useState<string | null>(null);
+  const [workspaces, setWorkspaces] = React.useState<UnifiedWorkspaceSummaryDto[]>([]);
+  const [selectingSlug, setSelectingSlug] = React.useState<string | null>(null);
+
+  const navigateAfterAuth = React.useCallback(
+    (outcome: TenantLoginOutcome): void => {
+      if (outcome.billingOnly) {
+        const isBillingTarget =
+          safeRedirect === '/billing' || safeRedirect.startsWith('/billing/pay/');
+        const recoveryTarget = isBillingTarget
+          ? safeRedirect
+          : outcome.unpaidInvoiceId
+            ? `/billing/pay/${outcome.unpaidInvoiceId}`
+            : '/billing';
+        navigate(recoveryTarget, { replace: true });
+        return;
+      }
+      navigate(safeRedirect, { replace: true });
+    },
+    [navigate, safeRedirect]
+  );
+
   const handleSubmit = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
-    const errors: { slug?: string; email?: string; password?: string } = {};
+    const errors: { email?: string; password?: string } = {};
 
-    if (!subdomainLocked && !slug.trim()) {
-      errors.slug = isAr ? 'يرجى إدخال معرّف مساحة المنشأة' : 'Please enter your workspace identifier';
-    }
     if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       errors.email = isAr ? 'يرجى إدخال بريد إلكتروني صحيح' : 'Please enter a valid email address';
     }
@@ -65,19 +108,52 @@ export function LoginPage(): React.JSX.Element {
     setFieldErrors({});
     setSubmitting(true);
     try {
-      await login(email.trim(), password, slug.trim());
-      notify.success(isAr ? 'تم تسجيل الدخول بنجاح' : 'Signed in successfully');
-      navigate(safeRedirect, { replace: true });
+      if (explicitSlug) {
+        const outcome = await login(email.trim(), password, explicitSlug);
+        notify.success(isAr ? 'تم تسجيل الدخول بنجاح' : 'Signed in successfully');
+        navigateAfterAuth(outcome);
+      } else {
+        const result = await unifiedLogin(email.trim(), password);
+        if (result.mode === 'select_workspace') {
+          setSelectionToken(result.selectionToken);
+          setWorkspaces(result.workspaces);
+          return;
+        }
+        notify.success(isAr ? 'تم تسجيل الدخول بنجاح' : 'Signed in successfully');
+        navigateAfterAuth(result);
+      }
     } catch (err) {
       notify.error(
         err instanceof Error
           ? err.message
           : isAr
-            ? 'بيانات الدخول غير صحيحة'
-            : 'Invalid login credentials'
+            ? 'البريد الإلكتروني أو كلمة المرور غير صحيحة'
+            : 'Invalid email or password'
       );
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleSelectWorkspace = async (ws: UnifiedWorkspaceSummaryDto): Promise<void> => {
+    if (!selectionToken || selectingSlug) return;
+    setSelectingSlug(ws.slug);
+    try {
+      const outcome = await selectWorkspace(selectionToken, ws.slug);
+      notify.success(isAr ? 'تم الدخول إلى المنشأة بنجاح' : 'Signed into workspace successfully');
+      navigateAfterAuth(outcome);
+    } catch (err) {
+      notify.error(
+        err instanceof Error
+          ? err.message
+          : isAr
+            ? 'انتهت جلسة اختيار المنشأة، يرجى تسجيل الدخول مجدداً'
+            : 'Workspace selection expired, please sign in again'
+      );
+      setSelectionToken(null);
+      setWorkspaces([]);
+    } finally {
+      setSelectingSlug(null);
     }
   };
 
@@ -105,8 +181,10 @@ export function LoginPage(): React.JSX.Element {
     },
   ];
 
+  const isSelectingWorkspace = Boolean(selectionToken && workspaces.length > 0);
+
   return (
-    <div className="grid min-h-screen grid-cols-1 bg-[var(--ui-canvas)] lg:grid-cols-12">
+    <div className="grid min-h-dvh grid-cols-1 bg-[var(--ui-canvas)] lg:grid-cols-12">
       {/* Executive Dark Visual Panel */}
       <section
         style={{
@@ -114,7 +192,6 @@ export function LoginPage(): React.JSX.Element {
         }}
         className="relative hidden flex-col justify-between overflow-hidden p-10 text-white lg:col-span-6 lg:flex xl:p-14"
       >
-        {/* Subtle geometric grid & ambient glow */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 opacity-20"
@@ -221,16 +298,41 @@ export function LoginPage(): React.JSX.Element {
                 <BrandMark size="lg" name={isAr ? 'بوابة الشركة السحابية' : 'Company Portal'} />
                 <div>
                   <h2 className="text-xl font-extrabold tracking-tight text-ink-primary">
-                    {isAr ? 'بوابة الشركة السحابية' : 'Company Workspace Sign In'}
+                    {isSelectingWorkspace
+                      ? isAr
+                        ? 'اختر المنشأة'
+                        : 'Select Workspace'
+                      : isAr
+                        ? 'بوابة الشركة السحابية'
+                        : 'Company Workspace Sign In'}
                   </h2>
                   <p className="text-xs text-ink-secondary">
-                    {isAr ? 'سجّل الدخول لمتابعة أعمال منشأتك' : 'Sign in to manage your workspace'}
+                    {isSelectingWorkspace
+                      ? isAr
+                        ? 'حسابك مرتبط بعدة منشآت — اختر المساحة التي ترغب بالعمل عليها الآن'
+                        : 'Your account belongs to multiple companies — choose where to sign in'
+                      : isAr
+                        ? 'سجّل الدخول ببريدك الإلكتروني وكلمة المرور فقط'
+                        : 'Sign in using your email address and password'}
                   </p>
                 </div>
               </div>
+
+              {explicitSlug && !isSelectingWorkspace && (
+                <div
+                  data-testid="locked-workspace-badge"
+                  className="inline-flex items-center gap-2 rounded-xl border border-edge-subtle bg-surface-muted/60 px-3 py-1.5 text-xs text-ink-secondary"
+                >
+                  <Building2 className="h-3.5 w-3.5 text-brand-primary" />
+                  <span>{isAr ? 'مساحة العمل:' : 'Workspace:'}</span>
+                  <span className="font-mono font-bold text-ink-primary" dir="ltr">
+                    {explicitSlug}
+                  </span>
+                </div>
+              )}
             </div>
 
-            {isBillingPayRedirect && (
+            {isBillingPayRedirect && !isSelectingWorkspace && (
               <div
                 data-testid="login-billing-redirect-notice"
                 className="mb-5 flex items-start gap-3 rounded-2xl border border-brand-primary/30 bg-brand-primary-soft/50 p-3.5 text-start"
@@ -253,113 +355,153 @@ export function LoginPage(): React.JSX.Element {
               </div>
             )}
 
-            <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4 text-start">
-              {!subdomainLocked && (
+            {isSelectingWorkspace ? (
+              <div data-testid="workspace-picker-step" className="flex flex-col gap-3 text-start">
+                {workspaces.map((ws) => {
+                  const status = workspaceStatusBadge(ws, isAr);
+                  const displayName = isAr ? ws.name_ar || ws.name : ws.name_en || ws.name;
+                  const initial = displayName.trim().charAt(0).toUpperCase() || 'A';
+                  const isBusy = selectingSlug === ws.slug;
+
+                  return (
+                    <button
+                      key={ws.id}
+                      type="button"
+                      disabled={Boolean(selectingSlug)}
+                      data-testid={`workspace-card-${ws.slug}`}
+                      onClick={() => void handleSelectWorkspace(ws)}
+                      className="group flex w-full items-center justify-between gap-3 rounded-2xl border border-edge-subtle bg-surface-card p-3.5 text-start transition-all hover:border-brand-primary/60 hover:bg-brand-primary-soft/25 disabled:opacity-60 cursor-pointer"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div
+                          style={{
+                            background: 'linear-gradient(135deg, #0F766E, #0284C7)',
+                          }}
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-extrabold text-white shadow-xs"
+                        >
+                          {initial}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-bold text-ink-primary group-hover:text-brand-primary">
+                            {displayName}
+                          </p>
+                          <p className="truncate font-mono text-[11px] text-ink-muted" dir="ltr">
+                            {ws.slug}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <Badge variant={status.variant} dot>
+                          {isBusy ? (isAr ? 'جاري الدخول...' : 'Entering...') : status.label}
+                        </Badge>
+                        {isAr ? (
+                          <ChevronLeft className="h-4 w-4 text-ink-muted transition-transform group-hover:-translate-x-0.5 group-hover:text-brand-primary" />
+                        ) : (
+                          <ChevronRight className="h-4 w-4 text-ink-muted transition-transform group-hover:translate-x-0.5 group-hover:text-brand-primary" />
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  data-testid="workspace-picker-back-btn"
+                  className="mt-2 self-start"
+                  onClick={() => {
+                    setSelectionToken(null);
+                    setWorkspaces([]);
+                  }}
+                >
+                  {isAr ? <ArrowRight className="h-4 w-4" /> : <ArrowLeft className="h-4 w-4" />}
+                  <span>{isAr ? 'العودة وتغيير الحساب' : 'Back to change account'}</span>
+                </Button>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4 text-start">
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="workspace-slug" required>
-                    {isAr ? 'معرّف مساحة المنشأة' : 'Workspace Identifier'}
+                  <Label htmlFor="login-email" required>
+                    {isAr ? 'البريد الإلكتروني' : 'Email Address'}
                   </Label>
                   <Input
-                    id="workspace-slug"
+                    id="login-email"
+                    type="email"
                     dir="ltr"
-                    value={slug}
-                    error={Boolean(fieldErrors.slug)}
+                    value={email}
+                    error={Boolean(fieldErrors.email)}
                     onChange={(e) => {
-                      setSlug(e.target.value);
-                      if (fieldErrors.slug) setFieldErrors((p) => ({ ...p, slug: undefined }));
+                      setEmail(e.target.value);
+                      if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: undefined }));
                     }}
-                    placeholder="ofoq-trading"
-                    startAddon={<Building2 className="h-4 w-4" />}
+                    placeholder="name@company.com"
+                    startAddon={<Mail className="h-4 w-4" />}
                   />
-                  {fieldErrors.slug ? (
+                  {fieldErrors.email && (
                     <p role="alert" className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400">
                       <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                      <span>{fieldErrors.slug}</span>
-                    </p>
-                  ) : (
-                    <p className="text-[11px] text-ink-muted">
-                      {isAr
-                        ? 'أدخل المعرّف المختصر لمنشأتك (مثل ofoq-trading أو najd-cafe)'
-                        : 'Enter your company workspace slug (e.g. ofoq-trading or najd-cafe)'}
+                      <span>{fieldErrors.email}</span>
                     </p>
                   )}
                 </div>
-              )}
 
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="login-email" required>
-                  {isAr ? 'البريد الإلكتروني' : 'Email Address'}
-                </Label>
-                <Input
-                  id="login-email"
-                  type="email"
-                  dir="ltr"
-                  value={email}
-                  error={Boolean(fieldErrors.email)}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: undefined }));
-                  }}
-                  startAddon={<Mail className="h-4 w-4" />}
-                />
-                {fieldErrors.email && (
-                  <p role="alert" className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400">
-                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                    <span>{fieldErrors.email}</span>
-                  </p>
-                )}
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="login-password" required>
-                    {isAr ? 'كلمة المرور' : 'Password'}
-                  </Label>
-                  <Link
-                    to="/forgot-password"
-                    className="text-xs font-semibold text-brand-primary hover:underline"
-                  >
-                    {isAr ? 'نسيت كلمة المرور؟' : 'Forgot password?'}
-                  </Link>
-                </div>
-                <Input
-                  id="login-password"
-                  type={showPassword ? 'text' : 'password'}
-                  dir="ltr"
-                  value={password}
-                  error={Boolean(fieldErrors.password)}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: undefined }));
-                  }}
-                  startAddon={<Lock className="h-4 w-4" />}
-                  endAddon={
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((v) => !v)}
-                      aria-label={isAr ? 'إظهار أو إخفاء كلمة المرور' : 'Toggle password visibility'}
-                      className="text-ink-muted hover:text-ink-primary cursor-pointer"
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="login-password" required>
+                      {isAr ? 'كلمة المرور' : 'Password'}
+                    </Label>
+                    <Link
+                      to="/forgot-password"
+                      className="text-xs font-semibold text-brand-primary hover:underline"
                     >
-                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                  }
-                />
-                {fieldErrors.password && (
-                  <p role="alert" className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400">
-                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                    <span>{fieldErrors.password}</span>
-                  </p>
-                )}
-              </div>
+                      {isAr ? 'نسيت كلمة المرور؟' : 'Forgot password?'}
+                    </Link>
+                  </div>
+                  <Input
+                    id="login-password"
+                    type={showPassword ? 'text' : 'password'}
+                    dir="ltr"
+                    value={password}
+                    error={Boolean(fieldErrors.password)}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: undefined }));
+                    }}
+                    placeholder="••••••••"
+                    startAddon={<Lock className="h-4 w-4" />}
+                    endAddon={
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((v) => !v)}
+                        aria-label={isAr ? 'إظهار أو إخفاء كلمة المرور' : 'Toggle password visibility'}
+                        className="text-ink-muted hover:text-ink-primary cursor-pointer"
+                      >
+                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    }
+                  />
+                  {fieldErrors.password && (
+                    <p role="alert" className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400">
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                      <span>{fieldErrors.password}</span>
+                    </p>
+                  )}
+                </div>
 
-              <Button type="submit" loading={submitting} className="mt-2 h-11 w-full text-sm font-bold">
-                {isAr ? 'دخول مساحة الشركة' : 'Sign In'}
-              </Button>
-            </form>
+                <Button type="submit" size="lg" loading={submitting} className="mt-2 w-full">
+                  {isAr ? 'دخول مساحة الشركة' : 'Sign In to Workspace'}
+                </Button>
+              </form>
+            )}
           </div>
         </div>
 
-        <div className="h-4" />
+        <p className="text-center text-xs text-ink-muted lg:text-start">
+          {isAr
+            ? 'تسجيل دخول موحّد وآمن — يتم التعرف على منشأتك تلقائياً بضمان العزل الكامل'
+            : 'Secure unified sign-in with automatic workspace resolution and strict isolation'}
+        </p>
       </section>
     </div>
   );

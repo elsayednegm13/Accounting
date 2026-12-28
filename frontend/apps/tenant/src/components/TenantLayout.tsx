@@ -386,6 +386,8 @@ export function TenantLayout(): React.JSX.Element {
     isBranchRestricted,
     setActiveBranchId,
     isPosOnly,
+    isBillingOnly,
+    unpaidInvoiceId,
     hasPermission,
     hasFeature,
     isReadOnly,
@@ -400,6 +402,9 @@ export function TenantLayout(): React.JSX.Element {
   const visibleNavItems = React.useMemo(
     () =>
       NAV_ITEMS.filter((item) => {
+        if (isBillingOnly) {
+          return item.to === '/billing';
+        }
         if (item.feature && !hasFeature(item.feature)) {
           return false;
         }
@@ -420,7 +425,7 @@ export function TenantLayout(): React.JSX.Element {
         }
         return true;
       }),
-    [hasFeature, hasPermission, workspaceMode]
+    [hasFeature, hasPermission, isBillingOnly, workspaceMode]
   );
 
   const groupedNav = React.useMemo(
@@ -524,39 +529,41 @@ export function TenantLayout(): React.JSX.Element {
 
   const renderSidebarFooter = ({ isCollapsed }: { isCollapsed: boolean }): React.ReactNode => (
     <div className="flex flex-col gap-2">
-      <button
-        type="button"
-        onClick={() => navigate('/profile')}
-        title={isCollapsed ? bootstrap?.user.name ?? '' : undefined}
-        aria-label={isAr ? 'الملف الشخصي' : 'Profile'}
-        className={cn(
-          'flex items-center rounded-xl border border-white/[0.08] bg-white/[0.04] transition-colors hover:bg-white/[0.09] cursor-pointer',
-          isCollapsed ? 'justify-center p-1.5' : 'gap-2.5 px-2.5 py-2 text-start'
-        )}
-      >
-        {avatarObjectUrl ? (
-          <img
-            src={avatarObjectUrl}
-            alt={bootstrap?.user.name ?? ''}
-            className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-white/20"
-          />
-        ) : (
-          <div
-            style={{ background: 'linear-gradient(135deg, var(--brand-primary, #0F766E), var(--brand-secondary, #0284C7))' }}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white shadow-sm"
-          >
-            {userInitial}
-          </div>
-        )}
-        {!isCollapsed && (
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-semibold text-white">{bootstrap?.user.name}</p>
-            <p className="truncate text-[11px] text-slate-400" dir="ltr">
-              {bootstrap?.user.email}
-            </p>
-          </div>
-        )}
-      </button>
+      {!isBillingOnly && (
+        <button
+          type="button"
+          onClick={() => navigate('/profile')}
+          title={isCollapsed ? bootstrap?.user.name ?? '' : undefined}
+          aria-label={isAr ? 'الملف الشخصي' : 'Profile'}
+          className={cn(
+            'flex items-center rounded-xl border border-white/[0.08] bg-white/[0.04] transition-colors hover:bg-white/[0.09] cursor-pointer',
+            isCollapsed ? 'justify-center p-1.5' : 'gap-2.5 px-2.5 py-2 text-start'
+          )}
+        >
+          {avatarObjectUrl ? (
+            <img
+              src={avatarObjectUrl}
+              alt={bootstrap?.user.name ?? ''}
+              className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-white/20"
+            />
+          ) : (
+            <div
+              style={{ background: 'linear-gradient(135deg, var(--brand-primary, #0F766E), var(--brand-secondary, #0284C7))' }}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white shadow-sm"
+            >
+              {userInitial}
+            </div>
+          )}
+          {!isCollapsed && (
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-semibold text-white">{bootstrap?.user.name}</p>
+              <p className="truncate text-[11px] text-slate-400" dir="ltr">
+                {bootstrap?.user.email}
+              </p>
+            </div>
+          )}
+        </button>
+      )}
       <button
         type="button"
         onClick={handleLogout}
@@ -588,9 +595,14 @@ export function TenantLayout(): React.JSX.Element {
             {isAr ? 'فترة تجريبية' : 'Trial'}
           </Badge>
         )}
+        {isBillingOnly && (
+          <Badge variant="danger" dot>
+            {isAr ? 'بانتظار سداد الفاتورة' : 'Pending Payment'}
+          </Badge>
+        )}
 
-        {/* Active Branch Switcher (or sleek locked badge when single branch) */}
-        {singleBranch ? (
+        {/* Active Branch Switcher (hidden during suspended billing recovery) */}
+        {!isBillingOnly && singleBranch ? (
           <div
             data-testid="locked-branch-badge"
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-slate-50/90 px-3 py-1.5 text-xs font-semibold text-ink-primary dark:border-slate-700 dark:bg-slate-800/80"
@@ -600,7 +612,7 @@ export function TenantLayout(): React.JSX.Element {
               {isAr ? singleBranch.name_ar : singleBranch.name_en}
             </span>
           </div>
-        ) : allowedBranches.length > 1 ? (
+        ) : !isBillingOnly && allowedBranches.length > 1 ? (
           <div className="flex items-center gap-1.5">
             <Building2 className="hidden sm:block h-4 w-4 shrink-0 text-brand-primary" />
             <StyledSelect
@@ -631,8 +643,8 @@ export function TenantLayout(): React.JSX.Element {
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
-        {/* Dual Founder / Accountant Mode Switcher (hidden in POS-only mode) */}
-        {!isPosOnly && hasFeature('accounting_suite') && hasPermission('accounting.view') && (
+        {/* Dual Founder / Accountant Mode Switcher (hidden in POS-only & suspended billing recovery) */}
+        {!isBillingOnly && !isPosOnly && hasFeature('accounting_suite') && hasPermission('accounting.view') && (
           <div
             role="group"
             aria-label={isAr ? 'وضع العمل المحاسبي' : 'Accounting Workspace Mode'}
@@ -671,7 +683,8 @@ export function TenantLayout(): React.JSX.Element {
           </div>
         )}
 
-        {/* Notifications Bell Dropdown */}
+        {/* Notifications Bell Dropdown (hidden during suspended billing recovery) */}
+        {!isBillingOnly && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -747,21 +760,24 @@ export function TenantLayout(): React.JSX.Element {
             )}
           </DropdownMenuContent>
         </DropdownMenu>
+        )}
 
-        {/* Profile Quick Shortcut */}
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => navigate('/profile')}
-          aria-label={isAr ? 'الملف الشخصي' : 'Profile'}
-        >
-          {avatarObjectUrl ? (
-            <img src={avatarObjectUrl} alt={bootstrap?.user.name ?? ''} className="h-5 w-5 rounded-full object-cover" />
-          ) : (
-            <UserCircle2 className="h-4 w-4" />
-          )}
-          <span className="hidden md:inline">{isAr ? 'حسابي' : 'Profile'}</span>
-        </Button>
+        {/* Profile Quick Shortcut (hidden during suspended billing recovery) */}
+        {!isBillingOnly && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => navigate('/profile')}
+            aria-label={isAr ? 'الملف الشخصي' : 'Profile'}
+          >
+            {avatarObjectUrl ? (
+              <img src={avatarObjectUrl} alt={bootstrap?.user.name ?? ''} className="h-5 w-5 rounded-full object-cover" />
+            ) : (
+              <UserCircle2 className="h-4 w-4" />
+            )}
+            <span className="hidden md:inline">{isAr ? 'حسابي' : 'Profile'}</span>
+          </Button>
+        )}
 
         {/* RTL / LTR Switcher */}
         <Button
@@ -794,17 +810,55 @@ export function TenantLayout(): React.JSX.Element {
       sidebarFooter={renderSidebarFooter}
       topbar={topbar}
     >
-      {isReadOnly && (
+      {isBillingOnly && (
         <div
           role="alert"
-          className="mb-5 flex items-center gap-3 rounded-xl border border-amber-500/35 bg-amber-50/90 dark:bg-amber-950/35 px-4 py-3 text-sm text-ink-primary shadow-xs"
+          data-testid="suspended-billing-banner"
+          className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-500/35 bg-rose-50/90 px-4 py-3.5 text-sm text-ink-primary shadow-xs dark:bg-rose-950/35"
         >
-          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-          <span>
-            {isAr
-              ? 'حساب منشأتك حالياً في وضع القراءة فقط. يمكنك استعراض البيانات والتقارير دون إضافة أو تعديل.'
-              : 'Your company workspace is currently in Read-Only mode. Viewing is enabled, but modifications are disabled.'}
-          </span>
+          <div className="flex items-start gap-3 text-start">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400" />
+            <div className="space-y-0.5">
+              <p className="font-bold text-rose-950 dark:text-rose-200">
+                {isAr
+                  ? 'حساب منشأتك معلّق مؤقتاً لحين سداد الفاتورة المستحقة'
+                  : 'Your company workspace is temporarily suspended pending payment'}
+              </p>
+              <p className="text-xs text-rose-800 dark:text-rose-300">
+                {isAr
+                  ? 'بمجرد إتمام السداد سيعود كامل النظام للعمل تلقائياً دون فقدان أي بيانات.'
+                  : 'Full access will be restored automatically immediately once payment is settled.'}
+              </p>
+            </div>
+          </div>
+          {unpaidInvoiceId && !location.pathname.startsWith('/billing/pay/') && (
+            <Button size="sm" variant="primary" onClick={() => navigate(`/billing/pay/${unpaidInvoiceId}`)}>
+              <CreditCard className="h-4 w-4" />
+              <span>{isAr ? 'سداد الفاتورة الآن' : 'Pay Invoice Now'}</span>
+            </Button>
+          )}
+        </div>
+      )}
+      {!isBillingOnly && isReadOnly && (
+        <div
+          role="alert"
+          data-testid="readonly-renewal-banner"
+          className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/35 bg-amber-50/90 px-4 py-3 text-sm text-ink-primary shadow-xs dark:bg-amber-950/35"
+        >
+          <div className="flex items-center gap-3 text-start">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>
+              {isAr
+                ? 'انتهى اشتراك منشأتك والحساب حالياً في وضع القراءة فقط. جدّد اشتراكك للعودة إلى العمل الكامل فوراً.'
+                : 'Your subscription has expired and your workspace is in Read-Only mode. Renew now to resume full operations.'}
+            </span>
+          </div>
+          {location.pathname !== '/billing' && (
+            <Button size="sm" variant="primary" onClick={() => navigate('/billing')}>
+              <CreditCard className="h-4 w-4" />
+              <span>{isAr ? 'تجديد الاشتراك الآن' : 'Renew Subscription Now'}</span>
+            </Button>
+          )}
         </div>
       )}
       <PageTransition key={location.pathname}>

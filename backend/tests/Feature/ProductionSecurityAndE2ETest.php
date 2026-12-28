@@ -104,7 +104,7 @@ it('validates domains accurately for Caddy On-Demand TLS ask hook and rejects un
     ]);
     $deleted->delete();
 
-    // Authorized central platform hosts, active tenant subdomain, and verified custom domain -> 200 OK
+    // Authorized central platform hosts, active/suspended tenant subdomains (for billing recovery), and verified custom domain -> 200 OK
     foreach ([
         'accounting.sa',
         'www.accounting.sa',
@@ -113,19 +113,19 @@ it('validates domains accurately for Caddy On-Demand TLS ask hook and rejects un
         'ws.accounting.sa',
         'acme-active.accounting.sa',
         'ACME-ACTIVE.ACCOUNTING.SA',
+        'acme-suspended.accounting.sa',
         'erp.acme-client.sa',
     ] as $allowedHost) {
         $this->get('/api/v1/internal/caddy/ask?domain='.urlencode($allowedHost))->assertOk();
     }
 
-    // Unauthorized, reserved, nested, suspended, deleted, or malformed hosts -> 404 Not Found
+    // Unauthorized, reserved, nested, deleted, or malformed hosts -> 404 Not Found
     foreach ([
         '',
         'unknown-tenant.accounting.sa',
         'admin.accounting.sa',
         'mail.accounting.sa',
         'nested.acme-active.accounting.sa',
-        'acme-suspended.accounting.sa',
         'acme-deleted.accounting.sa',
         'evil-attacker.com',
         'not a valid host!',

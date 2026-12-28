@@ -19,6 +19,7 @@ use App\Models\SuperAdmin;
 use App\Models\SuperAdminNotification;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Auth\UnifiedTenantAuthService;
 use App\Services\Operations\ZatcaQrService;
 use App\Services\Platform\Payments\PaymentGatewayManager;
 use Illuminate\Http\Request;
@@ -26,6 +27,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class PlatformBillingService
 {
@@ -512,6 +514,7 @@ class PlatformBillingService
             }
 
             if ($tenant !== null) {
+                $this->upgradeBillingRecoveryTokens($tenant);
                 $this->tenantCache->forget($tenant);
                 $this->platformCache->forgetPublicSite();
             }
@@ -826,6 +829,23 @@ class PlatformBillingService
             totalWithVat: number_format((float) $totalWithVat, 2, '.', ''),
             vatTotal: number_format((float) $vatTotal, 2, '.', ''),
         );
+    }
+
+    private function upgradeBillingRecoveryTokens(Tenant $tenant): void
+    {
+        $tenantAbility = 'tenant:'.$tenant->id;
+        $recoveryAbility = UnifiedTenantAuthService::ABILITY_BILLING_RECOVERY;
+
+        PersonalAccessToken::query()
+            ->where('tokenable_type', User::class)
+            ->where('abilities', 'like', '%"'.$tenantAbility.'"%')
+            ->where('abilities', 'like', '%"'.$recoveryAbility.'"%')
+            ->get()
+            ->each(static function (PersonalAccessToken $token) use ($tenantAbility): void {
+                $token->forceFill([
+                    'abilities' => ['guard:tenant', $tenantAbility, '*'],
+                ])->save();
+            });
     }
 
     private function normalizeDecimal(mixed $value): string

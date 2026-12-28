@@ -81,7 +81,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   const execFetch = async (): Promise<T> => {
     const headers: Record<string, string> = {
       Accept: 'application/json',
-      'X-Tenant-Slug': slug,
+      ...(slug !== '' ? { 'X-Tenant-Slug': slug } : {}),
       ...(options.headers ?? {}),
     };
 

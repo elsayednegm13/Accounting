@@ -69,14 +69,26 @@ class CaddyTlsAskController extends Controller
 
                 return Tenant::query()
                     ->where('slug', $slug)
-                    ->where('status', '!=', Tenant::STATUS_SUSPENDED)
+                    ->whereIn('status', [
+                        Tenant::STATUS_ACTIVE,
+                        Tenant::STATUS_TRIAL,
+                        Tenant::STATUS_GRACE,
+                        Tenant::STATUS_READONLY,
+                        Tenant::STATUS_SUSPENDED,
+                    ])
                     ->exists();
             }
 
-            // 2. Check registered custom_domain on non-deleted, non-suspended tenant
+            // 2. Check registered custom_domain on non-deleted tenant (including suspended for billing recovery)
             return Tenant::query()
                 ->whereRaw('LOWER(custom_domain) = ?', [$domain])
-                ->where('status', '!=', Tenant::STATUS_SUSPENDED)
+                ->whereIn('status', [
+                    Tenant::STATUS_ACTIVE,
+                    Tenant::STATUS_TRIAL,
+                    Tenant::STATUS_GRACE,
+                    Tenant::STATUS_READONLY,
+                    Tenant::STATUS_SUSPENDED,
+                ])
                 ->exists();
         });
 

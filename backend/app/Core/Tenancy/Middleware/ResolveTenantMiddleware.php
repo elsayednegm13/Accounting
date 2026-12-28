@@ -8,6 +8,7 @@ use App\Core\Tenancy\TenantCacheService;
 use App\Core\Tenancy\TenantContext;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Auth\UnifiedTenantAuthService;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -88,25 +89,26 @@ class ResolveTenantMiddleware
             return ApiResponse::error('Tenant not found.', 404);
         }
 
-        $isBillingPaymentRecovery = $request->is('api/v1/tenant/billing/invoices')
-            || $request->is('api/v1/tenant/billing/invoices/*');
+        $isSuspendedAllowed = $this->isSuspendedAllowedRequest($request);
+        $isReadonlyAllowed = $this->isReadonlyAllowedRequest($request);
 
-        if ($tenant->isSuspended() && ! $isBillingPaymentRecovery) {
-            return ApiResponse::error('Tenant account is suspended.', 403);
+        if ($tenant->isSuspended() && ! $isSuspendedAllowed) {
+            return ApiResponse::error(
+                'حساب المنشأة معلّق مؤقتاً لحين سداد الفاتورة المستحقة | Tenant account is suspended pending billing recovery.',
+                403,
+                ['code' => ['TENANT_SUSPENDED_BILLING_ONLY']],
+                ['error_code' => 'TENANT_SUSPENDED_BILLING_ONLY', 'billing_only' => true]
+            );
         }
 
-        if (
-            $tenant->isReadOnly()
-            && ! $isBillingPaymentRecovery
-            && ! in_array(strtoupper($request->method()), self::READ_ONLY_SAFE_METHODS, true)
-        ) {
+        if ($tenant->isReadOnly() && ! $isReadonlyAllowed) {
             return ApiResponse::error('Tenant account is in read-only mode.', 403);
         }
 
         $this->tenantContext->setTenant($tenant);
         $request->attributes->set('tenant', $tenant);
 
-        $crossTenantError = $this->rejectCrossTenantActor($request, $tenant);
+        $crossTenantError = $this->rejectCrossTenantActor($request, $tenant, $isSuspendedAllowed);
         if ($crossTenantError !== null) {
             $this->tenantContext->clear();
 
@@ -165,7 +167,50 @@ class ResolveTenantMiddleware
         return null;
     }
 
-    private function rejectCrossTenantActor(Request $request, Tenant $tenant): ?Response
+    private function isSuspendedAllowedRequest(Request $request): bool
+    {
+        $method = strtoupper($request->method());
+
+        if ($method === 'POST' && ($request->is('api/v1/tenant/auth/login') || $request->is('api/v1/tenant/auth/logout'))) {
+            return true;
+        }
+
+        if ($method === 'GET' && ($request->is('api/v1/tenant/auth/me') || $request->is('api/v1/tenant/bootstrap'))) {
+            return true;
+        }
+
+        if (in_array($method, ['GET', 'POST'], true) && ($request->is('api/v1/tenant/billing') || $request->is('api/v1/tenant/billing/*'))) {
+            return true;
+        }
+
+        return false;
+    }
+
+    private function isReadonlyAllowedRequest(Request $request): bool
+    {
+        $method = strtoupper($request->method());
+
+        if (in_array($method, self::READ_ONLY_SAFE_METHODS, true)) {
+            return true;
+        }
+
+        if ($method === 'POST') {
+            if (
+                $request->is('api/v1/tenant/auth/login')
+                || $request->is('api/v1/tenant/auth/logout')
+                || $request->is('api/v1/tenant/auth/forgot-password')
+                || $request->is('api/v1/tenant/auth/reset-password')
+                || $request->is('api/v1/tenant/billing')
+                || $request->is('api/v1/tenant/billing/*')
+            ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function rejectCrossTenantActor(Request $request, Tenant $tenant, bool $isSuspendedAllowed): ?Response
     {
         $bearerToken = $request->bearerToken();
 
@@ -184,6 +229,18 @@ class ResolveTenantMiddleware
 
                 if (! in_array($expectedAbility, $abilities, true)) {
                     return ApiResponse::error('Cross-tenant access is forbidden.', 403);
+                }
+
+                $isRecoveryOnlyToken = in_array(UnifiedTenantAuthService::ABILITY_BILLING_RECOVERY, $abilities, true)
+                    && ! in_array('*', $abilities, true);
+
+                if ($isRecoveryOnlyToken && ! $isSuspendedAllowed) {
+                    return ApiResponse::error(
+                        'جلسة استرداد السداد مقيّدة بصفحة الفواتير فقط لحين تفعيل الاشتراك | Billing recovery token is restricted to billing endpoints.',
+                        403,
+                        ['code' => ['TENANT_SUSPENDED_BILLING_ONLY']],
+                        ['error_code' => 'TENANT_SUSPENDED_BILLING_ONLY', 'billing_only' => true]
+                    );
                 }
             }
 
