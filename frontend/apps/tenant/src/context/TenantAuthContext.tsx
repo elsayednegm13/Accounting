@@ -138,6 +138,12 @@ export function TenantAuthProvider({
 
   const loading = authStatus === 'checking';
 
+  // Refs prevent background refreshes from unmounting the shell and avoid Echo reconnects on locale toggle
+  const bootstrapRef = React.useRef<TenantBootstrap | null>(bootstrap);
+  bootstrapRef.current = bootstrap;
+  const directionRef = React.useRef(direction);
+  directionRef.current = direction;
+
   const allowedBranches = React.useMemo<TenantBranchRef[]>(() => {
     if (!bootstrap) return [];
     if (Array.isArray(bootstrap.user.allowed_branches) && bootstrap.user.allowed_branches.length > 0) {
@@ -320,6 +326,7 @@ export function TenantAuthProvider({
       const token = getTenantToken(activeSlug);
 
       if (!token) {
+        bootstrapRef.current = null;
         setBootstrap(null);
         setNotifications([]);
         setUnreadCount(0);
@@ -327,9 +334,18 @@ export function TenantAuthProvider({
         return;
       }
 
-      setAuthStatus('checking');
+      const hasLoadedSameTenant =
+        bootstrapRef.current !== null &&
+        bootstrapRef.current.tenant.slug.toLowerCase() === activeSlug;
+
+      // Silent background refresh when already authenticated — never unmount <TenantLayout>/active page
+      if (!hasLoadedSameTenant) {
+        setAuthStatus('checking');
+      }
+
       try {
         const data = await tenantApi.getBootstrap();
+        bootstrapRef.current = data;
         setBootstrap(data);
         setTenantSlugState(data.tenant.slug);
         setUnreadCount(data.unread_notifications_count);
@@ -339,14 +355,19 @@ export function TenantAuthProvider({
       } catch (err) {
         if (err instanceof TenantApiError && (err.status === 401 || err.status === 403)) {
           setTenantToken(null, activeSlug);
-        } else {
-          setTenantToken(null, activeSlug);
+          clearTenantApiCache();
+          bootstrapRef.current = null;
+          setBootstrap(null);
+          setNotifications([]);
+          setUnreadCount(0);
+          setAuthStatus('unauthenticated');
+          return;
         }
-        clearTenantApiCache();
-        setBootstrap(null);
-        setNotifications([]);
-        setUnreadCount(0);
-        setAuthStatus('unauthenticated');
+
+        // Transient network / 5xx error: NEVER wipe the user's token or force logout of an active session
+        if (!hasLoadedSameTenant) {
+          setAuthStatus('unauthenticated');
+        }
       }
     },
     [applyCompanyBranding, refreshNotifications]
@@ -387,10 +408,11 @@ export function TenantAuthProvider({
           return;
         }
         const incoming = event.notification;
+        const isRtl = directionRef.current === 'rtl';
         setNotifications((prev) => [incoming, ...prev.slice(0, 39)]);
         setUnreadCount((c) => c + 1);
-        notify.info(direction === 'rtl' ? incoming.title_ar : incoming.title_en, {
-          description: (direction === 'rtl' ? incoming.body_ar : incoming.body_en) ?? undefined,
+        notify.info(isRtl ? incoming.title_ar : incoming.title_en, {
+          description: (isRtl ? incoming.body_ar : incoming.body_en) ?? undefined,
         });
       });
     } catch {
@@ -405,7 +427,7 @@ export function TenantAuthProvider({
         // Ignore teardown issues when offline
       }
     };
-  }, [authStatus, bootstrap?.tenant.id, bootstrap?.tenant.slug, bootstrap?.user.id, direction]);
+  }, [authStatus, bootstrap?.tenant.id, bootstrap?.tenant.slug, bootstrap?.user.id]);
 
   const login = React.useCallback(
     async (email: string, password: string, slug: string): Promise<void> => {
@@ -449,6 +471,7 @@ export function TenantAuthProvider({
     } finally {
       setTenantToken(null, activeSlug);
       clearTenantApiCache();
+      bootstrapRef.current = null;
       setBootstrap(null);
       setNotifications([]);
       setUnreadCount(0);

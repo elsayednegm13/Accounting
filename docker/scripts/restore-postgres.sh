@@ -49,6 +49,7 @@ done
 
 CONTAINER_NAME="${POSTGRES_CONTAINER:-accounting_postgres_prod}"
 DB_USER="${POSTGRES_ADMIN_USER:-postgres}"
+DB_APP_USER="${DB_APP_USERNAME:-accounting_app}"
 PROD_DB="${POSTGRES_DB:-accounting}"
 RESTORE_DB="${TARGET_DB:-${PROD_DB}}"
 ENCRYPTION_KEY="${BACKUP_ENCRYPTION_KEY:?BACKUP_ENCRYPTION_KEY must be set}"
@@ -90,5 +91,24 @@ docker exec -i "${CONTAINER_NAME}" pg_restore \
     --no-owner \
     --no-privileges \
     --exit-on-error < "${TMP_DUMP}"
+
+# 4. Re-grant runtime application role privileges (stripped by --no-privileges)
+echo "[restore] Re-granting '${DB_APP_USER}' privileges on '${RESTORE_DB}' (schema public tables & sequences)..."
+docker exec -i "${CONTAINER_NAME}" psql -v ON_ERROR_STOP=1 --username="${DB_USER}" --dbname="${RESTORE_DB}" <<SQL
+DO \$\$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${DB_APP_USER}') THEN
+        EXECUTE format('GRANT CONNECT ON DATABASE %I TO %I', '${RESTORE_DB}', '${DB_APP_USER}');
+        EXECUTE format('GRANT USAGE ON SCHEMA public TO %I', '${DB_APP_USER}');
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %I', '${DB_APP_USER}');
+        EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I', '${DB_APP_USER}');
+        EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO %I', '${DB_USER}', '${DB_APP_USER}');
+        EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO %I', '${DB_USER}', '${DB_APP_USER}');
+    ELSE
+        RAISE NOTICE 'Role % does not exist yet; skipping privilege re-grant.', '${DB_APP_USER}';
+    END IF;
+END
+\$\$;
+SQL
 
 echo "[restore] Restore into '${RESTORE_DB}' completed successfully."

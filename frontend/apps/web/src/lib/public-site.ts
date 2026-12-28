@@ -591,7 +591,11 @@ export function getTenantPortalBaseUrl(): string {
 }
 
 export function getTenantBaseDomain(): string {
-  return process.env.NEXT_PUBLIC_TENANT_BASE_DOMAIN || 'accounting.sa';
+  return (
+    process.env.NEXT_PUBLIC_TENANT_BASE_DOMAIN ||
+    process.env.NEXT_PUBLIC_BASE_DOMAIN ||
+    'accounting.sa'
+  );
 }
 
 export function asGccCurrency(value?: string | null): GccCurrency {
@@ -1017,7 +1021,14 @@ export async function completeOnboarding(payload: {
   company_name_ar?: string;
   company_name_en?: string;
   slug: string;
-  industry_template: 'services' | 'retail' | 'fnb';
+  industry_template:
+    | 'services'
+    | 'retail'
+    | 'pharmacy'
+    | 'fnb'
+    | 'services_startup'
+    | 'retail_pos'
+    | 'fnb_restaurant';
   locale: WebLocale;
   currency?: string;
   vat_number?: string;

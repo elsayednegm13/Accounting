@@ -23,7 +23,7 @@ export function LoginPage(): React.JSX.Element {
   const { direction, toggleDirection, resolvedTheme, setThemeMode } = useAccountingUi();
   const isAr = direction === 'rtl';
 
-  const [email, setEmail] = React.useState('superadmin@accounting.local');
+  const [email, setEmail] = React.useState(import.meta.env.DEV ? 'superadmin@accounting.local' : '');
   const [password, setPassword] = React.useState('');
   const [showPassword, setShowPassword] = React.useState(false);
   const [fieldErrors, setFieldErrors] = React.useState<{ email?: string; password?: string }>({});

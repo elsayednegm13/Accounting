@@ -54,7 +54,18 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
-    'tenant_portal_url' => env('TENANT_PORTAL_URL', 'http://localhost:5175'),
+    'web_url' => env('FRONTEND_WEB_URL', 'http://localhost:3000'),
+
+    'tenant_portal_url' => env('TENANT_PORTAL_URL', env('FRONTEND_TENANT_URL', 'http://localhost:5175')),
+
+    'trusted_proxies' => (static function (): array|string {
+        $raw = trim((string) env('TRUSTED_PROXIES', '*'));
+        if ($raw === '' || $raw === '*' || $raw === '**') {
+            return $raw === '' ? '*' : $raw;
+        }
+
+        return array_values(array_filter(array_map('trim', explode(',', $raw)), static fn (string $v): bool => $v !== ''));
+    })(),
 
     /*
     |--------------------------------------------------------------------------

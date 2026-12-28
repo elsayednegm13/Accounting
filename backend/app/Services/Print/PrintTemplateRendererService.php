@@ -223,7 +223,7 @@ class PrintTemplateRendererService
 
         return [
             'theme' => [
-                'primary_color' => preg_match('/^#[0-9a-fA-F]{3,8}$/', $primary) ? $primary : '#0F766E',
+                'primary_color' => preg_match('/^#[0-9A-Fa-f]{6}$/', $primary) === 1 ? $primary : '#0F766E',
                 'font_size_px' => max(9, min(18, (int) data_get($raw, 'theme.font_size_px', 12))),
                 'header_align' => in_array(data_get($raw, 'theme.header_align'), ['start', 'center', 'end'], true)
                     ? (string) data_get($raw, 'theme.header_align')

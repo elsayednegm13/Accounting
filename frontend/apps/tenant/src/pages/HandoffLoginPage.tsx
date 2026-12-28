@@ -15,6 +15,10 @@ export function HandoffLoginPage(): React.JSX.Element {
   const [status, setStatus] = React.useState<'loading' | 'success' | 'error'>('loading');
   const [errorMessage, setErrorMessage] = React.useState<string>('');
   const attemptedRef = React.useRef(false);
+  const fallbackSlug = (searchParams.get('tenant') ?? getActiveTenantSlug()).trim().toLowerCase();
+  const fallbackLoginPath = fallbackSlug
+    ? `/login?tenant=${encodeURIComponent(fallbackSlug)}`
+    : '/login';
 
   React.useEffect(() => {
     if (attemptedRef.current) {
@@ -86,7 +90,7 @@ export function HandoffLoginPage(): React.JSX.Element {
             <>
               <p className="text-sm text-rose-600">{errorMessage}</p>
               <Button asChild variant="primary" className="w-full">
-                <Link to="/login">{isAr ? 'الانتقال إلى تسجيل الدخول' : 'Go to Sign In'}</Link>
+                <Link to={fallbackLoginPath}>{isAr ? 'الانتقال إلى تسجيل الدخول' : 'Go to Sign In'}</Link>
               </Button>
             </>
           )}

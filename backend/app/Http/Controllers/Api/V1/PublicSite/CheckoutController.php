@@ -160,22 +160,51 @@ class CheckoutController extends Controller
             return ApiResponse::error('Payment gateway not configured.', 404);
         }
 
+        if (! $gateway->is_enabled) {
+            return ApiResponse::error('Payment gateway is disabled.', 403);
+        }
+
         $driver = $this->gatewayManager->driver($provider);
         if (! $driver->verifyWebhookSignature($request, $gateway)) {
             return ApiResponse::error('Invalid webhook signature.', 403);
         }
 
-        $sessionToken = (string) ($request->input('session_token') ?? $request->input('metadata.session_token') ?? '');
+        $validated = $request->validate([
+            'session_token' => ['nullable', 'string', 'max:120'],
+            'metadata' => ['nullable', 'array'],
+            'metadata.session_token' => ['nullable', 'string', 'max:120'],
+            'gateway_payment_id' => ['nullable', 'string', 'max:160'],
+            'event_id' => ['nullable', 'string', 'max:160'],
+            'simulate_result' => ['nullable', 'string', Rule::in(['paid', 'failed'])],
+        ]);
+
+        $sessionToken = trim((string) ($validated['session_token'] ?? data_get($validated, 'metadata.session_token') ?? ''));
         if ($sessionToken === '') {
             return ApiResponse::success(['received' => true], 'Webhook accepted.');
         }
 
         $session = CheckoutSession::query()->where('session_token', $sessionToken)->first();
-        if ($session === null || in_array($session->status, [CheckoutSession::STATUS_PAID, CheckoutSession::STATUS_COMPLETED], true)) {
+        if ($session === null) {
             return ApiResponse::success(['received' => true], 'Webhook processed.');
         }
 
-        $result = $this->checkoutService->confirmPayment($session, $request->all());
+        if ($session->gateway_code !== $provider) {
+            return ApiResponse::error('Webhook provider does not match checkout session gateway.', 403);
+        }
+
+        if (in_array($session->status, [CheckoutSession::STATUS_PAID, CheckoutSession::STATUS_COMPLETED], true)) {
+            return ApiResponse::success(['received' => true, 'status' => $session->status], 'Webhook processed.');
+        }
+
+        $safePayload = array_filter([
+            'gateway_payment_id' => $validated['gateway_payment_id'] ?? null,
+            'event_id' => $validated['event_id'] ?? null,
+            'simulate_result' => $gateway->mode === PaymentGateway::MODE_SANDBOX
+                ? ($validated['simulate_result'] ?? null)
+                : null,
+        ], static fn (mixed $value): bool => $value !== null && $value !== '');
+
+        $result = $this->checkoutService->confirmPayment($session, $safePayload, sendOnboardingEmail: true);
 
         return ApiResponse::success([
             'received' => true,
@@ -200,8 +229,14 @@ class CheckoutController extends Controller
             'company_name_ar' => ['nullable', 'string', 'max:180'],
             'company_name_en' => ['nullable', 'string', 'max:180'],
             'slug' => ['required', 'string', 'max:63'],
-            'industry_template' => ['nullable', 'string', Rule::in(['services', 'retail', 'fnb'])],
-            'coa_template' => ['nullable', 'string', Rule::in(['services', 'retail', 'fnb'])],
+            'industry_template' => ['nullable', 'string', Rule::in([
+                'services', 'retail', 'pharmacy', 'fnb',
+                'services_startup', 'retail_pos', 'fnb_restaurant',
+            ])],
+            'coa_template' => ['nullable', 'string', Rule::in([
+                'services', 'retail', 'pharmacy', 'fnb',
+                'services_startup', 'retail_pos', 'fnb_restaurant',
+            ])],
             'locale' => ['nullable', 'string', Rule::in(['ar', 'en'])],
             'currency' => ['nullable', 'string', 'size:3'],
             'timezone' => ['nullable', 'string', 'max:64'],

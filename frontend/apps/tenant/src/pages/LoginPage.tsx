@@ -32,9 +32,9 @@ export function LoginPage(): React.JSX.Element {
   const queryTenant = searchParams.get('tenant')?.toLowerCase().trim() ?? '';
 
   const subdomainLocked = isSubdomainTenant();
-  const [slug, setSlug] = React.useState<string>(queryTenant || tenantSlug);
-  const [email, setEmail] = React.useState<string>('owner@ofoq.local');
-  const [password, setPassword] = React.useState<string>('Password123!');
+  const [slug, setSlug] = React.useState<string>(subdomainLocked ? tenantSlug : queryTenant || tenantSlug);
+  const [email, setEmail] = React.useState<string>(import.meta.env.DEV ? 'owner@ofoq.local' : '');
+  const [password, setPassword] = React.useState<string>(import.meta.env.DEV ? 'Password123!' : '');
   const [showPassword, setShowPassword] = React.useState(false);
   const [fieldErrors, setFieldErrors] = React.useState<{
     slug?: string;

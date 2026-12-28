@@ -78,6 +78,11 @@ export function PosAuthProvider({
   const [pendingCount, setPendingCount] = React.useState<number>(0);
   const [syncing, setSyncing] = React.useState<boolean>(false);
 
+  // Refs prevent circular useEffect dependencies (bootstrap <-> refreshSnapshot infinite loop)
+  const bootstrapRef = React.useRef<PosBootstrapUser | null>(bootstrap);
+  bootstrapRef.current = bootstrap;
+  const hydratedKeyRef = React.useRef<string | null>(null);
+
   const applyBranding = React.useCallback(
     (b: PosBootstrapUser | null) => {
       if (!b) return;
@@ -116,7 +121,7 @@ export function PosAuthProvider({
   const refreshSnapshot = React.useCallback(
     async (registerId?: string | null, bootstrapOverride?: PosBootstrapUser | null) => {
       const targetRegId = registerId ?? getSavedRegisterId();
-      const activeBootstrap = bootstrapOverride !== undefined ? bootstrapOverride : bootstrap;
+      const activeBootstrap = bootstrapOverride !== undefined ? bootstrapOverride : bootstrapRef.current;
       try {
         const snap = await downloadSnapshot(tenantSlug, targetRegId);
         const scopedRegisters = filterAllowedRegisters(snap.registers, activeBootstrap);
@@ -153,7 +158,7 @@ export function PosAuthProvider({
       }
       await refreshPendingCount();
     },
-    [bootstrap, filterAllowedRegisters, refreshPendingCount, tenantSlug]
+    [filterAllowedRegisters, refreshPendingCount, tenantSlug]
   );
 
   const runSyncNow = React.useCallback(async () => {
@@ -201,7 +206,7 @@ export function PosAuthProvider({
     };
   }, [runSyncNow]);
 
-  // Initial hydrate
+  // Initial hydrate (runs ONCE per active (tenantSlug, token) pair — zero infinite refresh loops)
   React.useEffect(() => {
     if (initialBootstrap !== undefined) {
       applyBranding(initialBootstrap);
@@ -211,58 +216,100 @@ export function PosAuthProvider({
 
     const token = getPosToken(tenantSlug);
     if (!token) {
+      hydratedKeyRef.current = null;
       setAuthStatus('unauthenticated');
       return;
     }
 
+    const hydrateKey = `${tenantSlug}:${token}`;
+    if (hydratedKeyRef.current === hydrateKey) {
+      return;
+    }
+    hydratedKeyRef.current = hydrateKey;
+
+    let cancelled = false;
+
     (async () => {
-      setAuthStatus('checking');
+      if (!bootstrapRef.current) {
+        setAuthStatus('checking');
+      }
       const db = getPosDb(tenantSlug);
       try {
         const b = await posApi.getBootstrap();
+        if (cancelled) return;
+        bootstrapRef.current = b;
         setBootstrap(b);
         applyBranding(b);
         await setKvState(db, 'bootstrap', b);
+        if (cancelled) return;
         await refreshSnapshot(undefined, b);
+        if (cancelled) return;
         setAuthStatus('authenticated');
       } catch (err) {
+        if (cancelled) return;
         // Explicit 401/403 from server means token is invalid/revoked or belongs to another tenant
         if (err instanceof PosApiError && (err.status === 401 || err.status === 403)) {
+          hydratedKeyRef.current = null;
           setPosToken(null, tenantSlug);
+          bootstrapRef.current = null;
           setBootstrap(null);
           setAuthStatus('unauthenticated');
         } else {
           // Offline launch: resume from cached IndexedDB bootstrap & session!
           const cachedB = await getKvState<PosBootstrapUser>(db, 'bootstrap');
+          if (cancelled) return;
           if (cachedB) {
+            bootstrapRef.current = cachedB;
             setBootstrap(cachedB);
             applyBranding(cachedB);
-            const cachedRegs = (await getKvState<PosRegisterDto[]>(db, 'registers')) ?? [];
+            const cachedRegs = filterAllowedRegisters(
+              (await getKvState<PosRegisterDto[]>(db, 'registers')) ?? [],
+              cachedB
+            );
             const cachedReg = await getKvState<PosRegisterDto>(db, 'active_register');
             const cachedSess = await getKvState<PosSessionDto>(db, 'open_session');
+            if (cancelled) return;
             setRegisters(cachedRegs);
-            setActiveRegister(cachedReg);
-            setOpenSession(cachedSess);
+            const safeActive =
+              cachedReg && cachedRegs.some((r) => r.id === cachedReg.id)
+                ? cachedReg
+                : cachedRegs[0] ?? null;
+            setActiveRegister(safeActive);
+            setOpenSession(
+              cachedSess && safeActive && cachedSess.register_id === safeActive.id ? cachedSess : null
+            );
             setAuthStatus('authenticated');
           } else {
-            setPosToken(null, tenantSlug);
+            hydratedKeyRef.current = null;
+            bootstrapRef.current = null;
             setBootstrap(null);
             setAuthStatus('unauthenticated');
           }
         }
       } finally {
-        await refreshPendingCount();
+        if (!cancelled) {
+          await refreshPendingCount();
+        }
       }
     })();
-  }, [applyBranding, initialBootstrap, refreshPendingCount, refreshSnapshot, tenantSlug]);
+
+    return () => {
+      cancelled = true;
+      if (!bootstrapRef.current && hydratedKeyRef.current === hydrateKey) {
+        hydratedKeyRef.current = null;
+      }
+    };
+  }, [applyBranding, filterAllowedRegisters, initialBootstrap, refreshPendingCount, refreshSnapshot, tenantSlug]);
 
   const login = async (email: string, password: string, slug: string): Promise<void> => {
     const cleanSlug = slug.trim().toLowerCase();
     const res = await posApi.login({ email, password, tenantSlug: cleanSlug });
+    hydratedKeyRef.current = `${cleanSlug}:${res.token}`;
     setPosTenantSlug(cleanSlug);
     setTenantSlugState(cleanSlug);
     setPosToken(res.token, cleanSlug);
     const b = await posApi.getBootstrap();
+    bootstrapRef.current = b;
     setBootstrap(b);
     applyBranding(b);
     setAuthStatus('authenticated');
@@ -294,7 +341,9 @@ export function PosAuthProvider({
     } catch {
       // ignore if offline
     }
+    hydratedKeyRef.current = null;
     setPosToken(null, tenantSlug);
+    bootstrapRef.current = null;
     setBootstrap(null);
     setOpenSession(null);
     setAuthStatus('unauthenticated');

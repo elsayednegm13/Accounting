@@ -41,30 +41,66 @@ export function extractSubdomainSlug(hostname: string, baseDomain = 'localhost')
   return null;
 }
 
+function safeSessionGet(key: string): string | null {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage && typeof window.sessionStorage.getItem === 'function') {
+      return window.sessionStorage.getItem(key);
+    }
+  } catch {
+    // Ignore storage read errors in restricted environments
+  }
+  return null;
+}
+
+function safeSessionSet(key: string, value: string): void {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage && typeof window.sessionStorage.setItem === 'function') {
+      window.sessionStorage.setItem(key, value);
+    }
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
 export function getActivePosTenantSlug(): string {
   if (typeof window !== 'undefined') {
-    const previousStored = window.localStorage.getItem(POS_SLUG_KEY)?.trim().toLowerCase() ?? null;
-    const params = new URLSearchParams(window.location.search);
-    const fromQuery = params.get('tenant')?.trim().toLowerCase();
-    if (fromQuery && !RESERVED_SUBDOMAINS.has(fromQuery)) {
-      if (previousStored && previousStored !== fromQuery) {
-        window.localStorage.removeItem(POS_TOKEN_KEY);
-      }
-      window.localStorage.setItem(POS_SLUG_KEY, fromQuery);
-      return fromQuery;
-    }
+    const previousSessionSlug = safeSessionGet(POS_SLUG_KEY)?.trim().toLowerCase() ?? null;
+    const previousLocalSlug = window.localStorage.getItem(POS_SLUG_KEY)?.trim().toLowerCase() ?? null;
+    const baseDomain =
+      (import.meta.env.VITE_BASE_DOMAIN as string | undefined) ||
+      (import.meta.env.VITE_TENANT_BASE_DOMAIN as string | undefined) ||
+      'localhost';
 
-    const baseDomain = (import.meta.env.VITE_TENANT_BASE_DOMAIN as string | undefined) ?? 'localhost';
+    // 1. Subdomain is authoritative and cannot be overridden by query params or other tabs
     const fromHost = extractSubdomainSlug(window.location.hostname, baseDomain);
     if (fromHost) {
-      if (previousStored && previousStored !== fromHost) {
+      if (previousLocalSlug && previousLocalSlug !== fromHost) {
         window.localStorage.removeItem(POS_TOKEN_KEY);
       }
+      safeSessionSet(POS_SLUG_KEY, fromHost);
       return fromHost;
     }
 
-    if (previousStored) {
-      return previousStored;
+    // 2. Per-tab ?tenant= query parameter — stored ONLY in sessionStorage so other open tabs stay isolated
+    const params = new URLSearchParams(window.location.search);
+    const fromQuery = params.get('tenant')?.trim().toLowerCase();
+    if (fromQuery && !RESERVED_SUBDOMAINS.has(fromQuery)) {
+      if (previousLocalSlug && previousLocalSlug !== fromQuery) {
+        window.localStorage.removeItem(POS_TOKEN_KEY);
+      }
+      safeSessionSet(POS_SLUG_KEY, fromQuery);
+      return fromQuery;
+    }
+
+    // 3. Per-tab sessionStorage takes precedence over shared localStorage
+    if (previousSessionSlug && !RESERVED_SUBDOMAINS.has(previousSessionSlug)) {
+      return previousSessionSlug;
+    }
+
+    // 4. Shared localStorage fallback for brand-new tabs (latched into this tab's sessionStorage)
+    if (previousLocalSlug && !RESERVED_SUBDOMAINS.has(previousLocalSlug)) {
+      safeSessionSet(POS_SLUG_KEY, previousLocalSlug);
+      return previousLocalSlug;
     }
   }
 
@@ -74,10 +110,14 @@ export function getActivePosTenantSlug(): string {
 export function setPosTenantSlug(slug: string): void {
   if (typeof window !== 'undefined') {
     const normalized = slug.trim().toLowerCase();
-    const previous = window.localStorage.getItem(POS_SLUG_KEY)?.trim().toLowerCase();
+    if (!normalized) return;
+    const previous =
+      safeSessionGet(POS_SLUG_KEY)?.trim().toLowerCase() ??
+      window.localStorage.getItem(POS_SLUG_KEY)?.trim().toLowerCase();
     if (previous && previous !== normalized) {
       window.localStorage.removeItem(POS_TOKEN_KEY);
     }
+    safeSessionSet(POS_SLUG_KEY, normalized);
     window.localStorage.setItem(POS_SLUG_KEY, normalized);
   }
 }

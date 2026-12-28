@@ -27,12 +27,13 @@ class PlatformInvoicePdfService
         $branding = PlatformSetting::query()->where('key', 'branding')->first();
         $footer = PlatformSetting::query()->where('key', 'cms_footer')->first();
 
-        $platformNameAr = (string) data_get($branding?->value_ar, 'platform_name', 'منصة المحاسبة السحابية');
-        $platformNameEn = (string) data_get($branding?->value_en, 'platform_name', 'Accounting Cloud Platform');
-        $primaryColor = (string) data_get($branding?->meta, 'primary_color', '#0F766E');
-        $platformVat = (string) data_get($branding?->meta, 'vat_number', '310000000000003');
-        $platformAddressAr = (string) data_get($footer?->value_ar, 'address', 'الرياض، المملكة العربية السعودية');
-        $platformEmail = (string) data_get($footer?->value_ar, 'email', 'billing@accounting.local');
+        $platformNameAr = htmlspecialchars((string) data_get($branding?->value_ar, 'platform_name', 'منصة المحاسبة السحابية'), ENT_QUOTES, 'UTF-8');
+        $platformNameEn = htmlspecialchars((string) data_get($branding?->value_en, 'platform_name', 'Accounting Cloud Platform'), ENT_QUOTES, 'UTF-8');
+        $rawPrimaryColor = (string) data_get($branding?->meta, 'primary_color', '#0F766E');
+        $primaryColor = preg_match('/^#[0-9A-Fa-f]{6}$/', $rawPrimaryColor) === 1 ? $rawPrimaryColor : '#0F766E';
+        $platformVat = htmlspecialchars((string) data_get($branding?->meta, 'vat_number', '310000000000003'), ENT_QUOTES, 'UTF-8');
+        $platformAddressAr = htmlspecialchars((string) data_get($footer?->value_ar, 'address', 'الرياض، المملكة العربية السعودية'), ENT_QUOTES, 'UTF-8');
+        $platformEmail = htmlspecialchars((string) data_get($footer?->value_ar, 'email', 'billing@accounting.local'), ENT_QUOTES, 'UTF-8');
 
         $statusLabelAr = match ($invoice->status) {
             PlatformInvoice::STATUS_PAID => 'مدفوعة',

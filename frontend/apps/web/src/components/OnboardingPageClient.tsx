@@ -47,7 +47,7 @@ type IndustryChoiceKey = 'retail' | 'pharmacy' | 'fnb' | 'services';
 
 interface IndustryChoice {
   key: IndustryChoiceKey;
-  template: 'retail' | 'fnb' | 'services';
+  template: 'retail_pos' | 'fnb_restaurant' | 'services_startup';
   icon: React.ComponentType<{ className?: string }>;
   titleAr: string;
   titleEn: string;
@@ -58,7 +58,7 @@ interface IndustryChoice {
 const INDUSTRY_CHOICES: IndustryChoice[] = [
   {
     key: 'retail',
-    template: 'retail',
+    template: 'retail_pos',
     icon: Store,
     titleAr: 'متجر تجزئة / سوبرماركت',
     titleEn: 'Retail Store / Supermarket',
@@ -67,7 +67,7 @@ const INDUSTRY_CHOICES: IndustryChoice[] = [
   },
   {
     key: 'pharmacy',
-    template: 'retail',
+    template: 'retail_pos',
     icon: HeartPulse,
     titleAr: 'صيدلية / أغذية ومستلزمات',
     titleEn: 'Pharmacy / Food & Supplies',
@@ -76,7 +76,7 @@ const INDUSTRY_CHOICES: IndustryChoice[] = [
   },
   {
     key: 'fnb',
-    template: 'fnb',
+    template: 'fnb_restaurant',
     icon: UtensilsCrossed,
     titleAr: 'مطعم / كافيه',
     titleEn: 'Restaurant / Cafe',
@@ -85,7 +85,7 @@ const INDUSTRY_CHOICES: IndustryChoice[] = [
   },
   {
     key: 'services',
-    template: 'services',
+    template: 'services_startup',
     icon: Briefcase,
     titleAr: 'شركة خدمات / ناشئة',
     titleEn: 'Services / Startup',
@@ -199,13 +199,19 @@ export function OnboardingPageClient({
     INDUSTRY_CHOICES.find((c) => c.key === industryChoice) ?? INDUSTRY_CHOICES[0]!;
 
   const buildInstantHandoffUrl = (res: CompleteOnboardingResult): string => {
-    const portalBase = getTenantPortalBaseUrl();
+    // Always trust the authoritative handoff_url issued by the backend (uses real production subdomain).
+    if (res.handoff_url && res.handoff_url.trim() !== '') {
+      return res.handoff_url.trim();
+    }
+    const portalBase = res.portal_url?.trim()
+      ? res.portal_url.replace(/\/+$/, '')
+      : getTenantPortalBaseUrl();
     if (res.handoff_token && res.tenant_slug) {
       return `${portalBase}/auth/handoff?token=${encodeURIComponent(
         res.handoff_token
       )}&tenant=${encodeURIComponent(res.tenant_slug)}`;
     }
-    return res.handoff_url;
+    return portalBase;
   };
 
   const handleComplete = async (event: React.FormEvent) => {

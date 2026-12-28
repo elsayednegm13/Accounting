@@ -278,10 +278,27 @@ class DocumentPrintController extends Controller
         ?string $notes,
         array $lines
     ): string {
-        $brandColor = (string) (data_get($tenant->branding, 'primary_color') ?: '#0F766E');
+        $rawBrandColor = (string) (data_get($tenant->branding, 'primary_color') ?: '#0F766E');
+        $brandColor = preg_match('/^#[0-9A-Fa-f]{6}$/', $rawBrandColor) === 1 ? $rawBrandColor : '#0F766E';
         $companyAr = e((string) (data_get($tenant->settings, 'name_ar') ?: $tenant->name));
         $companyEn = e((string) (data_get($tenant->settings, 'name_en') ?: $tenant->name));
         $companyVat = e((string) (data_get($tenant->settings, 'vat_number') ?: '—'));
+
+        $safeTitleAr = e($titleAr);
+        $safeTitleEn = e($titleEn);
+        $safeDocNumber = e($docNumber);
+        $safeDocDate = e($docDate);
+        $safeSecondaryDateLabel = e($secondaryDateLabel);
+        $safeSecondaryDate = e($secondaryDate);
+        $safeSupplierName = e($supplierName);
+        $safeSupplierVat = e($supplierVat);
+        $safeBranchName = e($branchName);
+        $safeCurrency = e($currency);
+        $safeSubtotal = e($subtotal);
+        $safeDiscountTotal = e($discountTotal);
+        $safeTaxableAmount = e($taxableAmount);
+        $safeTaxTotal = e($taxTotal);
+        $safeTotal = e($total);
 
         $rowsHtml = '';
         foreach ($lines as $idx => $line) {
@@ -331,23 +348,23 @@ class DocumentPrintController extends Controller
       <div class="subtitle">{$companyEn} · الرقم الضريبي: {$companyVat}</div>
     </div>
     <div style="text-align:left;">
-      <div class="title">{$titleAr}</div>
-      <div class="subtitle">{$titleEn}</div>
-      <div style="font-family:monospace;font-weight:700;margin-top:4px;">{$docNumber}</div>
+      <div class="title">{$safeTitleAr}</div>
+      <div class="subtitle">{$safeTitleEn}</div>
+      <div style="font-family:monospace;font-weight:700;margin-top:4px;">{$safeDocNumber}</div>
     </div>
   </div>
   <div class="meta-grid">
     <div class="meta-box">
       <div style="font-weight:700;margin-bottom:4px;">بيانات المورد | Supplier</div>
-      <div>{$supplierName}</div>
-      <div class="subtitle">الرقم الضريبي: {$supplierVat}</div>
-      <div class="subtitle">الفرع المستلم: {$branchName}</div>
+      <div>{$safeSupplierName}</div>
+      <div class="subtitle">الرقم الضريبي: {$safeSupplierVat}</div>
+      <div class="subtitle">الفرع المستلم: {$safeBranchName}</div>
     </div>
     <div class="meta-box">
       <div style="font-weight:700;margin-bottom:4px;">بيانات المستند | Document Info</div>
-      <div>التاريخ | Date: <strong>{$docDate}</strong></div>
-      <div>{$secondaryDateLabel}: <strong>{$secondaryDate}</strong></div>
-      <div>العملة | Currency: <strong>{$currency}</strong></div>
+      <div>التاريخ | Date: <strong>{$safeDocDate}</strong></div>
+      <div>{$safeSecondaryDateLabel}: <strong>{$safeSecondaryDate}</strong></div>
+      <div>العملة | Currency: <strong>{$safeCurrency}</strong></div>
     </div>
   </div>
   <table class="lines">
@@ -365,11 +382,11 @@ class DocumentPrintController extends Controller
     <tbody>{$rowsHtml}</tbody>
   </table>
   <div class="totals">
-    <div class="tot-row"><span>المجموع الفرعي | Subtotal</span><span class="num">{$subtotal} {$currency}</span></div>
-    <div class="tot-row"><span>الخصم | Discount</span><span class="num">{$discountTotal} {$currency}</span></div>
-    <div class="tot-row"><span>الخاضع للضريبة | Taxable</span><span class="num">{$taxableAmount} {$currency}</span></div>
-    <div class="tot-row"><span>ضريبة المدخلات | Input VAT</span><span class="num">{$taxTotal} {$currency}</span></div>
-    <div class="tot-row tot-grand"><span>الإجمالي النهائي | Total</span><span class="num">{$total} {$currency}</span></div>
+    <div class="tot-row"><span>المجموع الفرعي | Subtotal</span><span class="num">{$safeSubtotal} {$safeCurrency}</span></div>
+    <div class="tot-row"><span>الخصم | Discount</span><span class="num">{$safeDiscountTotal} {$safeCurrency}</span></div>
+    <div class="tot-row"><span>الخاضع للضريبة | Taxable</span><span class="num">{$safeTaxableAmount} {$safeCurrency}</span></div>
+    <div class="tot-row"><span>ضريبة المدخلات | Input VAT</span><span class="num">{$safeTaxTotal} {$safeCurrency}</span></div>
+    <div class="tot-row tot-grand"><span>الإجمالي النهائي | Total</span><span class="num">{$safeTotal} {$safeCurrency}</span></div>
   </div>
   {$notesHtml}
 </body>

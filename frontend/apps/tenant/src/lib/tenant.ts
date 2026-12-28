@@ -48,6 +48,27 @@ function safeStorageRemove(key: string): void {
   }
 }
 
+function safeSessionGet(key: string): string | null {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage && typeof window.sessionStorage.getItem === 'function') {
+      return window.sessionStorage.getItem(key);
+    }
+  } catch {
+    // Ignore sessionStorage read errors
+  }
+  return null;
+}
+
+function safeSessionSet(key: string, value: string): void {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage && typeof window.sessionStorage.setItem === 'function') {
+      window.sessionStorage.setItem(key, value);
+    }
+  } catch {
+    // Ignore sessionStorage write errors
+  }
+}
+
 export function getTenantTokenStorageKey(slug?: string): string {
   const normalized = (slug ?? getActiveTenantSlug()).toLowerCase().trim() || 'default';
   return `${TENANT_TOKEN_KEY}:${normalized}`;
@@ -94,31 +115,41 @@ export function isSubdomainTenant(): boolean {
 }
 
 export function getActiveTenantSlug(): string {
-  const previousStored = safeStorageGet(TENANT_SLUG_STORAGE_KEY)?.toLowerCase().trim() ?? null;
+  const previousSessionSlug = safeSessionGet(TENANT_SLUG_STORAGE_KEY)?.toLowerCase().trim() ?? null;
+  const previousLocalSlug = safeStorageGet(TENANT_SLUG_STORAGE_KEY)?.toLowerCase().trim() ?? null;
 
+  // 1. Subdomain is authoritative and cannot be overridden by query params or other tabs
   const fromSubdomain = extractSubdomainSlug();
   if (fromSubdomain) {
-    if (previousStored && previousStored !== fromSubdomain) {
+    if (previousLocalSlug && previousLocalSlug !== fromSubdomain) {
       safeStorageRemove(TENANT_TOKEN_KEY);
     }
+    safeSessionSet(TENANT_SLUG_STORAGE_KEY, fromSubdomain);
     return fromSubdomain;
   }
 
+  // 2. Per-tab ?tenant= query parameter — persisted ONLY in sessionStorage so other open tabs never switch silently
   if (typeof window !== 'undefined') {
     const params = new URLSearchParams(window.location.search);
     const fromQuery = params.get('tenant')?.toLowerCase().trim();
     if (fromQuery && !RESERVED_SUBDOMAINS.has(fromQuery)) {
-      if (previousStored && previousStored !== fromQuery) {
-        // Switching to a different tenant must never inherit an unscoped legacy token
+      if (previousLocalSlug && previousLocalSlug !== fromQuery) {
         safeStorageRemove(TENANT_TOKEN_KEY);
       }
-      safeStorageSet(TENANT_SLUG_STORAGE_KEY, fromQuery);
+      safeSessionSet(TENANT_SLUG_STORAGE_KEY, fromQuery);
       return fromQuery;
     }
   }
 
-  if (previousStored && !RESERVED_SUBDOMAINS.has(previousStored)) {
-    return previousStored;
+  // 3. Per-tab sessionStorage isolates this tab from cross-tab localStorage changes
+  if (previousSessionSlug && !RESERVED_SUBDOMAINS.has(previousSessionSlug)) {
+    return previousSessionSlug;
+  }
+
+  // 4. Shared localStorage fallback for brand-new tabs (latched into this tab's sessionStorage)
+  if (previousLocalSlug && !RESERVED_SUBDOMAINS.has(previousLocalSlug)) {
+    safeSessionSet(TENANT_SLUG_STORAGE_KEY, previousLocalSlug);
+    return previousLocalSlug;
   }
 
   return ((import.meta.env.VITE_DEFAULT_TENANT_SLUG as string | undefined) ?? 'ofoq-trading').toLowerCase().trim();
@@ -129,10 +160,13 @@ export function setActiveTenantSlug(slug: string): void {
   if (!normalized) {
     return;
   }
-  const previous = safeStorageGet(TENANT_SLUG_STORAGE_KEY)?.toLowerCase().trim();
+  const previous =
+    safeSessionGet(TENANT_SLUG_STORAGE_KEY)?.toLowerCase().trim() ??
+    safeStorageGet(TENANT_SLUG_STORAGE_KEY)?.toLowerCase().trim();
   if (previous && previous !== normalized) {
     safeStorageRemove(TENANT_TOKEN_KEY);
   }
+  safeSessionSet(TENANT_SLUG_STORAGE_KEY, normalized);
   safeStorageSet(TENANT_SLUG_STORAGE_KEY, normalized);
 }
 

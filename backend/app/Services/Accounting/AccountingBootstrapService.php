@@ -35,6 +35,22 @@ class AccountingBootstrapService
     ) {}
 
     /**
+     * Normalize short sector aliases (`services`, `retail`, `pharmacy`, `fnb`) and canonical
+     * template identifiers to a valid ChartOfAccountsTemplateService constant.
+     */
+    public static function normalizeTemplate(?string $template): string
+    {
+        $key = strtolower(trim((string) $template));
+
+        return match ($key) {
+            'retail', 'pharmacy', ChartOfAccountsTemplateService::TEMPLATE_RETAIL => ChartOfAccountsTemplateService::TEMPLATE_RETAIL,
+            'fnb', 'restaurant', 'cafe', ChartOfAccountsTemplateService::TEMPLATE_FNB => ChartOfAccountsTemplateService::TEMPLATE_FNB,
+            'services', ChartOfAccountsTemplateService::TEMPLATE_SERVICES => ChartOfAccountsTemplateService::TEMPLATE_SERVICES,
+            default => ChartOfAccountsTemplateService::TEMPLATE_SERVICES,
+        };
+    }
+
+    /**
      * Idempotently bootstrap Fiscal Year (12 open periods), Sector Chart of Accounts,
      * GCC ZATCA Tax Rates, and default Main Treasury for the current TenantContext.
      *
@@ -45,9 +61,7 @@ class AccountingBootstrapService
         string $template = ChartOfAccountsTemplateService::TEMPLATE_SERVICES,
         ?int $year = null
     ): array {
-        $resolvedTemplate = in_array($template, ChartOfAccountsTemplateService::VALID_TEMPLATES, true)
-            ? $template
-            : ChartOfAccountsTemplateService::TEMPLATE_SERVICES;
+        $resolvedTemplate = self::normalizeTemplate($template);
 
         $targetYear = $year ?? (int) now()->format('Y');
         $fiscalYear = $this->ensureFiscalYear($targetYear);

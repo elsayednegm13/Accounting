@@ -1,5 +1,14 @@
 import 'fake-indexeddb/auto';
 import '@testing-library/jest-dom/vitest';
+import { afterEach } from 'vitest';
+
+afterEach(() => {
+  try {
+    window.sessionStorage?.clear();
+  } catch {
+    // Ignore
+  }
+});
 
 if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
   Object.defineProperty(window, 'matchMedia', {
@@ -85,5 +94,43 @@ if (
     configurable: true,
     writable: true,
     value: storageShim,
+  });
+}
+
+if (
+  typeof window !== 'undefined' &&
+  (!window.sessionStorage || typeof window.sessionStorage.getItem !== 'function')
+) {
+  const sessionStore = new Map<string, string>();
+  const sessionShim: Storage = {
+    get length() {
+      return sessionStore.size;
+    },
+    clear() {
+      sessionStore.clear();
+    },
+    getItem(key: string) {
+      return sessionStore.has(key) ? (sessionStore.get(key) ?? null) : null;
+    },
+    key(index: number) {
+      return Array.from(sessionStore.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      sessionStore.delete(key);
+    },
+    setItem(key: string, value: string) {
+      sessionStore.set(key, String(value));
+    },
+  };
+
+  Object.defineProperty(window, 'sessionStorage', {
+    configurable: true,
+    writable: true,
+    value: sessionShim,
+  });
+  Object.defineProperty(globalThis, 'sessionStorage', {
+    configurable: true,
+    writable: true,
+    value: sessionShim,
   });
 }

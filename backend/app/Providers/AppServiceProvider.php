@@ -8,6 +8,7 @@ use App\Observers\PlanObserver;
 use App\Observers\PlatformSettingObserver;
 use App\Services\Platform\PlatformCacheService;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -21,6 +22,11 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $trustedProxies = config('app.trusted_proxies', '*');
+        if (is_string($trustedProxies) || is_array($trustedProxies)) {
+            TrustProxies::at($trustedProxies);
+        }
+
         Plan::observe(PlanObserver::class);
         PlatformSetting::observe(PlatformSettingObserver::class);
 

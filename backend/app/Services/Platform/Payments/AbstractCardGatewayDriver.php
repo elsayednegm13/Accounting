@@ -30,6 +30,18 @@ abstract class AbstractCardGatewayDriver implements PaymentGatewayDriverInterfac
 
     public function verifyCallback(CheckoutSession $session, PaymentGateway $gateway, array $payload = []): array
     {
+        // Live mode MUST never auto-approve payments without real upstream provider API verification.
+        if ($gateway->mode === PaymentGateway::MODE_LIVE) {
+            return [
+                'paid' => false,
+                'gateway_payment_id' => isset($payload['gateway_payment_id']) && trim((string) $payload['gateway_payment_id']) !== ''
+                    ? trim((string) $payload['gateway_payment_id'])
+                    : $session->gateway_payment_id,
+                'message' => 'Live payment confirmation requires upstream provider API verification and cannot be auto-approved.',
+                'raw' => $payload,
+            ];
+        }
+
         $simulate = strtolower((string) ($payload['simulate_result'] ?? 'paid'));
         if ($simulate === 'failed') {
             return [

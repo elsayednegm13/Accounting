@@ -22,7 +22,9 @@ return [
     */
     'guard' => [],
 
-    'expiration' => env('SANCTUM_EXPIRATION') ? (int) env('SANCTUM_EXPIRATION') : null,
+    'expiration' => env('SANCTUM_EXPIRATION') !== null && env('SANCTUM_EXPIRATION') !== ''
+        ? (int) env('SANCTUM_EXPIRATION')
+        : 10080,
 
     'token_prefix' => env('SANCTUM_TOKEN_PREFIX', 'acc_'),
 

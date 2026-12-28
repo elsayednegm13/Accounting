@@ -51,10 +51,17 @@ class SandboxDriver implements PaymentGatewayDriverInterface
 
     public function verifyWebhookSignature(Request $request, PaymentGateway $gateway): bool
     {
+        // Never allow sandbox webhooks in production environments.
+        if (app()->isProduction()) {
+            return false;
+        }
+
         $creds = $gateway->decryptedCredentials();
         $secret = isset($creds['webhook_secret']) ? trim((string) $creds['webhook_secret']) : '';
+
+        // Fail closed whenever webhook_secret is missing/empty.
         if ($secret === '') {
-            return true;
+            return false;
         }
 
         $signature = (string) $request->header('X-Webhook-Signature', '');

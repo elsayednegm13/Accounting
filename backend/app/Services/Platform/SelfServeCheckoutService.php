@@ -147,7 +147,7 @@ class SelfServeCheckoutService
      * @param  array<string, mixed>  $payload
      * @return array{session: CheckoutSession, onboarding_token: ?string, onboarding_url: ?string, paid: bool, message: string}
      */
-    public function confirmPayment(CheckoutSession $session, array $payload = []): array
+    public function confirmPayment(CheckoutSession $session, array $payload = [], bool $sendOnboardingEmail = false): array
     {
         if ($session->status === CheckoutSession::STATUS_COMPLETED) {
             throw ValidationException::withMessages([
@@ -195,18 +195,25 @@ class SelfServeCheckoutService
         }
 
         $plainOnboardingToken = 'onb_'.bin2hex(random_bytes(24));
+        $onboardingExpiresAt = now()->addHours(24);
+        $onboardingUrl = $this->buildOnboardingUrl($plainOnboardingToken);
 
         $session->forceFill([
             'status' => CheckoutSession::STATUS_PAID,
             'gateway_payment_id' => $verification['gateway_payment_id'] ?? $session->gateway_payment_id,
             'onboarding_token_hash' => hash('sha256', $plainOnboardingToken),
-            'onboarding_expires_at' => now()->addHours(24),
+            'onboarding_expires_at' => $onboardingExpiresAt,
         ])->save();
+
+        if ($sendOnboardingEmail && ! empty($session->payer_email)) {
+            $session->loadMissing('plan');
+            $this->queueOnboardingReadyMail($session, $plainOnboardingToken, $onboardingUrl, $onboardingExpiresAt);
+        }
 
         return [
             'session' => $session->fresh(['plan']) ?? $session,
             'onboarding_token' => $plainOnboardingToken,
-            'onboarding_url' => $this->buildOnboardingUrl($plainOnboardingToken),
+            'onboarding_url' => $onboardingUrl,
             'paid' => true,
             'message' => (string) ($verification['message'] ?? 'Payment confirmed.'),
         ];
@@ -304,29 +311,7 @@ class SelfServeCheckoutService
             'onboarding_expires_at' => $expiresAt,
         ])->save();
 
-        $provider = $this->mailService->applyRuntimeConfig();
-
-        $mailable = new OnboardingReadyMail(
-            payerName: $session->payer_name ?: 'عميلنا العزيز',
-            planNameAr: $session->plan?->name_ar ?? 'باقة المنصة',
-            planNameEn: $session->plan?->name_en ?? 'Platform Plan',
-            onboardingUrl: $onboardingUrl,
-            onboardingToken: $plainOnboardingToken,
-            total: (string) $session->total,
-            currency: $session->currency,
-            expiresAtIso: $expiresAt->toIso8601String(),
-        );
-
-        Mail::to($session->payer_email)->queue($mailable);
-
-        $this->mailService->logDelivery(
-            recipientEmail: $session->payer_email,
-            subject: $mailable->envelope()->subject ?? 'Onboarding Ready',
-            templateKey: 'onboarding_ready',
-            status: EmailDeliveryLog::STATUS_QUEUED,
-            provider: $provider,
-            meta: ['checkout_session_id' => $session->id],
-        );
+        $this->queueOnboardingReadyMail($session, $plainOnboardingToken, $onboardingUrl, $expiresAt);
 
         $this->auditLogger->record(
             event: 'platform.checkout.bank_approved',
@@ -641,9 +626,44 @@ class SelfServeCheckoutService
         });
     }
 
+    private function queueOnboardingReadyMail(
+        CheckoutSession $session,
+        string $plainOnboardingToken,
+        string $onboardingUrl,
+        \DateTimeInterface $expiresAt
+    ): void {
+        if (empty($session->payer_email)) {
+            return;
+        }
+
+        $provider = $this->mailService->applyRuntimeConfig();
+
+        $mailable = new OnboardingReadyMail(
+            payerName: $session->payer_name ?: 'عميلنا العزيز',
+            planNameAr: $session->plan?->name_ar ?? 'باقة المنصة',
+            planNameEn: $session->plan?->name_en ?? 'Platform Plan',
+            onboardingUrl: $onboardingUrl,
+            onboardingToken: $plainOnboardingToken,
+            total: (string) $session->total,
+            currency: $session->currency,
+            expiresAtIso: $expiresAt->format(\DateTimeInterface::ATOM),
+        );
+
+        Mail::to($session->payer_email)->queue($mailable);
+
+        $this->mailService->logDelivery(
+            recipientEmail: $session->payer_email,
+            subject: $mailable->envelope()->subject ?? 'Onboarding Ready',
+            templateKey: 'onboarding_ready',
+            status: EmailDeliveryLog::STATUS_QUEUED,
+            provider: $provider,
+            meta: ['checkout_session_id' => $session->id],
+        );
+    }
+
     private function buildOnboardingUrl(string $plainToken): string
     {
-        $webBase = rtrim((string) env('FRONTEND_WEB_URL', 'http://localhost:3000'), '/');
+        $webBase = rtrim((string) config('app.web_url', 'http://localhost:3000'), '/');
 
         return "{$webBase}/onboarding?token=".urlencode($plainToken);
     }
@@ -651,7 +671,12 @@ class SelfServeCheckoutService
     private function buildTenantPortalUrl(string $slug): string
     {
         if (! app()->environment('production')) {
-            return rtrim((string) env('FRONTEND_TENANT_URL', 'http://localhost:5175'), '/');
+            return rtrim((string) config('app.tenant_portal_url', 'http://localhost:5175'), '/');
+        }
+
+        $configured = trim((string) config('app.tenant_portal_url', ''));
+        if ($configured !== '' && str_contains($configured, '{slug}')) {
+            return rtrim(str_replace('{slug}', $slug, $configured), '/');
         }
 
         $baseDomain = (string) config('tenancy.base_domain', 'domain.com');

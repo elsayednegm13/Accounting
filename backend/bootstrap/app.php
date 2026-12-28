@@ -33,6 +33,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Trust reverse proxy headers (X-Forwarded-Proto, X-Forwarded-For, X-Forwarded-Host)
+        // behind Caddy -> Nginx -> PHP-FPM; exact CIDR list is applied from config('app.trusted_proxies') in AppServiceProvider::boot().
+        $middleware->trustProxies(at: '*');
+
         $middleware->alias([
             'tenant.resolve' => ResolveTenantMiddleware::class,
             'tenant.guard' => EnsureTenantGuardMiddleware::class,

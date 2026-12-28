@@ -383,6 +383,6 @@ describe('Phase 14 — Flagship Marketing Website, Self-Serve Checkout & Instant
     const sentBody = JSON.parse(String(completeCall?.[1]?.body ?? '{}')) as Record<string, unknown>;
     expect(sentBody.onboarding_token).toBe('onb_live_123');
     expect(sentBody.slug).toBe('al-noor');
-    expect(sentBody.industry_template).toBe('retail');
+    expect(sentBody.industry_template).toBe('retail_pos');
   });
 });
