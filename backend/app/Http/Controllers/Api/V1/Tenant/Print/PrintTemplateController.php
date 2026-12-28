@@ -73,11 +73,11 @@ class PrintTemplateController extends Controller
             'signature_file_id' => ['nullable', 'uuid'],
         ]);
 
-        if (! empty($validated['stamp_file_id']) && ! TenantFile::query()->whereKey($validated['stamp_file_id'])->exists()) {
-            return ApiResponse::error('Selected stamp file does not belong to this tenant.', 422);
+        if ($err = $this->validateImageFile($validated['stamp_file_id'] ?? null, 'stamp')) {
+            return $err;
         }
-        if (! empty($validated['signature_file_id']) && ! TenantFile::query()->whereKey($validated['signature_file_id'])->exists()) {
-            return ApiResponse::error('Selected signature file does not belong to this tenant.', 422);
+        if ($err = $this->validateImageFile($validated['signature_file_id'] ?? null, 'signature')) {
+            return $err;
         }
 
         $code = trim((string) ($validated['code'] ?? ''));
@@ -159,11 +159,11 @@ class PrintTemplateController extends Controller
             'signature_file_id' => ['nullable', 'uuid'],
         ]);
 
-        if (! empty($validated['stamp_file_id']) && ! TenantFile::query()->whereKey($validated['stamp_file_id'])->exists()) {
-            return ApiResponse::error('Selected stamp file does not belong to this tenant.', 422);
+        if ($err = $this->validateImageFile($validated['stamp_file_id'] ?? null, 'stamp')) {
+            return $err;
         }
-        if (! empty($validated['signature_file_id']) && ! TenantFile::query()->whereKey($validated['signature_file_id'])->exists()) {
-            return ApiResponse::error('Selected signature file does not belong to this tenant.', 422);
+        if ($err = $this->validateImageFile($validated['signature_file_id'] ?? null, 'signature')) {
+            return $err;
         }
 
         $oldSummary = ['name_ar' => $printTemplate->name_ar, 'language_mode' => $printTemplate->language_mode];
@@ -259,5 +259,23 @@ class PrintTemplateController extends Controller
         $printTemplate->delete();
 
         return ApiResponse::success(null, 'Print template deleted.');
+    }
+
+    private function validateImageFile(?string $fileId, string $label): ?JsonResponse
+    {
+        if (empty($fileId)) {
+            return null;
+        }
+
+        $file = TenantFile::query()->whereKey($fileId)->first();
+        if ($file === null) {
+            return ApiResponse::error("Selected {$label} file does not belong to this tenant.", 422);
+        }
+
+        if (! in_array($file->mime_type, ['image/png', 'image/jpeg', 'image/webp'], true)) {
+            return ApiResponse::error("Selected {$label} file must be a PNG, JPEG, or WebP image.", 422);
+        }
+
+        return null;
     }
 }

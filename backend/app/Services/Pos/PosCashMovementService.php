@@ -81,12 +81,14 @@ class PosCashMovementService
             if (! $hasOverride) {
                 $approver = $this->pinService->requireManagerPin(
                     isset($payload['manager_pin']) ? (string) $payload['manager_pin'] : null,
-                    'سحب نقدي من درج الكاشير'
+                    'سحب نقدي من درج الكاشير',
+                    $session->branch_id
                 );
             } elseif (! empty($payload['manager_pin'])) {
                 $approver = $this->pinService->requireManagerPin(
                     (string) $payload['manager_pin'],
-                    'سحب نقدي من درج الكاشير'
+                    'سحب نقدي من درج الكاشير',
+                    $session->branch_id
                 );
             } else {
                 $approver = $actor;

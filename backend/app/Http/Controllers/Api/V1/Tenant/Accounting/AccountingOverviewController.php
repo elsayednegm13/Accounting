@@ -43,14 +43,25 @@ class AccountingOverviewController extends Controller
 
     public function trialBalance(Request $request): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+
         $validated = $request->validate([
             'from_date' => ['nullable', 'date_format:Y-m-d'],
             'to_date' => ['nullable', 'date_format:Y-m-d'],
+            'branch_id' => ['nullable', 'string'],
         ]);
+
+        $scope = $this->branchScope->resolveReportBranchFilter(
+            $actor,
+            $validated['branch_id'] ?? null
+        );
 
         $report = $this->metricsService->getTrialBalance(
             fromDate: $validated['from_date'] ?? null,
             toDate: $validated['to_date'] ?? null,
+            branchId: $scope['branch_id'],
+            allowedBranchIds: $scope['allowed_branch_ids'],
         );
 
         return ApiResponse::success($report, 'Trial balance generated.');

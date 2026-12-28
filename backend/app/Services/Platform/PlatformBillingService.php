@@ -25,8 +25,6 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class PlatformBillingService
@@ -40,6 +38,8 @@ class PlatformBillingService
         private readonly SuperAdminNotificationService $notifications,
         private readonly PaymentGatewayManager $gatewayManager,
         private readonly AuditLogger $auditLogger,
+        private readonly PlatformSubscriptionService $subscriptionService,
+        private readonly PlatformInvoiceBankReviewService $bankReviewService,
     ) {}
 
     public function generateInvoiceNumber(): string
@@ -74,71 +74,17 @@ class PlatformBillingService
     }
 
     /**
-     * Create a new platform subscription and synchronize the tenant plan, status, and Redis cache.
+     * Delegate subscription creation to PlatformSubscriptionService.
      *
      * @param  array<string, mixed>  $data
      */
     public function createSubscription(array $data, ?SuperAdmin $actor = null, ?Request $request = null): PlatformSubscription
     {
-        return DB::connection('pgsql')->transaction(function () use ($data, $actor, $request): PlatformSubscription {
-            /** @var Tenant $tenant */
-            $tenant = Tenant::query()->findOrFail($data['tenant_id']);
-            /** @var Plan $plan */
-            $plan = Plan::query()->findOrFail($data['plan_id']);
-
-            $cycle = (string) ($data['billing_cycle'] ?? PlatformSubscription::CYCLE_MONTHLY);
-            $defaultPrice = $cycle === PlatformSubscription::CYCLE_YEARLY
-                ? (string) $plan->price_yearly
-                : (string) $plan->price_monthly;
-            $priceAmount = $this->normalizeDecimal($data['price_amount'] ?? $defaultPrice);
-
-            $startsAt = isset($data['starts_at']) ? now()->parse((string) $data['starts_at']) : now();
-            $endsAt = isset($data['ends_at'])
-                ? now()->parse((string) $data['ends_at'])
-                : ($cycle === PlatformSubscription::CYCLE_YEARLY
-                    ? $startsAt->copy()->addYear()
-                    : $startsAt->copy()->addMonth());
-
-            $status = (string) ($data['status'] ?? PlatformSubscription::STATUS_ACTIVE);
-
-            /** @var PlatformSubscription $subscription */
-            $subscription = PlatformSubscription::query()->create([
-                'tenant_id' => $tenant->id,
-                'plan_id' => $plan->id,
-                'billing_cycle' => $cycle,
-                'status' => $status,
-                'price_amount' => $priceAmount,
-                'currency' => (string) ($data['currency'] ?? $plan->currency ?? 'SAR'),
-                'starts_at' => $startsAt,
-                'ends_at' => $endsAt,
-                'auto_renew' => array_key_exists('auto_renew', $data) ? (bool) $data['auto_renew'] : true,
-                'notes' => $data['notes'] ?? null,
-                'created_by' => $actor?->id,
-            ]);
-
-            $this->syncTenantWithSubscription($tenant, $plan, $subscription);
-
-            $this->auditLogger->record(
-                event: 'platform.subscription.created',
-                actor: $actor,
-                auditable: $subscription,
-                newValues: [
-                    'tenant_id' => $tenant->id,
-                    'plan_id' => $plan->id,
-                    'billing_cycle' => $cycle,
-                    'status' => $status,
-                    'price_amount' => $priceAmount,
-                ],
-                request: $request,
-                tenantId: null,
-            );
-
-            return $subscription->load(['tenant:id,name,slug,status', 'plan:id,code,name_ar,name_en,currency']);
-        });
+        return $this->subscriptionService->createSubscription($data, $actor, $request);
     }
 
     /**
-     * Update an existing subscription and keep tenant metadata/cache synchronized.
+     * Delegate subscription update to PlatformSubscriptionService.
      *
      * @param  array<string, mixed>  $data
      */
@@ -148,51 +94,7 @@ class PlatformBillingService
         SuperAdmin $actor,
         ?Request $request = null
     ): PlatformSubscription {
-        return DB::connection('pgsql')->transaction(function () use ($subscription, $data, $actor, $request): PlatformSubscription {
-            $oldValues = $subscription->only(['plan_id', 'billing_cycle', 'status', 'price_amount', 'ends_at', 'auto_renew']);
-
-            $planId = (string) ($data['plan_id'] ?? $subscription->plan_id);
-            /** @var Plan $plan */
-            $plan = Plan::query()->findOrFail($planId);
-            /** @var Tenant $tenant */
-            $tenant = Tenant::query()->findOrFail($subscription->tenant_id);
-
-            $updates = [
-                'plan_id' => $plan->id,
-                'billing_cycle' => (string) ($data['billing_cycle'] ?? $subscription->billing_cycle),
-                'status' => (string) ($data['status'] ?? $subscription->status),
-                'auto_renew' => array_key_exists('auto_renew', $data) ? (bool) $data['auto_renew'] : $subscription->auto_renew,
-                'notes' => array_key_exists('notes', $data) ? $data['notes'] : $subscription->notes,
-            ];
-
-            if (array_key_exists('price_amount', $data) && $data['price_amount'] !== null) {
-                $updates['price_amount'] = $this->normalizeDecimal($data['price_amount']);
-            }
-            if (array_key_exists('starts_at', $data) && $data['starts_at'] !== null) {
-                $updates['starts_at'] = now()->parse((string) $data['starts_at']);
-            }
-            if (array_key_exists('ends_at', $data) && $data['ends_at'] !== null) {
-                $updates['ends_at'] = now()->parse((string) $data['ends_at']);
-            }
-            if ($updates['status'] === PlatformSubscription::STATUS_CANCELLED && $subscription->cancelled_at === null) {
-                $updates['cancelled_at'] = now();
-            }
-
-            $subscription->forceFill($updates)->save();
-            $this->syncTenantWithSubscription($tenant, $plan, $subscription);
-
-            $this->auditLogger->record(
-                event: 'platform.subscription.updated',
-                actor: $actor,
-                auditable: $subscription,
-                oldValues: $oldValues,
-                newValues: $subscription->only(['plan_id', 'billing_cycle', 'status', 'price_amount', 'ends_at', 'auto_renew']),
-                request: $request,
-                tenantId: null,
-            );
-
-            return $subscription->fresh(['tenant:id,name,slug,status', 'plan:id,code,name_ar,name_en,currency']) ?? $subscription;
-        });
+        return $this->subscriptionService->updateSubscription($subscription, $data, $actor, $request);
     }
 
     /**
@@ -419,8 +321,9 @@ class PlatformBillingService
 
     /**
      * Atomically mark a platform invoice as paid (with row locking and strict idempotency),
-     * extending subscription duration, applying linked plan changes, reactivating suspended/trial tenants,
-     * invalidating Redis caches, notifying Super Admins, and queueing the payment receipt email.
+     * extending subscription duration, applying linked plan changes & reconciling overrides,
+     * reactivating suspended/trial tenants, invalidating Redis caches, notifying Super Admins,
+     * and queueing the payment receipt email.
      */
     public function markInvoicePaid(
         PlatformInvoice $invoice,
@@ -429,7 +332,8 @@ class PlatformBillingService
         ?SuperAdmin $actor = null,
         ?Request $request = null,
         ?string $idempotencyKey = null,
-        ?User $tenantActor = null
+        ?User $tenantActor = null,
+        bool $preserveExpiry = false
     ): PlatformInvoice {
         $receiptContext = null;
 
@@ -442,6 +346,7 @@ class PlatformBillingService
             $request,
             $idempotencyKey,
             $tenantActor,
+            $preserveExpiry,
             &$receiptContext
         ): PlatformInvoice {
             /** @var PlatformInvoice $locked */
@@ -456,7 +361,6 @@ class PlatformBillingService
                 ]);
             }
 
-            // Strict idempotency: already-paid invoices return immediately without double extension or duplicate emails
             if ($locked->status === PlatformInvoice::STATUS_PAID) {
                 return $locked;
             }
@@ -498,13 +402,16 @@ class PlatformBillingService
             $cycle = $locked->billing_cycle ?: ($sub?->billing_cycle ?: PlatformSubscription::CYCLE_MONTHLY);
 
             // Preserve all remaining paid days: extend from max(now(), current subscription_ends_at)
+            // When $preserveExpiry is true (e.g., $0 downgrade), retain current future expiry without free extension.
             $currentEndsAt = $tenant?->subscription_ends_at ?? $sub?->ends_at;
             $extensionBase = ($currentEndsAt !== null && $currentEndsAt->isFuture())
                 ? $currentEndsAt->copy()
                 : $paidAt->copy();
-            $newEndsAt = $cycle === PlatformSubscription::CYCLE_YEARLY
-                ? $extensionBase->copy()->addYear()
-                : $extensionBase->copy()->addMonth();
+            $newEndsAt = ($preserveExpiry && $currentEndsAt !== null && $currentEndsAt->isFuture())
+                ? $currentEndsAt->copy()
+                : ($cycle === PlatformSubscription::CYCLE_YEARLY
+                    ? $extensionBase->copy()->addYear()
+                    : $extensionBase->copy()->addMonth());
 
             $activePlan = null;
 
@@ -520,24 +427,24 @@ class PlatformBillingService
                     $targetPlan = Plan::query()->find($pcr->requested_plan_id);
                     $activePlan = $targetPlan;
                     $pcrCycle = $pcr->billing_cycle ?: $cycle;
-                    $newEndsAt = $pcrCycle === PlatformSubscription::CYCLE_YEARLY
-                        ? $extensionBase->copy()->addYear()
-                        : $extensionBase->copy()->addMonth();
+                    $newEndsAt = ($preserveExpiry && $currentEndsAt !== null && $currentEndsAt->isFuture())
+                        ? $currentEndsAt->copy()
+                        : ($pcrCycle === PlatformSubscription::CYCLE_YEARLY
+                            ? $extensionBase->copy()->addYear()
+                            : $extensionBase->copy()->addMonth());
 
                     if ($tenant !== null && $targetPlan !== null) {
-                        $tenantUpdates = [
+                        $reconciled = $this->subscriptionService->reconcileTenantOverridesOnPlanChange($tenant, $targetPlan);
+
+                        $tenant->forceFill([
                             'plan_id' => $targetPlan->id,
                             'status' => Tenant::STATUS_ACTIVE,
                             'subscription_ends_at' => $newEndsAt,
                             'features' => is_array($targetPlan->features) ? $targetPlan->features : [],
-                        ];
-
-                        // Preserve manual Super Admin feature_overrides when present
-                        if (empty($tenant->feature_overrides)) {
-                            $tenantUpdates['deployment_preset'] = $targetPlan->preset_type ?: TenantFeatureService::PRESET_FULL_SUITE;
-                        }
-
-                        $tenant->forceFill($tenantUpdates)->save();
+                            'feature_overrides' => $reconciled['feature_overrides'],
+                            'quota_overrides' => $reconciled['quota_overrides'],
+                            'deployment_preset' => $reconciled['deployment_preset'],
+                        ])->save();
 
                         if ($sub !== null) {
                             $sub->forceFill([
@@ -589,7 +496,7 @@ class PlatformBillingService
                     ])->save();
 
                     if ($targetPlan !== null) {
-                        $this->syncTenantWithSubscription($tenant, $targetPlan, $sub);
+                        $this->subscriptionService->syncTenantWithSubscription($tenant, $targetPlan, $sub);
                     } else {
                         $tenant->forceFill([
                             'status' => Tenant::STATUS_ACTIVE,
@@ -657,7 +564,6 @@ class PlatformBillingService
             return $locked;
         });
 
-        // Queue payment receipt email strictly once (only when state transitioned to paid)
         if ($receiptContext !== null && ! empty($receiptContext['recipient'])) {
             $provider = $this->mailService->applyRuntimeConfig();
             $mailable = new PlatformPaymentReceiptMail(
@@ -751,7 +657,6 @@ class PlatformBillingService
 
         $driver = $this->gatewayManager->driver($gateway->code);
 
-        // Build an ephemeral CheckoutSession object to reuse the exact PaymentGatewayDriverInterface contract
         $ephemeralSession = new CheckoutSession([
             'session_token' => 'inv_'.$invoice->id,
             'plan_id' => $invoice->plan_id,
@@ -800,7 +705,7 @@ class PlatformBillingService
     }
 
     /**
-     * Store a tenant bank transfer receipt privately on a platform invoice and notify Super Admins.
+     * Delegate bank receipt upload to PlatformInvoiceBankReviewService.
      */
     public function uploadInvoiceBankReceipt(
         PlatformInvoice $invoice,
@@ -809,71 +714,11 @@ class PlatformBillingService
         ?User $actor = null,
         ?Request $request = null
     ): PlatformInvoice {
-        if ($invoice->tenant_id !== $tenant->id) {
-            throw ValidationException::withMessages([
-                'invoice' => ['You are not authorized to upload a receipt for this invoice.'],
-            ]);
-        }
-
-        if (in_array($invoice->status, [PlatformInvoice::STATUS_PAID, PlatformInvoice::STATUS_VOID], true)) {
-            throw ValidationException::withMessages([
-                'invoice' => ['Cannot upload a bank receipt for a paid or voided invoice.'],
-            ]);
-        }
-
-        $ext = strtolower($file->getClientOriginalExtension() ?: $file->guessExtension() ?: 'bin');
-        $relativePath = sprintf(
-            'platform/invoice-receipts/%s/%s/%s.%s',
-            now()->format('Y'),
-            now()->format('m'),
-            Str::uuid7()->toString(),
-            $ext
-        );
-
-        Storage::disk('local_private')->put($relativePath, (string) file_get_contents($file->getRealPath()));
-
-        $invoice->forceFill([
-            'payment_gateway_code' => PaymentGateway::CODE_BANK_TRANSFER,
-            'bank_transfer_status' => PlatformInvoice::BANK_PENDING_REVIEW,
-            'bank_receipt_path' => $relativePath,
-            'bank_receipt_original_name' => $file->getClientOriginalName(),
-            'bank_rejection_reason' => null,
-            'bank_reviewed_by' => null,
-            'bank_reviewed_at' => null,
-        ])->save();
-
-        $this->notifications->notifyAllAdmins(
-            type: SuperAdminNotification::TYPE_BANK_TRANSFER_PENDING,
-            titleAr: "إيصال تحويل بنكي للفاتورة {$invoice->invoice_number}",
-            titleEn: "Bank receipt uploaded for {$invoice->invoice_number}",
-            bodyAr: sprintf('رفعت شركة %s إيصال تحويل بنكي للفاتورة %s بمبلغ %s %s بانتظار المراجعة.', $tenant->name, $invoice->invoice_number, number_format((float) $invoice->total, 2), $invoice->currency),
-            bodyEn: sprintf('%s uploaded a bank transfer receipt for invoice %s (%s %s).', $tenant->name, $invoice->invoice_number, number_format((float) $invoice->total, 2), $invoice->currency),
-            actionUrl: '/billing',
-            data: [
-                'invoice_id' => $invoice->id,
-                'invoice_number' => $invoice->invoice_number,
-                'tenant_id' => $tenant->id,
-            ],
-        );
-
-        $this->auditLogger->record(
-            event: 'platform.invoice.bank_receipt_uploaded',
-            actor: $actor,
-            auditable: $invoice,
-            newValues: [
-                'invoice_number' => $invoice->invoice_number,
-                'bank_transfer_status' => PlatformInvoice::BANK_PENDING_REVIEW,
-                'bank_receipt_original_name' => $invoice->bank_receipt_original_name,
-            ],
-            request: $request,
-            tenantId: null,
-        );
-
-        return $invoice->fresh(['tenant:id,name,slug,status,settings', 'plan:id,code,name_ar,name_en', 'subscription', 'planChangeRequest']) ?? $invoice;
+        return $this->bankReviewService->uploadInvoiceBankReceipt($invoice, $tenant, $file, $actor, $request);
     }
 
     /**
-     * Super Admin approves an uploaded bank transfer receipt on a platform invoice -> atomic markInvoicePaid.
+     * Delegate bank transfer approval to PlatformInvoiceBankReviewService -> atomic markInvoicePaid.
      */
     public function approveInvoiceBankTransfer(
         PlatformInvoice $invoice,
@@ -881,29 +726,23 @@ class PlatformBillingService
         ?string $reference = null,
         ?Request $request = null
     ): PlatformInvoice {
-        if ($invoice->status === PlatformInvoice::STATUS_VOID) {
-            throw ValidationException::withMessages([
-                'invoice' => ['Cannot approve bank transfer on a voided invoice.'],
-            ]);
-        }
-
-        if ($invoice->bank_transfer_status !== PlatformInvoice::BANK_PENDING_REVIEW && empty($invoice->bank_receipt_path)) {
-            throw ValidationException::withMessages([
-                'bank_transfer_status' => ['No pending bank transfer receipt found on this invoice.'],
-            ]);
-        }
-
-        return $this->markInvoicePaid(
+        return $this->bankReviewService->approveInvoiceBankTransfer(
             invoice: $invoice,
-            gatewayCode: PaymentGateway::CODE_BANK_TRANSFER,
-            reference: $reference ?: ('BANK-'.$invoice->invoice_number),
             actor: $actor,
+            markPaidCallback: fn (PlatformInvoice $inv, string $gateway, string $ref, SuperAdmin $admin, ?Request $req): PlatformInvoice => $this->markInvoicePaid(
+                invoice: $inv,
+                gatewayCode: $gateway,
+                reference: $ref,
+                actor: $admin,
+                request: $req,
+            ),
+            reference: $reference,
             request: $request,
         );
     }
 
     /**
-     * Super Admin rejects an uploaded bank transfer receipt on a platform invoice with a clear reason.
+     * Delegate bank transfer rejection to PlatformInvoiceBankReviewService.
      */
     public function rejectInvoiceBankTransfer(
         PlatformInvoice $invoice,
@@ -911,55 +750,52 @@ class PlatformBillingService
         string $reason,
         ?Request $request = null
     ): PlatformInvoice {
-        if ($invoice->status === PlatformInvoice::STATUS_PAID) {
-            throw ValidationException::withMessages([
-                'invoice' => ['Cannot reject a bank transfer for an already paid invoice.'],
-            ]);
-        }
-
-        $invoice->forceFill([
-            'bank_transfer_status' => PlatformInvoice::BANK_REJECTED,
-            'bank_rejection_reason' => trim($reason),
-            'bank_reviewed_by' => $actor->id,
-            'bank_reviewed_at' => now(),
-        ])->save();
-
-        $this->auditLogger->record(
-            event: 'platform.invoice.bank_transfer_rejected',
-            actor: $actor,
-            auditable: $invoice,
-            newValues: [
-                'invoice_number' => $invoice->invoice_number,
-                'bank_transfer_status' => PlatformInvoice::BANK_REJECTED,
-                'reason' => trim($reason),
-            ],
-            request: $request,
-            tenantId: null,
-        );
-
-        return $invoice->fresh(['tenant:id,name,slug,status,settings', 'plan:id,code,name_ar,name_en', 'subscription', 'planChangeRequest']) ?? $invoice;
+        return $this->bankReviewService->rejectInvoiceBankTransfer($invoice, $actor, $reason, $request);
     }
 
+    /**
+     * Void an unpaid platform invoice and cascade cancellation to any linked open PlanChangeRequest.
+     */
     public function voidInvoice(PlatformInvoice $invoice, SuperAdmin $actor, ?Request $request = null): PlatformInvoice
     {
-        if ($invoice->status === PlatformInvoice::STATUS_PAID) {
-            throw ValidationException::withMessages([
-                'status' => ['Paid platform invoices cannot be voided directly.'],
-            ]);
-        }
+        return DB::connection('pgsql')->transaction(function () use ($invoice, $actor, $request): PlatformInvoice {
+            /** @var PlatformInvoice $locked */
+            $locked = PlatformInvoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
 
-        $invoice->forceFill(['status' => PlatformInvoice::STATUS_VOID])->save();
+            if ($locked->status === PlatformInvoice::STATUS_PAID) {
+                throw ValidationException::withMessages([
+                    'status' => ['Paid platform invoices cannot be voided directly.'],
+                ]);
+            }
 
-        $this->auditLogger->record(
-            event: 'platform.invoice.voided',
-            actor: $actor,
-            auditable: $invoice,
-            newValues: ['invoice_number' => $invoice->invoice_number, 'status' => PlatformInvoice::STATUS_VOID],
-            request: $request,
-            tenantId: null,
-        );
+            $locked->forceFill(['status' => PlatformInvoice::STATUS_VOID])->save();
 
-        return $invoice->fresh(['tenant:id,name,slug,status,settings', 'plan:id,code,name_ar,name_en', 'subscription', 'planChangeRequest']) ?? $invoice;
+            // Cascade: cancel linked open plan change request so the tenant is not deadlocked
+            if ($locked->plan_change_request_id !== null) {
+                PlanChangeRequest::query()
+                    ->whereKey($locked->plan_change_request_id)
+                    ->whereIn('status', PlanChangeRequest::OPEN_STATUSES)
+                    ->update([
+                        'status' => PlanChangeRequest::STATUS_CANCELLED,
+                        'updated_at' => now(),
+                    ]);
+            }
+
+            $this->auditLogger->record(
+                event: 'platform.invoice.voided',
+                actor: $actor,
+                auditable: $locked,
+                newValues: [
+                    'invoice_number' => $locked->invoice_number,
+                    'status' => PlatformInvoice::STATUS_VOID,
+                    'plan_change_request_id' => $locked->plan_change_request_id,
+                ],
+                request: $request,
+                tenantId: null,
+            );
+
+            return $locked->fresh(['tenant:id,name,slug,status,settings', 'plan:id,code,name_ar,name_en', 'subscription', 'planChangeRequest']) ?? $locked;
+        });
     }
 
     /**
@@ -975,32 +811,6 @@ class PlatformBillingService
         });
 
         return $email ?: "billing@{$tenant->slug}.local";
-    }
-
-    private function syncTenantWithSubscription(Tenant $tenant, Plan $plan, PlatformSubscription $subscription): void
-    {
-        $mappedTenantStatus = match ($subscription->status) {
-            PlatformSubscription::STATUS_ACTIVE => Tenant::STATUS_ACTIVE,
-            PlatformSubscription::STATUS_TRIAL => Tenant::STATUS_TRIAL,
-            PlatformSubscription::STATUS_PAST_DUE => Tenant::STATUS_GRACE,
-            PlatformSubscription::STATUS_EXPIRED => Tenant::STATUS_READONLY,
-            PlatformSubscription::STATUS_CANCELLED => Tenant::STATUS_SUSPENDED,
-            default => $tenant->status,
-        };
-
-        $mergedFeatures = array_merge(
-            is_array($plan->features) ? $plan->features : [],
-            is_array($tenant->features) ? $tenant->features : []
-        );
-
-        $tenant->forceFill([
-            'plan_id' => $plan->id,
-            'status' => $mappedTenantStatus,
-            'subscription_ends_at' => $subscription->ends_at,
-            'features' => $mergedFeatures,
-        ])->save();
-
-        $this->tenantCache->forget($tenant);
     }
 
     private function buildPlatformZatcaQr(string $totalWithVat, string $vatTotal): string

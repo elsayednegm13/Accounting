@@ -12,6 +12,7 @@ use App\Models\PlatformSubscription;
 use App\Models\SuperAdmin;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\TenantHub\TenantRbacService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
@@ -65,22 +66,34 @@ function makePlanAndTwoTenants(): array
 
     /** @var TenantContext $ctx */
     $ctx = app(TenantContext::class);
+    /** @var TenantRbacService $rbac */
+    $rbac = app(TenantRbacService::class);
 
-    $userA = $ctx->runForTenant($tenantA, static fn (): User => User::query()->create([
-        'name' => 'مالك ألفا',
-        'email' => 'owner@alpha.test',
-        'password' => 'Password123!',
-        'is_active' => true,
-    ]));
-    $userA->forceFill(['email_verified_at' => now()])->save();
+    $userA = $ctx->runForTenant($tenantA, static function () use ($tenantA, $rbac): User {
+        $u = User::query()->create([
+            'name' => 'مالك ألفا',
+            'email' => 'owner@alpha.test',
+            'password' => 'Password123!',
+            'is_active' => true,
+        ]);
+        $u->forceFill(['email_verified_at' => now()])->save();
+        $rbac->provisionDefaultsForCurrentTenant($tenantA, $u);
 
-    $userB = $ctx->runForTenant($tenantB, static fn (): User => User::query()->create([
-        'name' => 'مالك بيتا',
-        'email' => 'owner@beta.test',
-        'password' => 'Password123!',
-        'is_active' => true,
-    ]));
-    $userB->forceFill(['email_verified_at' => now()])->save();
+        return $u;
+    });
+
+    $userB = $ctx->runForTenant($tenantB, static function () use ($tenantB, $rbac): User {
+        $u = User::query()->create([
+            'name' => 'مالك بيتا',
+            'email' => 'owner@beta.test',
+            'password' => 'Password123!',
+            'is_active' => true,
+        ]);
+        $u->forceFill(['email_verified_at' => now()])->save();
+        $rbac->provisionDefaultsForCurrentTenant($tenantB, $u);
+
+        return $u;
+    });
 
     return [$plan, $tenantA, $userA, $tenantB, $userB];
 }

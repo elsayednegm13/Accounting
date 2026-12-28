@@ -248,10 +248,20 @@ class ChatService
             ->all();
 
         if ($mentionedEmails !== []) {
-            $mentionedUsers = User::query()
-                ->whereIn('email', $mentionedEmails)
-                ->where('id', '!=', $sender->id)
-                ->get(['id']);
+            // Strictly restrict @mention notifications to verified members of THIS channel
+            // so private/direct room messages never leak to non-members.
+            $channelMemberIds = ChatChannelMember::query()
+                ->where('channel_id', $channel->id)
+                ->pluck('user_id')
+                ->all();
+
+            $mentionedUsers = $channelMemberIds !== []
+                ? User::query()
+                    ->whereIn('email', $mentionedEmails)
+                    ->whereIn('id', $channelMemberIds)
+                    ->where('id', '!=', $sender->id)
+                    ->get(['id'])
+                : collect();
 
             foreach ($mentionedUsers as $mentioned) {
                 if ($replyTarget !== null && $mentioned->id === $replyTarget->sender_id) {

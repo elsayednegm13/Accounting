@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Tenant;
 
 use App\Core\Http\ApiResponse;
+use App\Core\Rbac\TenantPermissions;
 use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
@@ -23,7 +24,9 @@ use App\Models\SupportTicket;
 use App\Models\Tenant;
 use App\Models\TenantFile;
 use App\Models\User;
+use App\Services\Tenancy\BranchScopeService;
 use App\Services\TenantHub\TenantFileService;
+use App\Services\TenantHub\TenantRbacService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -33,15 +36,19 @@ class ChatterController extends Controller
     public function __construct(
         private readonly TenantContext $tenantContext,
         private readonly TenantFileService $fileService,
+        private readonly TenantRbacService $rbacService,
+        private readonly BranchScopeService $branchScope,
     ) {}
 
-    public function index(string $entityType, string $entityId): JsonResponse
+    public function index(Request $request, string $entityType, string $entityId): JsonResponse
     {
         /** @var Tenant $tenant */
         $tenant = $this->tenantContext->tenant();
+        /** @var User $user */
+        $user = $request->user('tenant');
 
-        if (! $this->isValidAndOwnedEntity($entityType, $entityId)) {
-            return ApiResponse::error('Target record not found in this company.', 404);
+        if ($denied = $this->authorizeAndValidateEntity($tenant, $user, $entityType, $entityId)) {
+            return $denied;
         }
 
         $entries = ChatterEntry::query()
@@ -62,8 +69,8 @@ class ChatterController extends Controller
         /** @var User $user */
         $user = $request->user('tenant');
 
-        if (! $this->isValidAndOwnedEntity($entityType, $entityId)) {
-            return ApiResponse::error('Target record not found in this company.', 404);
+        if ($denied = $this->authorizeAndValidateEntity($tenant, $user, $entityType, $entityId)) {
+            return $denied;
         }
 
         $validated = $request->validate([
@@ -97,34 +104,78 @@ class ChatterController extends Controller
         );
     }
 
-    private function isValidAndOwnedEntity(string $entityType, string $entityId): bool
+    /**
+     * Verify entity type validity, RBAC module permission, tenant ownership, and branch scope.
+     */
+    private function authorizeAndValidateEntity(Tenant $tenant, User $user, string $entityType, string $entityId): ?JsonResponse
     {
-        if (! in_array($entityType, ChatterEntry::ALLOWED_ENTITIES, true)) {
-            return false;
+        if (! in_array($entityType, ChatterEntry::ALLOWED_ENTITIES, true) || ! preg_match('/^[0-9a-f-]{36}$/i', $entityId)) {
+            return ApiResponse::error('Target record not found in this company.', 404);
         }
 
-        if (! preg_match('/^[0-9a-f-]{36}$/i', $entityId)) {
-            return false;
-        }
-
-        return match ($entityType) {
-            'branch' => Branch::query()->whereKey($entityId)->exists(),
-            'support_ticket' => SupportTicket::query()->whereKey($entityId)->exists(),
-            'user' => User::query()->whereKey($entityId)->exists(),
-            'journal_entry' => JournalEntry::query()->whereKey($entityId)->exists(),
-            'company_partner' => CompanyPartner::query()->whereKey($entityId)->exists(),
-            'invoice' => Invoice::query()->whereKey($entityId)->exists(),
-            'expense' => Expense::query()->whereKey($entityId)->exists(),
-            'quote' => Quote::query()->whereKey($entityId)->exists(),
-            'contact' => Contact::query()->whereKey($entityId)->exists(),
-            'item' => Item::query()->whereKey($entityId)->exists(),
-            'stock_transfer' => StockTransfer::query()->whereKey($entityId)->exists(),
-            'stocktake' => Stocktake::query()->whereKey($entityId)->exists(),
-            'purchase_order' => PurchaseOrder::query()->whereKey($entityId)->exists(),
-            'purchase_bill' => PurchaseBill::query()->whereKey($entityId)->exists(),
-            'purchase_return' => PurchaseReturn::query()->whereKey($entityId)->exists(),
-            default => false,
+        $requiredPermission = match ($entityType) {
+            'branch' => TenantPermissions::BRANCHES_VIEW,
+            'support_ticket' => TenantPermissions::TICKETS_VIEW,
+            'user' => TenantPermissions::USERS_VIEW,
+            'journal_entry', 'company_partner' => TenantPermissions::ACCOUNTING_VIEW,
+            'invoice' => TenantPermissions::OPERATIONS_INVOICES_VIEW,
+            'expense' => TenantPermissions::OPERATIONS_EXPENSES_VIEW,
+            'quote' => TenantPermissions::OPERATIONS_QUOTES_VIEW,
+            'contact' => TenantPermissions::OPERATIONS_CONTACTS_VIEW,
+            'item' => TenantPermissions::OPERATIONS_ITEMS_VIEW,
+            'stock_transfer', 'stocktake' => TenantPermissions::INVENTORY_VIEW,
+            'purchase_order', 'purchase_bill', 'purchase_return' => TenantPermissions::PURCHASING_VIEW,
+            default => null,
         };
+
+        if ($requiredPermission !== null && ! $this->rbacService->userHasPermission($tenant, $user, $requiredPermission)) {
+            return ApiResponse::error("Missing required permission [{$requiredPermission}] for this chatter record.", 403);
+        }
+
+        $record = match ($entityType) {
+            'branch' => Branch::query()->find($entityId),
+            'support_ticket' => SupportTicket::query()->where('tenant_id', $tenant->id)->whereKey($entityId)->first(),
+            'user' => User::query()->find($entityId),
+            'journal_entry' => JournalEntry::query()->find($entityId),
+            'company_partner' => CompanyPartner::query()->find($entityId),
+            'invoice' => Invoice::query()->find($entityId),
+            'expense' => Expense::query()->find($entityId),
+            'quote' => Quote::query()->find($entityId),
+            'contact' => Contact::query()->find($entityId),
+            'item' => Item::query()->find($entityId),
+            'stock_transfer' => StockTransfer::query()->find($entityId),
+            'stocktake' => Stocktake::query()->find($entityId),
+            'purchase_order' => PurchaseOrder::query()->find($entityId),
+            'purchase_bill' => PurchaseBill::query()->find($entityId),
+            'purchase_return' => PurchaseReturn::query()->find($entityId),
+            default => null,
+        };
+
+        if ($record === null) {
+            return ApiResponse::error('Target record not found in this company.', 404);
+        }
+
+        // Enforce BranchScopeService for branch-scoped records
+        if ($record instanceof Branch) {
+            $this->branchScope->assertBranchAccess($user, $record->id);
+        } elseif ($record instanceof StockTransfer) {
+            $this->branchScope->assertAnyBranchAccess($user, [$record->from_branch_id, $record->to_branch_id]);
+        } elseif (
+            $record instanceof JournalEntry
+            || $record instanceof Invoice
+            || $record instanceof Expense
+            || $record instanceof Quote
+            || $record instanceof Stocktake
+            || $record instanceof PurchaseOrder
+            || $record instanceof PurchaseBill
+            || $record instanceof PurchaseReturn
+        ) {
+            if ($record->branch_id !== null || ! $this->branchScope->isUnrestricted($user)) {
+                $this->branchScope->assertBranchAccess($user, $record->branch_id);
+            }
+        }
+
+        return null;
     }
 
     /**

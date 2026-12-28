@@ -8,6 +8,7 @@ use App\Core\Rbac\TenantPermissions;
 use App\Core\Tenancy\TenantContext;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Tenancy\BranchScopeService;
 use App\Services\TenantHub\TenantRbacService;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
@@ -18,6 +19,7 @@ class PosPinService
     public function __construct(
         private readonly TenantContext $tenantContext,
         private readonly TenantRbacService $rbac,
+        private readonly BranchScopeService $branchScope,
         private readonly AuditLogger $auditLogger,
     ) {}
 
@@ -49,9 +51,10 @@ class PosPinService
     }
 
     /**
-     * Verify a Manager PIN against active tenant users who hold the `pos.override` permission.
+     * Verify a Manager PIN against active tenant users who hold `pos.override`
+     * AND have branch access to the target register/session branch (when supplied).
      */
-    public function verifyManagerPin(?string $pin): ?User
+    public function verifyManagerPin(?string $pin, ?string $branchId = null): ?User
     {
         if (! is_string($pin) || ! preg_match('/^\d{4,6}$/', $pin)) {
             return null;
@@ -72,9 +75,19 @@ class PosPinService
                 continue;
             }
 
-            if (Hash::check($pin, $candidate->pos_pin_hash)
-                && $this->rbac->userHasPermission($tenant, $candidate, TenantPermissions::POS_OVERRIDE)
-            ) {
+            // Pre-check permission & branch scope BEFORE expensive Argon2id/Bcrypt Hash::check
+            if (! $this->rbac->userHasPermission($tenant, $candidate, TenantPermissions::POS_OVERRIDE)) {
+                continue;
+            }
+
+            if ($branchId !== null && $branchId !== '' && ! $this->branchScope->isUnrestricted($candidate)) {
+                $allowed = $this->branchScope->allowedBranchIds($candidate) ?? [];
+                if (! in_array($branchId, $allowed, true)) {
+                    continue;
+                }
+            }
+
+            if (Hash::check($pin, $candidate->pos_pin_hash)) {
                 return $candidate;
             }
         }
@@ -82,14 +95,14 @@ class PosPinService
         return null;
     }
 
-    public function requireManagerPin(?string $pin, string $contextMessage): User
+    public function requireManagerPin(?string $pin, string $contextMessage, ?string $branchId = null): User
     {
-        $manager = $this->verifyManagerPin($pin);
+        $manager = $this->verifyManagerPin($pin, $branchId);
         if ($manager === null) {
             throw new HttpResponseException(ApiResponse::error(
-                "العملية تتطلب رقم سري صحيح لمشرف مخوّل (Manager PIN): {$contextMessage} | Valid authorized Manager PIN required.",
+                "العملية تتطلب رقم سري صحيح لمشرف مخوّل على هذا الفرع (Manager PIN): {$contextMessage} | Valid authorized Manager PIN for this branch is required.",
                 403,
-                ['manager_pin' => ['Valid manager PIN with pos.override permission is required.']]
+                ['manager_pin' => ['Valid manager PIN with pos.override permission for this branch is required.']]
             ));
         }
 

@@ -9,6 +9,7 @@ use App\Models\PlatformSubscription;
 use App\Models\SuperAdmin;
 use App\Services\Platform\PlatformBillingService;
 use App\Services\Platform\SelfServeCheckoutService;
+use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -38,8 +39,11 @@ class SubscriptionController extends Controller
             $query->where('tenant_id', $tenantId);
         }
 
+        $paged = ApiPaginator::paginate($query, $request);
+
         return ApiResponse::success([
-            'subscriptions' => $query->get(),
+            'subscriptions' => $paged['items'],
+            'meta' => $paged['meta'],
         ], 'Platform subscriptions fetched.');
     }
 
@@ -149,11 +153,15 @@ class SubscriptionController extends Controller
 
         $bytes = Storage::disk('local_private')->get($session->bank_receipt_path);
         $mime = Storage::disk('local_private')->mimeType($session->bank_receipt_path) ?: 'application/octet-stream';
-        $filename = $session->bank_receipt_original_name ?: basename($session->bank_receipt_path);
+        $rawName = $session->bank_receipt_original_name ?: basename($session->bank_receipt_path);
+        $safeFilename = preg_replace('/[\r\n"\\\\\/<>|:*?\x00-\x1F]/', '_', basename($rawName)) ?: 'receipt';
+        $safeFilename = trim($safeFilename, " .\t") ?: 'receipt';
+        $disposition = $mime === 'application/pdf' ? 'attachment' : 'inline';
 
         return response($bytes, 200, [
             'Content-Type' => $mime,
-            'Content-Disposition' => sprintf('inline; filename="%s"', addslashes($filename)),
+            'Content-Disposition' => sprintf('%s; filename="%s"', $disposition, mb_substr($safeFilename, 0, 180)),
+            'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, no-store',
         ]);
     }

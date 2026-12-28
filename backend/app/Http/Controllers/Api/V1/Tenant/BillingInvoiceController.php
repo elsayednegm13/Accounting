@@ -45,8 +45,10 @@ class BillingInvoiceController extends Controller
             ->orderByDesc('issue_date')
             ->orderByDesc('created_at')
             ->get()
-            ->map(function (PlatformInvoice $inv): array {
+            ->map(function (PlatformInvoice $inv) use ($tenant): array {
+                $inv->setRelation('tenant', $tenant);
                 $arr = $inv->toArray();
+                unset($arr['bank_receipt_path'], $arr['tenant']);
                 $arr['has_bank_receipt'] = ! empty($inv->bank_receipt_path);
                 $arr['payment_url'] = $this->billingService->buildTenantPaymentUrl($inv);
 
@@ -102,9 +104,29 @@ class BillingInvoiceController extends Controller
             ->orderBy('price_monthly')
             ->get();
 
-        $availablePlans = $plans->map(function (Plan $plan) use ($tenant): array {
-            $evalMonthly = $this->planChangeService->evaluatePlanChange($tenant, $plan, PlanChangeRequest::CYCLE_MONTHLY, false);
-            $evalYearly = $this->planChangeService->evaluatePlanChange($tenant, $plan, PlanChangeRequest::CYCLE_YEARLY, false);
+        $availablePlans = $plans->map(function (Plan $plan) use ($tenant, $quotas, $automationConfig, $subscription): array {
+            $evalMonthly = $this->planChangeService->evaluatePlanChange(
+                $tenant,
+                $plan,
+                PlanChangeRequest::CYCLE_MONTHLY,
+                false,
+                $quotas,
+                $tenant->plan,
+                $automationConfig,
+                $subscription,
+                true
+            );
+            $evalYearly = $this->planChangeService->evaluatePlanChange(
+                $tenant,
+                $plan,
+                PlanChangeRequest::CYCLE_YEARLY,
+                false,
+                $quotas,
+                $tenant->plan,
+                $automationConfig,
+                $subscription,
+                true
+            );
 
             return [
                 'id' => $plan->id,
@@ -135,8 +157,15 @@ class BillingInvoiceController extends Controller
             ->orderByDesc('created_at')
             ->limit(25)
             ->get()
-            ->map(function (PlanChangeRequest $req): array {
+            ->map(function (PlanChangeRequest $req) use ($tenant): array {
+                if ($req->platformInvoice !== null) {
+                    $req->platformInvoice->setRelation('tenant', $tenant);
+                }
                 $arr = $req->toArray();
+                unset($arr['admin_notes']);
+                if (isset($arr['platform_invoice']['tenant'])) {
+                    unset($arr['platform_invoice']['tenant']);
+                }
                 $arr['payment_url'] = $req->platformInvoice
                     ? $this->billingService->buildTenantPaymentUrl($req->platformInvoice)
                     : null;
@@ -152,8 +181,10 @@ class BillingInvoiceController extends Controller
             ->whereIn('status', [PlatformInvoice::STATUS_ISSUED, PlatformInvoice::STATUS_OVERDUE])
             ->orderBy('due_date')
             ->get()
-            ->map(function (PlatformInvoice $inv): array {
+            ->map(function (PlatformInvoice $inv) use ($tenant): array {
+                $inv->setRelation('tenant', $tenant);
                 $arr = $inv->toArray();
+                unset($arr['bank_receipt_path'], $arr['tenant']);
                 $arr['has_bank_receipt'] = ! empty($inv->bank_receipt_path);
                 $arr['payment_url'] = $this->billingService->buildTenantPaymentUrl($inv);
 
@@ -191,6 +222,11 @@ class BillingInvoiceController extends Controller
         $actor = $request->user('tenant');
 
         $result = $this->planChangeService->submitFromTenant($tenant, $actor, $validated, $request);
+        if ($result['request'] instanceof PlanChangeRequest) {
+            $reqArr = $result['request']->toArray();
+            unset($reqArr['admin_notes']);
+            $result['request'] = $reqArr;
+        }
 
         return ApiResponse::success($result, 'Plan change request submitted.', 201);
     }
@@ -208,8 +244,10 @@ class BillingInvoiceController extends Controller
         $actor = $request->user('tenant');
 
         $updated = $this->planChangeService->cancelByTenant($planChangeRequest, $tenant, $actor, $request);
+        $reqArr = $updated->toArray();
+        unset($reqArr['admin_notes']);
 
-        return ApiResponse::success(['request' => $updated], 'Plan change request cancelled.');
+        return ApiResponse::success(['request' => $reqArr], 'Plan change request cancelled.');
     }
 
     public function show(PlatformInvoice $invoice): JsonResponse

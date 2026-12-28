@@ -150,6 +150,12 @@ class PosOrderController extends Controller
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
+        if (! empty($validated['session_id'])) {
+            /** @var PosSession $targetSession */
+            $targetSession = PosSession::query()->findOrFail($validated['session_id']);
+            $this->branchScope->assertBranchAccess($cashier, $targetSession->branch_id);
+        }
+
         $refundOrder = $this->orderService->refundOrder($order, $validated, $cashier, $request);
 
         return ApiResponse::success(['order' => $refundOrder], 'POS refund processed.', 201);

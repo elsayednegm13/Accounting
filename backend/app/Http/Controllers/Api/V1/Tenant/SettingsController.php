@@ -79,11 +79,14 @@ class SettingsController extends Controller
         /** @var User $user */
         $user = $request->user('tenant');
 
-        // Verify logo_file_id belongs to current tenant (protected by RLS)
+        // Verify logo_file_id belongs to current tenant and is an allowed image MIME
         if (! empty($validated['branding']['logo_file_id'])) {
-            $exists = TenantFile::query()->whereKey($validated['branding']['logo_file_id'])->exists();
-            if (! $exists) {
+            $logoFile = TenantFile::query()->whereKey($validated['branding']['logo_file_id'])->first();
+            if ($logoFile === null) {
                 return ApiResponse::error('Logo file not found in this company.', 422);
+            }
+            if (! in_array($logoFile->mime_type, ['image/png', 'image/jpeg', 'image/webp'], true)) {
+                return ApiResponse::error('Logo file must be a PNG, JPEG, or WebP image.', 422);
             }
         }
 

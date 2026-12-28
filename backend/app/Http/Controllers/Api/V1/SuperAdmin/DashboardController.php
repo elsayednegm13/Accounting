@@ -26,26 +26,21 @@ class DashboardController extends Controller
 
         $totalTenants = array_sum($tenantsByStatus);
 
-        // Compute exact MRR using bcmath (zero float drift) from active tenants with plans
-        $activeMonthlyPrices = Tenant::query()
+        // Compute exact MRR via PostgreSQL SUM(NUMERIC) (zero float drift, zero PHP memory load)
+        $mrrRaw = Tenant::query()
             ->join('plans', 'tenants.plan_id', '=', 'plans.id')
             ->where('tenants.status', Tenant::STATUS_ACTIVE)
             ->whereNull('tenants.deleted_at')
-            ->pluck('plans.price_monthly');
+            ->selectRaw('COALESCE(SUM(plans.price_monthly), 0) as total')
+            ->value('total');
+        $mrr = bcadd((string) ($mrrRaw ?? '0'), '0', 4);
 
-        $mrr = '0.0000';
-        foreach ($activeMonthlyPrices as $price) {
-            $mrr = bcadd($mrr, (string) $price, 4);
-        }
-
-        // Exact collected platform invoice revenue (bcmath)
-        $paidInvoiceTotals = PlatformInvoice::query()
+        // Exact collected platform invoice revenue via PostgreSQL SUM(NUMERIC)
+        $collectedRaw = PlatformInvoice::query()
             ->where('status', PlatformInvoice::STATUS_PAID)
-            ->pluck('total');
-        $collectedRevenue = '0.0000';
-        foreach ($paidInvoiceTotals as $amt) {
-            $collectedRevenue = bcadd($collectedRevenue, (string) $amt, 4);
-        }
+            ->selectRaw('COALESCE(SUM(total), 0) as total')
+            ->value('total');
+        $collectedRevenue = bcadd((string) ($collectedRaw ?? '0'), '0', 4);
 
         $pendingBankTransfers = CheckoutSession::query()
             ->where('status', CheckoutSession::STATUS_AWAITING_BANK_APPROVAL)
@@ -126,7 +121,8 @@ class DashboardController extends Controller
         ];
 
         $startMonth = now()->startOfMonth()->subMonths(5);
-        $paidInvoices = PlatformInvoice::query()
+
+        $invoiceRows = PlatformInvoice::query()
             ->where('status', PlatformInvoice::STATUS_PAID)
             ->where(static function ($q) use ($startMonth): void {
                 $q->where('paid_at', '>=', $startMonth)
@@ -134,40 +130,30 @@ class DashboardController extends Controller
                         $q2->whereNull('paid_at')->where('issue_date', '>=', $startMonth->toDateString());
                     });
             })
-            ->get(['total', 'paid_at', 'issue_date']);
+            ->selectRaw("to_char(COALESCE(paid_at, issue_date::timestamp), 'YYYY-MM') as ym, COALESCE(SUM(total), 0) as rev, COUNT(*) as cnt")
+            ->groupBy('ym')
+            ->get()
+            ->keyBy('ym');
 
-        $tenants = Tenant::query()
+        $tenantRows = Tenant::query()
             ->where('created_at', '>=', $startMonth)
-            ->get(['created_at']);
-
-        $revenueByYm = [];
-        $invoicesByYm = [];
-        foreach ($paidInvoices as $inv) {
-            $ym = $inv->paid_at ? $inv->paid_at->format('Y-m') : $inv->issue_date->format('Y-m');
-            $revenueByYm[$ym] = bcadd($revenueByYm[$ym] ?? '0.0000', (string) $inv->total, 4);
-            $invoicesByYm[$ym] = ($invoicesByYm[$ym] ?? 0) + 1;
-        }
-
-        $tenantsByYm = [];
-        foreach ($tenants as $t) {
-            if ($t->created_at !== null) {
-                $ym = $t->created_at->format('Y-m');
-                $tenantsByYm[$ym] = ($tenantsByYm[$ym] ?? 0) + 1;
-            }
-        }
+            ->selectRaw("to_char(created_at, 'YYYY-MM') as ym, COUNT(*) as cnt")
+            ->groupBy('ym')
+            ->pluck('cnt', 'ym');
 
         $series = [];
         for ($i = 5; $i >= 0; $i--) {
             $cursor = now()->startOfMonth()->subMonths($i);
             $ym = $cursor->format('Y-m');
             $m = (int) $cursor->format('n');
+            $invRow = $invoiceRows->get($ym);
             $series[] = [
                 'month' => $ym,
                 'label_ar' => ($arabicMonths[$m] ?? $ym).' '.$cursor->format('Y'),
                 'label_en' => $cursor->format('M Y'),
-                'revenue' => $revenueByYm[$ym] ?? '0.0000',
-                'invoices_count' => $invoicesByYm[$ym] ?? 0,
-                'new_tenants' => $tenantsByYm[$ym] ?? 0,
+                'revenue' => bcadd((string) ($invRow->rev ?? '0'), '0', 4),
+                'invoices_count' => (int) ($invRow->cnt ?? 0),
+                'new_tenants' => (int) ($tenantRows[$ym] ?? 0),
             ];
         }
 

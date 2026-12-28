@@ -104,11 +104,36 @@ class PosSyncService
                 ->groupBy('item_id')
             : collect();
 
+        // Compute branch stock for composite bundles in-memory from $branchStocksByItem (eliminates N+1 queries)
         $enrichedItems = $items->map(function (Item $item) use ($branchId, $branchStocksByItem, $activeBatchesByItem): array {
             $arr = $item->toArray();
             if ($item->track_inventory && $item->type === Item::TYPE_PRODUCT) {
                 if ($item->item_structure === Item::STRUCTURE_COMPOSITE) {
-                    $branchQty = $this->inventoryService->getAvailableQuantity($item, $branchId);
+                    $components = $item->bundleComponents;
+                    if ($components->isEmpty()) {
+                        $branchQty = '0.0000';
+                    } else {
+                        $minBundles = null;
+                        foreach ($components as $comp) {
+                            $reqQty = (string) $comp->quantity;
+                            if ($comp->componentItem === null || bccomp($reqQty, '0.0000', 4) <= 0) {
+                                $minBundles = '0';
+                                break;
+                            }
+                            $compStock = $branchId !== null
+                                ? (string) ($branchStocksByItem->get($comp->component_item_id)?->quantity ?? '0.0000')
+                                : (string) $comp->componentItem->current_stock;
+                            if (bccomp($compStock, '0.0000', 4) <= 0) {
+                                $minBundles = '0';
+                                break;
+                            }
+                            $possible = bcdiv($compStock, $reqQty, 0);
+                            if ($minBundles === null || bccomp($possible, $minBundles, 0) < 0) {
+                                $minBundles = $possible;
+                            }
+                        }
+                        $branchQty = bcadd($minBundles ?? '0', '0', 4);
+                    }
                 } else {
                     $stockRow = $branchStocksByItem->get($item->id);
                     $branchQty = $stockRow !== null ? (string) $stockRow->quantity : (string) $item->current_stock;

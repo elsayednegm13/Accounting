@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\Inventory\ProductVariantAndBundleService;
 use App\Services\Operations\InventoryService;
 use App\Services\Tenancy\BranchScopeService;
+use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -85,7 +86,12 @@ class InventoryOverviewController extends Controller
             });
         }
 
-        return ApiResponse::success(['stocks' => $query->get()], 'Branch stock matrix loaded.');
+        $paged = ApiPaginator::paginate($query, $request);
+
+        return ApiResponse::success([
+            'stocks' => $paged['items'],
+            'meta' => $paged['meta'],
+        ], 'Branch stock matrix loaded.');
     }
 
     public function listBatches(Request $request): JsonResponse
@@ -118,7 +124,12 @@ class InventoryOverviewController extends Controller
                 ->whereDate('expiry_date', '<=', $limit);
         }
 
-        return ApiResponse::success(['batches' => $query->get()], 'Item batches loaded.');
+        $paged = ApiPaginator::paginate($query, $request);
+
+        return ApiResponse::success([
+            'batches' => $paged['items'],
+            'meta' => $paged['meta'],
+        ], 'Item batches loaded.');
     }
 
     public function storeBatch(Request $request): JsonResponse

@@ -13,6 +13,7 @@ use App\Models\Invoice;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Operations\ContactLedgerService;
+use App\Services\Tenancy\BranchScopeService;
 use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,11 +25,16 @@ class ContactController extends Controller
     public function __construct(
         private readonly TenantContext $tenantContext,
         private readonly ContactLedgerService $ledgerService,
+        private readonly BranchScopeService $branchScope,
         private readonly AuditLogger $auditLogger,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $requestedBranchId = $request->filled('branch_id') ? (string) $request->query('branch_id') : null;
+
         $query = Contact::query()->orderByDesc('is_walk_in')->orderBy('code');
 
         if ($request->filled('type')) {
@@ -57,26 +63,29 @@ class ContactController extends Controller
         $contacts = $paged['items'];
         $contactIds = $contacts->pluck('id')->all();
 
-        // Batch aggregate open balances without N+1 queries (scoped to current page)
-        $arMap = $contactIds !== []
-            ? Invoice::query()
+        // Batch aggregate open balances without N+1 queries (scoped to current page + branch scope)
+        if ($contactIds !== []) {
+            $arQuery = Invoice::query()
                 ->select('contact_id', DB::raw('COALESCE(SUM(balance_due), 0) as due'))
                 ->where('document_type', Invoice::DOC_INVOICE)
                 ->whereIn('status', [Invoice::STATUS_POSTED, Invoice::STATUS_PARTIALLY_PAID])
                 ->whereIn('contact_id', $contactIds)
-                ->groupBy('contact_id')
-                ->pluck('due', 'contact_id')
-            : collect();
+                ->groupBy('contact_id');
+            $this->branchScope->scopeQuery($arQuery, $actor, 'branch_id', $requestedBranchId);
+            $arMap = $arQuery->pluck('due', 'contact_id');
 
-        $apMap = $contactIds !== []
-            ? Expense::query()
+            $apQuery = Expense::query()
                 ->select('contact_id', DB::raw('COALESCE(SUM(balance_due), 0) as due'))
                 ->where('payment_source', Expense::SOURCE_PAYABLE)
                 ->whereIn('status', [Expense::STATUS_POSTED, Expense::STATUS_PARTIALLY_PAID])
                 ->whereIn('contact_id', $contactIds)
-                ->groupBy('contact_id')
-                ->pluck('due', 'contact_id')
-            : collect();
+                ->groupBy('contact_id');
+            $this->branchScope->scopeQuery($apQuery, $actor, 'branch_id', $requestedBranchId);
+            $apMap = $apQuery->pluck('due', 'contact_id');
+        } else {
+            $arMap = collect();
+            $apMap = collect();
+        }
 
         $enriched = $contacts->map(static function (Contact $c) use ($arMap, $apMap): array {
             $arr = $c->toArray();
@@ -220,21 +229,39 @@ class ContactController extends Controller
         return ApiResponse::success(null, 'Contact deleted.');
     }
 
-    public function statement(Contact $contact): JsonResponse
+    public function statement(Request $request, Contact $contact): JsonResponse
     {
-        return ApiResponse::success($this->ledgerService->getStatement($contact), 'Contact statement loaded.');
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $scope = $this->branchScope->resolveReportBranchFilter(
+            $actor,
+            $request->filled('branch_id') ? (string) $request->query('branch_id') : null
+        );
+
+        return ApiResponse::success(
+            $this->ledgerService->getStatement($contact, $scope['branch_id'], $scope['allowed_branch_ids']),
+            'Contact statement loaded.'
+        );
     }
 
     public function aging(Request $request): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+
         $validated = $request->validate([
             'type' => ['nullable', 'string', Rule::in(['customer', 'supplier'])],
             'as_of_date' => ['nullable', 'date'],
+            'branch_id' => ['nullable', 'string'],
         ]);
+
+        $scope = $this->branchScope->resolveReportBranchFilter($actor, $validated['branch_id'] ?? null);
 
         $report = $this->ledgerService->getAgingReport(
             type: $validated['type'] ?? 'customer',
             asOfDate: $validated['as_of_date'] ?? null,
+            branchId: $scope['branch_id'],
+            allowedBranchIds: $scope['allowed_branch_ids'],
         );
 
         return ApiResponse::success($report, 'Aging report generated.');

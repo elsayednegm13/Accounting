@@ -9,6 +9,7 @@ use App\Models\EmailDeliveryLog;
 use App\Models\Plan;
 use App\Models\PlanChangeRequest;
 use App\Models\PlatformInvoice;
+use App\Models\PlatformSubscription;
 use App\Models\SuperAdmin;
 use App\Models\SuperAdminNotification;
 use App\Models\Tenant;
@@ -45,6 +46,8 @@ class PlanChangeRequestService
      * Evaluate whether moving a tenant to a target plan should run via immediate self-serve upgrade
      * or Super Admin review, detecting exact bcmath price deltas and live quota conflicts.
      *
+     * @param  array<string, mixed>|null  $precomputedSummary
+     * @param  array<string, mixed>|null  $precomputedConfig
      * @return array{
      *   change_type: string,
      *   approval_mode: string,
@@ -62,26 +65,52 @@ class PlanChangeRequestService
         Tenant $tenant,
         Plan $targetPlan,
         string $billingCycle = PlanChangeRequest::CYCLE_MONTHLY,
-        bool $requestCustomQuote = false
+        bool $requestCustomQuote = false,
+        ?array $precomputedSummary = null,
+        ?Plan $precomputedCurrentPlan = null,
+        ?array $precomputedConfig = null,
+        ?PlatformSubscription $precomputedSubscription = null,
+        bool $subscriptionResolved = false
     ): array {
-        $config = $this->platformCache->getBillingAutomationConfig();
+        $config = $precomputedConfig ?? $this->platformCache->getBillingAutomationConfig();
         $allowSelfServe = (bool) $config['allow_self_serve_upgrades'];
 
         /** @var Plan|null $currentPlan */
-        $currentPlan = $tenant->plan_id ? Plan::query()->find($tenant->plan_id) : null;
+        $currentPlan = $precomputedCurrentPlan
+            ?? ($tenant->relationLoaded('plan') ? $tenant->plan : ($tenant->plan_id ? Plan::query()->find($tenant->plan_id) : null));
 
-        $currentPrice = $currentPlan !== null
-            ? bcadd((string) ($billingCycle === PlanChangeRequest::CYCLE_YEARLY ? $currentPlan->price_yearly : $currentPlan->price_monthly), '0', 4)
-            : '0.0000';
+        $currentSubscription = $subscriptionResolved
+            ? $precomputedSubscription
+            : ($precomputedSubscription
+                ?? PlatformSubscription::query()
+                    ->where('tenant_id', $tenant->id)
+                    ->orderByDesc('starts_at')
+                    ->first());
 
-        $targetPrice = bcadd(
-            (string) ($billingCycle === PlanChangeRequest::CYCLE_YEARLY ? $targetPlan->price_yearly : $targetPlan->price_monthly),
-            '0',
-            4
-        );
-        $priceDelta = bcsub($targetPrice, $currentPrice, 4);
+        $currentCycle = $currentSubscription?->billing_cycle ?: PlanChangeRequest::CYCLE_MONTHLY;
+        $isSamePlanMonthlyToYearly = $currentPlan !== null
+            && $currentPlan->id === $targetPlan->id
+            && $currentCycle === PlanChangeRequest::CYCLE_MONTHLY
+            && $billingCycle === PlanChangeRequest::CYCLE_YEARLY;
 
-        $quotaConflicts = $this->detectQuotaConflicts($tenant, $targetPlan);
+        if ($isSamePlanMonthlyToYearly) {
+            $currentPrice = bcadd((string) $currentPlan->price_monthly, '0', 4);
+            $targetPrice = bcadd((string) $targetPlan->price_yearly, '0', 4);
+            $priceDelta = $targetPrice;
+        } else {
+            $currentPrice = $currentPlan !== null
+                ? bcadd((string) ($billingCycle === PlanChangeRequest::CYCLE_YEARLY ? $currentPlan->price_yearly : $currentPlan->price_monthly), '0', 4)
+                : '0.0000';
+
+            $targetPrice = bcadd(
+                (string) ($billingCycle === PlanChangeRequest::CYCLE_YEARLY ? $targetPlan->price_yearly : $targetPlan->price_monthly),
+                '0',
+                4
+            );
+            $priceDelta = bcsub($targetPrice, $currentPrice, 4);
+        }
+
+        $quotaConflicts = $this->detectQuotaConflicts($tenant, $targetPlan, $precomputedSummary);
 
         $hasCustomOverrides = ! empty($tenant->feature_overrides) || ! empty($tenant->quota_overrides);
         $currentPreset = $currentPlan?->preset_type ?? TenantFeatureService::PRESET_FULL_SUITE;
@@ -89,8 +118,8 @@ class PlanChangeRequestService
         $presetDiffers = $currentPlan !== null && $currentPreset !== $targetPreset;
 
         $priceComparison = bccomp($targetPrice, $currentPrice, 4);
-        $isLowerPrice = $currentPlan !== null && $priceComparison < 0;
-        $isHigherPrice = $currentPlan === null || $priceComparison > 0;
+        $isLowerPrice = ! $isSamePlanMonthlyToYearly && $currentPlan !== null && $priceComparison < 0;
+        $isHigherPrice = $isSamePlanMonthlyToYearly || $currentPlan === null || $priceComparison > 0;
 
         if ($requestCustomQuote) {
             $changeType = PlanChangeRequest::TYPE_CUSTOM_REQUEST;
@@ -98,6 +127,11 @@ class PlanChangeRequestService
         } elseif ($isLowerPrice || $quotaConflicts !== []) {
             $changeType = PlanChangeRequest::TYPE_DOWNGRADE;
             $approvalMode = PlanChangeRequest::MODE_ADMIN_REVIEW;
+        } elseif ($isSamePlanMonthlyToYearly) {
+            $changeType = PlanChangeRequest::TYPE_UPGRADE;
+            $approvalMode = $allowSelfServe
+                ? PlanChangeRequest::MODE_AUTO_SELF_SERVE
+                : PlanChangeRequest::MODE_ADMIN_REVIEW;
         } elseif ($hasCustomOverrides || $presetDiffers) {
             $changeType = $presetDiffers
                 ? PlanChangeRequest::TYPE_PRESET_SWITCH
@@ -130,11 +164,13 @@ class PlanChangeRequestService
     /**
      * Compare tenant live usage (under PostgreSQL RLS) against target plan quota limits.
      *
+     * @param  array<string, mixed>|null  $precomputedSummary
      * @return list<array{metric: string, current: int, target_limit: int}>
      */
-    public function detectQuotaConflicts(Tenant $tenant, Plan $targetPlan): array
+    public function detectQuotaConflicts(Tenant $tenant, Plan $targetPlan, ?array $precomputedSummary = null): array
     {
-        $usage = $this->tenantContext->runForTenant($tenant, fn (): array => $this->quotaService->summary($tenant)['usage']);
+        $summary = $precomputedSummary ?? $this->tenantContext->runForTenant($tenant, fn (): array => $this->quotaService->summary($tenant));
+        $usage = is_array($summary['usage'] ?? null) ? $summary['usage'] : [];
         $targetQuotas = array_merge(Plan::DEFAULT_QUOTAS, is_array($targetPlan->quotas) ? $targetPlan->quotas : []);
 
         $checks = [
@@ -187,11 +223,23 @@ class PlanChangeRequestService
             ]);
         }
 
-        /** @var Plan $targetPlan */
+        /** @var Plan|null $targetPlan */
         $targetPlan = Plan::query()
             ->where('id', $payload['requested_plan_id'])
             ->where('is_active', true)
-            ->firstOrFail();
+            ->where(static function ($q) use ($tenant): void {
+                $q->where('is_public', true);
+                if ($tenant->plan_id) {
+                    $q->orWhere('id', $tenant->plan_id);
+                }
+            })
+            ->first();
+
+        if ($targetPlan === null) {
+            throw ValidationException::withMessages([
+                'requested_plan_id' => ['الباقة المختارة غير متاحة للتغيير الذاتي | The selected plan is private or unavailable.'],
+            ]);
+        }
 
         $billingCycle = (string) ($payload['billing_cycle'] ?? PlanChangeRequest::CYCLE_MONTHLY);
         $requestCustomQuote = (bool) ($payload['request_custom_quote'] ?? false);
@@ -500,16 +548,18 @@ class PlanChangeRequestService
         });
 
         $paymentUrl = $this->billingService->buildTenantPaymentUrl($invoice);
+        $isZeroTotal = bccomp((string) $invoice->total, '0.0000', 4) <= 0;
 
-        if ($activateImmediately) {
+        if ($activateImmediately || $isZeroTotal) {
             $invoice = $this->billingService->markInvoicePaid(
                 invoice: $invoice,
-                gatewayCode: (string) ($payload['payment_gateway_code'] ?? 'manual_admin'),
+                gatewayCode: (string) ($payload['payment_gateway_code'] ?? ($isZeroTotal ? 'zero_adjustment' : 'manual_admin')),
                 reference: isset($payload['payment_reference']) && trim((string) $payload['payment_reference']) !== ''
                     ? trim((string) $payload['payment_reference'])
-                    : ('ADMIN-'.$updatedRequest->request_number),
+                    : (($isZeroTotal ? 'ZERO-' : 'ADMIN-').$updatedRequest->request_number),
                 actor: $actor,
                 request: $request,
+                preserveExpiry: $isZeroTotal && $updatedRequest->change_type === PlanChangeRequest::TYPE_DOWNGRADE,
             );
         } else {
             $invoice = $this->billingService->sendInvoiceEmail($invoice, $actor, $request);

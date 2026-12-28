@@ -20,6 +20,8 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class ExcelExportService
 {
+    public const MAX_EXPORT_ROWS = 10000;
+
     public const DATASETS = [
         'invoices',
         'expenses',
@@ -56,19 +58,23 @@ class ExcelExportService
         $toDate = (string) ($filters['to_date'] ?? now()->toDateString());
         $asOfDate = (string) ($filters['as_of_date'] ?? $toDate);
         $branchId = isset($filters['branch_id']) && $filters['branch_id'] !== '' ? (string) $filters['branch_id'] : null;
+        /** @var list<string>|null $allowedBranchIds */
+        $allowedBranchIds = is_array($filters['allowed_branch_ids'] ?? null) ? $filters['allowed_branch_ids'] : null;
 
         [$title, $headers, $rows, $numericColumns] = match ($dataset) {
-            'invoices' => $this->buildInvoicesExport($fromDate, $toDate, $branchId, $locale),
-            'expenses' => $this->buildExpensesExport($fromDate, $toDate, $branchId, $locale),
-            'purchase_bills' => $this->buildPurchaseBillsExport($fromDate, $toDate, $branchId, $locale),
+            'invoices' => $this->buildInvoicesExport($fromDate, $toDate, $branchId, $allowedBranchIds, $locale),
+            'expenses' => $this->buildExpensesExport($fromDate, $toDate, $branchId, $allowedBranchIds, $locale),
+            'purchase_bills' => $this->buildPurchaseBillsExport($fromDate, $toDate, $branchId, $allowedBranchIds, $locale),
             'contacts' => $this->buildContactsExport($locale),
             'items' => $this->buildItemsExport($locale),
-            'trial_balance' => $this->buildTrialBalanceExport($fromDate, $toDate, $locale),
-            'income_statement' => $this->buildIncomeStatementExport($fromDate, $toDate, $branchId, $locale),
-            'balance_sheet' => $this->buildBalanceSheetExport($asOfDate, $branchId, $locale),
-            'vat_return' => $this->buildVatReturnExport($fromDate, $toDate, $branchId, $locale),
-            'pos_shifts' => $this->buildPosShiftsExport($fromDate, $toDate, $branchId, $locale),
+            'trial_balance' => $this->buildTrialBalanceExport($fromDate, $toDate, $branchId, $allowedBranchIds, $locale),
+            'income_statement' => $this->buildIncomeStatementExport($fromDate, $toDate, $branchId, $allowedBranchIds, $locale),
+            'balance_sheet' => $this->buildBalanceSheetExport($asOfDate, $branchId, $allowedBranchIds, $locale),
+            'vat_return' => $this->buildVatReturnExport($fromDate, $toDate, $branchId, $allowedBranchIds, $locale),
+            'pos_shifts' => $this->buildPosShiftsExport($fromDate, $toDate, $branchId, $allowedBranchIds, $locale),
         };
+
+        $sanitizedRows = $this->sanitizeRowsForSpreadsheet($rows, $numericColumns);
 
         $spreadsheet = new Spreadsheet;
         $sheet = $spreadsheet->getActiveSheet();
@@ -76,8 +82,8 @@ class ExcelExportService
         $sheet->setRightToLeft($locale === 'ar');
 
         $sheet->fromArray($headers, null, 'A1');
-        if ($rows !== []) {
-            $sheet->fromArray($rows, null, 'A2');
+        if ($sanitizedRows !== []) {
+            $sheet->fromArray($sanitizedRows, null, 'A2');
         }
 
         $colCount = count($headers);
@@ -127,18 +133,18 @@ class ExcelExportService
     }
 
     /**
+     * @param  list<string>|null  $allowedBranchIds
      * @return array{0: string, 1: list<string>, 2: list<list<mixed>>, 3: list<int>}
      */
-    private function buildInvoicesExport(string $fromDate, string $toDate, ?string $branchId, string $locale): array
+    private function buildInvoicesExport(string $fromDate, string $toDate, ?string $branchId, ?array $allowedBranchIds, string $locale): array
     {
         $query = Invoice::query()
             ->with('contact:id,name_ar,name_en,vat_number')
             ->whereBetween('issue_date', [$fromDate, $toDate])
-            ->orderByDesc('issue_date');
+            ->orderByDesc('issue_date')
+            ->limit(self::MAX_EXPORT_ROWS);
 
-        if ($branchId !== null) {
-            $query->where('branch_id', $branchId);
-        }
+        $this->applyExportBranchFilter($query, $branchId, $allowedBranchIds);
 
         $headers = $locale === 'ar'
             ? ['رقم الفاتورة', 'النوع', 'التاريخ', 'العميل', 'الرقم الضريبي', 'الحالة', 'المبلغ الخاضع للضريبة', 'الضريبة', 'الإجمالي', 'المدفوع', 'المتبقي']
@@ -165,18 +171,18 @@ class ExcelExportService
     }
 
     /**
+     * @param  list<string>|null  $allowedBranchIds
      * @return array{0: string, 1: list<string>, 2: list<list<mixed>>, 3: list<int>}
      */
-    private function buildPurchaseBillsExport(string $fromDate, string $toDate, ?string $branchId, string $locale): array
+    private function buildPurchaseBillsExport(string $fromDate, string $toDate, ?string $branchId, ?array $allowedBranchIds, string $locale): array
     {
         $query = PurchaseBill::query()
             ->with(['contact:id,name_ar,name_en,vat_number', 'branch:id,name_ar,name_en'])
             ->whereBetween('bill_date', [$fromDate, $toDate])
-            ->orderByDesc('bill_date');
+            ->orderByDesc('bill_date')
+            ->limit(self::MAX_EXPORT_ROWS);
 
-        if ($branchId !== null) {
-            $query->where('branch_id', $branchId);
-        }
+        $this->applyExportBranchFilter($query, $branchId, $allowedBranchIds);
 
         $headers = $locale === 'ar'
             ? ['رقم الفاتورة', 'رقم فاتورة المورد', 'التاريخ', 'الفرع', 'المورد', 'مصدر السداد', 'الحالة', 'الصافي الخاضع للضريبة', 'ضريبة المدخلات', 'الإجمالي', 'المدفوع', 'المرتجع', 'المتبقي']
@@ -205,18 +211,18 @@ class ExcelExportService
     }
 
     /**
+     * @param  list<string>|null  $allowedBranchIds
      * @return array{0: string, 1: list<string>, 2: list<list<mixed>>, 3: list<int>}
      */
-    private function buildExpensesExport(string $fromDate, string $toDate, ?string $branchId, string $locale): array
+    private function buildExpensesExport(string $fromDate, string $toDate, ?string $branchId, ?array $allowedBranchIds, string $locale): array
     {
         $query = Expense::query()
             ->with('contact:id,name_ar,name_en')
             ->whereBetween('expense_date', [$fromDate, $toDate])
-            ->orderByDesc('expense_date');
+            ->orderByDesc('expense_date')
+            ->limit(self::MAX_EXPORT_ROWS);
 
-        if ($branchId !== null) {
-            $query->where('branch_id', $branchId);
-        }
+        $this->applyExportBranchFilter($query, $branchId, $allowedBranchIds);
 
         $headers = $locale === 'ar'
             ? ['رقم المصروف', 'النوع', 'التاريخ', 'المورد', 'مصدر الدفع', 'الحالة', 'الصافي', 'الضريبة', 'الإجمالي', 'المتبقي']
@@ -251,7 +257,7 @@ class ExcelExportService
             : ['Code', 'Name (AR)', 'Name (EN)', 'Type', 'Email', 'Phone', 'VAT Number', 'CR Number', 'Payment Terms'];
 
         $rows = [];
-        foreach (Contact::query()->orderBy('code')->get() as $c) {
+        foreach (Contact::query()->orderBy('code')->limit(self::MAX_EXPORT_ROWS)->get() as $c) {
             $rows[] = [
                 $c->code, $c->name_ar, $c->name_en, $c->type,
                 $c->email ?? '', $c->phone ?? '', $c->vat_number ?? '', $c->cr_number ?? '', $c->payment_terms_days,
@@ -271,7 +277,7 @@ class ExcelExportService
             : ['SKU', 'Barcode', 'Name (AR)', 'Name (EN)', 'Type', 'Unit', 'Sale Price', 'Cost Price', 'Current Stock'];
 
         $rows = [];
-        foreach (Item::query()->orderBy('sku')->get() as $item) {
+        foreach (Item::query()->orderBy('sku')->limit(self::MAX_EXPORT_ROWS)->get() as $item) {
             $rows[] = [
                 $item->sku,
                 $item->barcode ?? '',
@@ -289,11 +295,12 @@ class ExcelExportService
     }
 
     /**
+     * @param  list<string>|null  $allowedBranchIds
      * @return array{0: string, 1: list<string>, 2: list<list<mixed>>, 3: list<int>}
      */
-    private function buildTrialBalanceExport(string $fromDate, string $toDate, string $locale): array
+    private function buildTrialBalanceExport(string $fromDate, string $toDate, ?string $branchId, ?array $allowedBranchIds, string $locale): array
     {
-        $report = $this->metricsService->getTrialBalance($fromDate, $toDate);
+        $report = $this->metricsService->getTrialBalance($fromDate, $toDate, $branchId, $allowedBranchIds);
         $headers = $locale === 'ar'
             ? ['كود الحساب', 'اسم الحساب', 'النوع', 'حركة مدين', 'حركة دائن', 'رصيد مدين', 'رصيد دائن']
             : ['Account Code', 'Account Name', 'Type', 'Period Debit', 'Period Credit', 'Debit Balance', 'Credit Balance'];
@@ -325,11 +332,12 @@ class ExcelExportService
     }
 
     /**
+     * @param  list<string>|null  $allowedBranchIds
      * @return array{0: string, 1: list<string>, 2: list<list<mixed>>, 3: list<int>}
      */
-    private function buildIncomeStatementExport(string $fromDate, string $toDate, ?string $branchId, string $locale): array
+    private function buildIncomeStatementExport(string $fromDate, string $toDate, ?string $branchId, ?array $allowedBranchIds, string $locale): array
     {
-        $report = $this->reportService->getIncomeStatement($fromDate, $toDate, $branchId);
+        $report = $this->reportService->getIncomeStatement($fromDate, $toDate, $branchId, null, $allowedBranchIds);
         $headers = $locale === 'ar'
             ? ['القسم', 'كود الحساب', 'اسم الحساب', 'المبلغ']
             : ['Section', 'Code', 'Account', 'Amount'];
@@ -354,11 +362,12 @@ class ExcelExportService
     }
 
     /**
+     * @param  list<string>|null  $allowedBranchIds
      * @return array{0: string, 1: list<string>, 2: list<list<mixed>>, 3: list<int>}
      */
-    private function buildBalanceSheetExport(string $asOfDate, ?string $branchId, string $locale): array
+    private function buildBalanceSheetExport(string $asOfDate, ?string $branchId, ?array $allowedBranchIds, string $locale): array
     {
-        $report = $this->reportService->getBalanceSheet($asOfDate, $branchId);
+        $report = $this->reportService->getBalanceSheet($asOfDate, $branchId, $allowedBranchIds);
         $headers = $locale === 'ar'
             ? ['القسم', 'كود الحساب', 'اسم الحساب', 'الرصيد']
             : ['Section', 'Code', 'Account', 'Balance'];
@@ -384,11 +393,12 @@ class ExcelExportService
     }
 
     /**
+     * @param  list<string>|null  $allowedBranchIds
      * @return array{0: string, 1: list<string>, 2: list<list<mixed>>, 3: list<int>}
      */
-    private function buildVatReturnExport(string $fromDate, string $toDate, ?string $branchId, string $locale): array
+    private function buildVatReturnExport(string $fromDate, string $toDate, ?string $branchId, ?array $allowedBranchIds, string $locale): array
     {
-        $report = $this->reportService->getVatReturnReport($fromDate, $toDate, $branchId);
+        $report = $this->reportService->getVatReturnReport($fromDate, $toDate, $branchId, $allowedBranchIds);
         $headers = $locale === 'ar'
             ? ['البند الضريبي (ZATCA)', 'المبلغ الأساسي', 'ضريبة القيمة المضافة']
             : ['ZATCA VAT Box', 'Taxable Base', 'VAT Amount'];
@@ -412,11 +422,12 @@ class ExcelExportService
     }
 
     /**
+     * @param  list<string>|null  $allowedBranchIds
      * @return array{0: string, 1: list<string>, 2: list<list<mixed>>, 3: list<int>}
      */
-    private function buildPosShiftsExport(string $fromDate, string $toDate, ?string $branchId, string $locale): array
+    private function buildPosShiftsExport(string $fromDate, string $toDate, ?string $branchId, ?array $allowedBranchIds, string $locale): array
     {
-        $report = $this->reportService->getBranchAndPosReport($fromDate, $toDate, $branchId);
+        $report = $this->reportService->getBranchAndPosReport($fromDate, $toDate, $branchId, $allowedBranchIds);
         $headers = $locale === 'ar'
             ? ['رقم الوردية', 'الحالة', 'الفرع', 'الجهاز', 'إجمالي المبيعات', 'المرتجعات', 'صافي المبيعات', 'نقدي', 'مدى', 'بطاقة', 'فارق الصندوق', 'عدد الطلبات']
             : ['Session No', 'Status', 'Branch', 'Register', 'Gross Sales', 'Refunds', 'Net Sales', 'Cash', 'Mada', 'Card', 'Cash Diff', 'Orders'];
@@ -440,5 +451,73 @@ class ExcelExportService
         }
 
         return [$locale === 'ar' ? 'ورديات الكاشير' : 'POS Shifts', $headers, $rows, [5, 6, 7, 8, 9, 10, 11]];
+    }
+
+    /**
+     * Neutralize Excel/CSV formula injection (`=`, `+`, `-`, `@`, tab, CR) on text cells
+     * while preserving genuine numeric columns (e.g. negative financial amounts).
+     *
+     * @param  list<list<mixed>>  $rows
+     * @param  list<int>  $numericColumns  1-indexed column positions
+     * @return list<list<mixed>>
+     */
+    public function sanitizeRowsForSpreadsheet(array $rows, array $numericColumns = []): array
+    {
+        $numericSet = array_flip($numericColumns);
+        $clean = [];
+
+        foreach ($rows as $row) {
+            $safeRow = [];
+            foreach ($row as $idx => $cell) {
+                $colPos = $idx + 1;
+                if (is_string($cell) && ! isset($numericSet[$colPos])) {
+                    $safeRow[] = self::sanitizeFormulaCell($cell);
+                } else {
+                    $safeRow[] = $cell;
+                }
+            }
+            $clean[] = $safeRow;
+        }
+
+        return $clean;
+    }
+
+    public static function sanitizeFormulaCell(string $value): string
+    {
+        if ($value === '') {
+            return $value;
+        }
+
+        $first = $value[0];
+        if (in_array($first, ['=', '+', '-', '@', "\t", "\r"], true)) {
+            if (($first === '-' || $first === '+') && is_numeric($value)) {
+                return $value;
+            }
+
+            return "'".$value;
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param  \Illuminate\Database\Eloquent\Builder  $query
+     * @param  list<string>|null  $allowedBranchIds
+     */
+    private function applyExportBranchFilter(object $query, ?string $branchId, ?array $allowedBranchIds): void
+    {
+        if ($branchId !== null && $branchId !== '') {
+            $query->where('branch_id', $branchId);
+
+            return;
+        }
+
+        if ($allowedBranchIds !== null) {
+            if ($allowedBranchIds === []) {
+                $query->whereRaw('1 = 0');
+            } else {
+                $query->whereIn('branch_id', $allowedBranchIds);
+            }
+        }
     }
 }

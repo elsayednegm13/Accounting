@@ -123,7 +123,8 @@ class PosOrderService
         if ($prepared['requires_override']) {
             $managerApprover = $this->pinService->requireManagerPin(
                 $payload['manager_pin'] ?? null,
-                'تجاوز الحد المسموح للخصم / Discount exceeds cashier threshold'
+                'تجاوز الحد المسموح للخصم / Discount exceeds cashier threshold',
+                $register->branch_id
             );
         }
 
@@ -378,7 +379,8 @@ class PosOrderService
     {
         $manager = $this->pinService->requireManagerPin(
             $payload['manager_pin'] ?? null,
-            'اعتماد مرتجع مبيعات / POS Refund authorization'
+            'اعتماد مرتجع مبيعات / POS Refund authorization',
+            $originalOrder->branch_id
         );
 
         if ($originalOrder->order_kind !== PosOrder::KIND_SALE || $originalOrder->status !== PosOrder::STATUS_COMPLETED) {

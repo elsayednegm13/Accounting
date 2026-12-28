@@ -85,7 +85,7 @@ class HealthController extends Controller
         } catch (Throwable $e) {
             return [
                 'ok' => false,
-                'error' => $e->getMessage(),
+                'error' => $this->safeErrorMessage($e, 'PostgreSQL health check failed.'),
             ];
         }
     }
@@ -107,7 +107,7 @@ class HealthController extends Controller
         } catch (Throwable $e) {
             return [
                 'ok' => false,
-                'error' => $e->getMessage(),
+                'error' => $this->safeErrorMessage($e, 'Redis health check failed.'),
             ];
         }
     }
@@ -118,7 +118,7 @@ class HealthController extends Controller
     private function checkGotenberg(): array
     {
         $url = rtrim((string) config('services.gotenberg.url', 'http://127.0.0.1:3005'), '/').'/health';
-        $timeout = (int) config('services.gotenberg.timeout', 5);
+        $timeout = min(3, max(1, (int) config('services.gotenberg.health_timeout', 3)));
 
         try {
             $response = Http::timeout($timeout)->acceptJson()->get($url);
@@ -133,7 +133,7 @@ class HealthController extends Controller
         } catch (Throwable $e) {
             return [
                 'ok' => false,
-                'error' => $e->getMessage(),
+                'error' => $this->safeErrorMessage($e, 'Gotenberg health check failed.'),
             ];
         }
     }
@@ -159,8 +159,13 @@ class HealthController extends Controller
             return [
                 'ok' => false,
                 'disk' => 'local_private',
-                'error' => $e->getMessage(),
+                'error' => $this->safeErrorMessage($e, 'Private storage health check failed.'),
             ];
         }
+    }
+
+    private function safeErrorMessage(Throwable $e, string $fallback): string
+    {
+        return (app()->isLocal() || (bool) config('app.debug', false)) ? $e->getMessage() : $fallback;
     }
 }

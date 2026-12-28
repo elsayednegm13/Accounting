@@ -31,6 +31,10 @@ class TenantFile extends Model
         'sha256',
     ];
 
+    protected $hidden = [
+        'disk',
+    ];
+
     protected $attributes = [
         'disk' => 'local_private',
     ];

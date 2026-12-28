@@ -181,11 +181,13 @@ class AccountingMetricsService
                 ];
             }
 
-            // 4. Ledger Balance Health & Period Counts
-            $ledgerTotals = DB::connection('pgsql')
+            // 4. Ledger Balance Health & Period Counts (scoped to active branch filter when applied)
+            $ledgerTotalsQuery = DB::connection('pgsql')
                 ->table('journal_entry_lines as jel')
                 ->join('journal_entries as je', 'je.id', '=', 'jel.journal_entry_id')
-                ->whereIn('je.status', ['posted', 'reversed'])
+                ->whereIn('je.status', ['posted', 'reversed']);
+            $this->applyJournalBranchFilter($ledgerTotalsQuery, $branchId, $allowedBranchIds);
+            $ledgerTotals = $ledgerTotalsQuery
                 ->selectRaw('COALESCE(SUM(jel.base_debit), 0) as sum_debit, COALESCE(SUM(jel.base_credit), 0) as sum_credit')
                 ->first();
 
@@ -219,14 +221,21 @@ class AccountingMetricsService
     /**
      * Generate a balanced Trial Balance across all posted/reversed ledger movements.
      *
+     * @param  list<string>|null  $allowedBranchIds
      * @return array<string, mixed>
      */
-    public function getTrialBalance(?string $fromDate = null, ?string $toDate = null): array
-    {
+    public function getTrialBalance(
+        ?string $fromDate = null,
+        ?string $toDate = null,
+        ?string $branchId = null,
+        ?array $allowedBranchIds = null
+    ): array {
         $query = DB::connection('pgsql')
             ->table('journal_entry_lines as jel')
             ->join('journal_entries as je', 'je.id', '=', 'jel.journal_entry_id')
             ->whereIn('je.status', ['posted', 'reversed']);
+
+        $this->applyJournalBranchFilter($query, $branchId, $allowedBranchIds);
 
         if ($fromDate !== null && $fromDate !== '') {
             $query->whereDate('je.entry_date', '>=', $fromDate);
@@ -301,19 +310,28 @@ class AccountingMetricsService
     /**
      * Detailed Account Ledger with exact bcmath running balance.
      *
+     * @param  list<string>|null  $allowedBranchIds
      * @return array<string, mixed>
      */
-    public function getAccountLedger(Account $account, ?string $fromDate = null, ?string $toDate = null): array
-    {
+    public function getAccountLedger(
+        Account $account,
+        ?string $fromDate = null,
+        ?string $toDate = null,
+        ?string $branchId = null,
+        ?array $allowedBranchIds = null,
+        int $limit = 2000
+    ): array {
         $openingBalance = '0.0000';
 
         if ($fromDate !== null && $fromDate !== '') {
-            $prior = DB::connection('pgsql')
+            $priorQuery = DB::connection('pgsql')
                 ->table('journal_entry_lines as jel')
                 ->join('journal_entries as je', 'je.id', '=', 'jel.journal_entry_id')
                 ->where('jel.account_id', $account->id)
                 ->whereIn('je.status', ['posted', 'reversed'])
-                ->whereDate('je.entry_date', '<', $fromDate)
+                ->whereDate('je.entry_date', '<', $fromDate);
+            $this->applyJournalBranchFilter($priorQuery, $branchId, $allowedBranchIds);
+            $prior = $priorQuery
                 ->selectRaw('COALESCE(SUM(jel.base_debit), 0) as d, COALESCE(SUM(jel.base_credit), 0) as c')
                 ->first();
 
@@ -330,6 +348,8 @@ class AccountingMetricsService
             ->where('jel.account_id', $account->id)
             ->whereIn('je.status', ['posted', 'reversed']);
 
+        $this->applyJournalBranchFilter($query, $branchId, $allowedBranchIds);
+
         if ($fromDate !== null && $fromDate !== '') {
             $query->whereDate('je.entry_date', '>=', $fromDate);
         }
@@ -341,6 +361,7 @@ class AccountingMetricsService
             ->orderBy('je.entry_date')
             ->orderBy('je.posted_at')
             ->orderBy('jel.line_number')
+            ->limit(max(1, min(5000, $limit)))
             ->select([
                 'jel.id',
                 'je.id as journal_entry_id',

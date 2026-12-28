@@ -15,18 +15,22 @@ class ContactLedgerService
     /**
      * Build chronological statement for a customer or supplier with exact bcmath running balance.
      *
+     * @param  list<string>|null  $allowedBranchIds
      * @return array<string, mixed>
      */
-    public function getStatement(Contact $contact): array
+    public function getStatement(Contact $contact, ?string $branchId = null, ?array $allowedBranchIds = null, int $limitPerSource = 1000): array
     {
         $entries = [];
+        $cap = max(1, min(5000, $limitPerSource));
 
         // Posted Invoices & Credit Notes
-        $invoices = Invoice::query()
+        $invoicesQuery = Invoice::query()
             ->where('contact_id', $contact->id)
             ->where('status', '!=', Invoice::STATUS_DRAFT)
             ->orderBy('issue_date')
-            ->get();
+            ->limit($cap);
+        $this->applyBranchScope($invoicesQuery, $branchId, $allowedBranchIds);
+        $invoices = $invoicesQuery->get();
 
         foreach ($invoices as $inv) {
             $isCredit = $inv->document_type === Invoice::DOC_CREDIT_NOTE;
@@ -42,12 +46,14 @@ class ContactLedgerService
         }
 
         // Posted Supplier Payable Bills
-        $bills = Expense::query()
+        $billsQuery = Expense::query()
             ->where('contact_id', $contact->id)
             ->where('payment_source', Expense::SOURCE_PAYABLE)
             ->where('status', '!=', Expense::STATUS_DRAFT)
             ->orderBy('expense_date')
-            ->get();
+            ->limit($cap);
+        $this->applyBranchScope($billsQuery, $branchId, $allowedBranchIds);
+        $bills = $billsQuery->get();
 
         foreach ($bills as $bill) {
             $entries[] = [
@@ -62,12 +68,14 @@ class ContactLedgerService
         }
 
         // Posted Inventory Purchase Bills (Payable -> credit supplier AP)
-        $purchaseBills = PurchaseBill::query()
+        $pbQuery = PurchaseBill::query()
             ->where('contact_id', $contact->id)
             ->where('payment_source', PurchaseBill::SOURCE_PAYABLE)
             ->whereIn('status', [PurchaseBill::STATUS_POSTED, PurchaseBill::STATUS_PARTIALLY_PAID, PurchaseBill::STATUS_PAID])
             ->orderBy('bill_date')
-            ->get();
+            ->limit($cap);
+        $this->applyBranchScope($pbQuery, $branchId, $allowedBranchIds);
+        $purchaseBills = $pbQuery->get();
 
         foreach ($purchaseBills as $pb) {
             $entries[] = [
@@ -84,12 +92,14 @@ class ContactLedgerService
         }
 
         // Posted Purchase Returns settled as payable credit (reduces supplier AP -> debit)
-        $purchaseReturns = PurchaseReturn::query()
+        $prQuery = PurchaseReturn::query()
             ->where('contact_id', $contact->id)
             ->where('settlement_mode', PurchaseReturn::SETTLEMENT_PAYABLE_CREDIT)
             ->where('status', PurchaseReturn::STATUS_POSTED)
             ->orderBy('return_date')
-            ->get();
+            ->limit($cap);
+        $this->applyBranchScope($prQuery, $branchId, $allowedBranchIds);
+        $purchaseReturns = $prQuery->get();
 
         foreach ($purchaseReturns as $pr) {
             $entries[] = [
@@ -104,10 +114,12 @@ class ContactLedgerService
         }
 
         // Payments (Inbound reduces customer AR -> credit; Outbound reduces supplier AP -> debit)
-        $payments = Payment::query()
+        $paymentsQuery = Payment::query()
             ->where('contact_id', $contact->id)
             ->orderBy('payment_date')
-            ->get();
+            ->limit($cap);
+        $this->applyBranchScope($paymentsQuery, $branchId, $allowedBranchIds);
+        $payments = $paymentsQuery->get();
 
         foreach ($payments as $pay) {
             $isInbound = $pay->direction === Payment::DIRECTION_INBOUND;
@@ -148,20 +160,26 @@ class ContactLedgerService
     /**
      * Aging Report in 4 buckets (0-30, 31-60, 61-90, 90+ days) for customers or suppliers.
      *
+     * @param  list<string>|null  $allowedBranchIds
      * @return array<string, mixed>
      */
-    public function getAgingReport(string $type = 'customer', ?string $asOfDate = null): array
-    {
+    public function getAgingReport(
+        string $type = 'customer',
+        ?string $asOfDate = null,
+        ?string $branchId = null,
+        ?array $allowedBranchIds = null
+    ): array {
         $asOf = $asOfDate ? CarbonImmutable::parse($asOfDate)->startOfDay() : CarbonImmutable::today();
         $bucketsByContact = [];
 
         if ($type === 'customer') {
-            $openDocs = Invoice::query()
+            $openDocsQuery = Invoice::query()
                 ->with('contact:id,code,name_ar,name_en,phone')
                 ->where('document_type', Invoice::DOC_INVOICE)
                 ->whereIn('status', [Invoice::STATUS_POSTED, Invoice::STATUS_PARTIALLY_PAID])
-                ->where('balance_due', '>', 0)
-                ->get();
+                ->where('balance_due', '>', 0);
+            $this->applyBranchScope($openDocsQuery, $branchId, $allowedBranchIds);
+            $openDocs = $openDocsQuery->get();
 
             foreach ($openDocs as $doc) {
                 if ($doc->contact === null) {
@@ -172,13 +190,14 @@ class ContactLedgerService
                 $this->accumulateBucket($bucketsByContact, $doc->contact, $ageDays, (string) $doc->balance_due);
             }
         } else {
-            $openBills = Expense::query()
+            $openBillsQuery = Expense::query()
                 ->with('contact:id,code,name_ar,name_en,phone')
                 ->where('payment_source', Expense::SOURCE_PAYABLE)
                 ->whereIn('status', [Expense::STATUS_POSTED, Expense::STATUS_PARTIALLY_PAID])
                 ->where('balance_due', '>', 0)
-                ->whereNotNull('contact_id')
-                ->get();
+                ->whereNotNull('contact_id');
+            $this->applyBranchScope($openBillsQuery, $branchId, $allowedBranchIds);
+            $openBills = $openBillsQuery->get();
 
             foreach ($openBills as $bill) {
                 if ($bill->contact === null) {
@@ -190,12 +209,13 @@ class ContactLedgerService
             }
 
             // Include open inventory Purchase Bills in Supplier Aging Report
-            $openPurchaseBills = PurchaseBill::query()
+            $openPurchaseBillsQuery = PurchaseBill::query()
                 ->with('contact:id,code,name_ar,name_en,phone')
                 ->where('payment_source', PurchaseBill::SOURCE_PAYABLE)
                 ->whereIn('status', [PurchaseBill::STATUS_POSTED, PurchaseBill::STATUS_PARTIALLY_PAID])
-                ->where('balance_due', '>', 0)
-                ->get();
+                ->where('balance_due', '>', 0);
+            $this->applyBranchScope($openPurchaseBillsQuery, $branchId, $allowedBranchIds);
+            $openPurchaseBills = $openPurchaseBillsQuery->get();
 
             foreach ($openPurchaseBills as $pb) {
                 if ($pb->contact === null) {
@@ -260,5 +280,26 @@ class ContactLedgerService
 
         $map[$cid][$bucketKey] = bcadd($map[$cid][$bucketKey], $amount, 4);
         $map[$cid]['total_due'] = bcadd($map[$cid]['total_due'], $amount, 4);
+    }
+
+    /**
+     * @param  \Illuminate\Database\Eloquent\Builder  $query
+     * @param  list<string>|null  $allowedBranchIds
+     */
+    private function applyBranchScope(object $query, ?string $branchId, ?array $allowedBranchIds): void
+    {
+        if ($branchId !== null && $branchId !== '') {
+            $query->where('branch_id', $branchId);
+
+            return;
+        }
+
+        if ($allowedBranchIds !== null) {
+            if ($allowedBranchIds === []) {
+                $query->whereRaw('1 = 0');
+            } else {
+                $query->whereIn('branch_id', $allowedBranchIds);
+            }
+        }
     }
 }

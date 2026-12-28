@@ -88,9 +88,6 @@ class PlanChangeRequest extends Model
         'admin_notes',
         'rejection_reason',
         'platform_invoice_id',
-        'reviewed_by',
-        'reviewed_at',
-        'completed_at',
     ];
 
     protected $attributes = [

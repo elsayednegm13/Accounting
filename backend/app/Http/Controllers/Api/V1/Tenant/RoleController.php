@@ -63,11 +63,16 @@ class RoleController extends Controller
             'permissions.*' => ['string', Rule::in(TenantPermissions::allCodes())],
         ]);
 
+        $requestedPermissions = array_values(array_unique($validated['permissions']));
+        if ($denied = $this->assertNoPrivilegeEscalation($tenant, $user, $requestedPermissions)) {
+            return $denied;
+        }
+
         $role = TenantRole::query()->create([
             'code' => strtolower(trim($validated['code'])),
             'name_ar' => trim($validated['name_ar']),
             'name_en' => trim($validated['name_en']),
-            'permissions' => array_values(array_unique($validated['permissions'])),
+            'permissions' => $requestedPermissions,
             'is_system' => false,
         ]);
 
@@ -90,8 +95,13 @@ class RoleController extends Controller
         /** @var User $user */
         $user = $request->user('tenant');
 
-        if ($role->code === 'owner' && $request->has('code') && $request->input('code') !== 'owner') {
-            return ApiResponse::error('Cannot modify the owner role code.', 422);
+        if ($role->code === 'owner') {
+            if (! $user->roles()->where('code', 'owner')->exists()) {
+                return ApiResponse::error('Only a company owner may modify the owner role.', 403);
+            }
+            if ($request->has('code') && $request->input('code') !== 'owner') {
+                return ApiResponse::error('Cannot modify the owner role code.', 422);
+            }
         }
 
         $validated = $request->validate([
@@ -116,6 +126,9 @@ class RoleController extends Controller
             $validated['permissions'] = TenantPermissions::allCodes();
         } elseif (isset($validated['permissions'])) {
             $validated['permissions'] = array_values(array_unique($validated['permissions']));
+            if ($denied = $this->assertNoPrivilegeEscalation($tenant, $user, $validated['permissions'])) {
+                return $denied;
+            }
         }
 
         $oldValues = $role->toArray();
@@ -162,5 +175,29 @@ class RoleController extends Controller
         );
 
         return ApiResponse::success(null, 'Role deleted successfully.');
+    }
+
+    /**
+     * Prevent privilege escalation: non-owner managers may only grant permissions they themselves hold.
+     *
+     * @param  list<string>  $requestedPermissions
+     */
+    private function assertNoPrivilegeEscalation(Tenant $tenant, User $actor, array $requestedPermissions): ?JsonResponse
+    {
+        if ($actor->roles()->where('code', 'owner')->exists()) {
+            return null;
+        }
+
+        $actorPermissions = $this->rbacService->getUserPermissions($tenant, $actor);
+        $excess = array_values(array_diff($requestedPermissions, $actorPermissions));
+        if ($excess !== []) {
+            return ApiResponse::error(
+                'لا يمكنك منح صلاحيات لا تملكها فعلياً | You cannot grant permissions you do not hold.',
+                403,
+                ['permissions' => ['Privilege escalation is forbidden: '.implode(', ', $excess)]]
+            );
+        }
+
+        return null;
     }
 }

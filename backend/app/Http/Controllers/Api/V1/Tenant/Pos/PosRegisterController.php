@@ -46,11 +46,12 @@ class PosRegisterController extends Controller
         $this->branchScope->scopeQuery($query, $actor, 'branch_id', $request->query('branch_id'));
         $registers = $query->get();
 
-        $treasuryOptions = TreasuryAccount::query()
+        $treasuryQuery = TreasuryAccount::query()
             ->where('is_active', true)
             ->orderByDesc('is_default')
-            ->orderBy('name_ar')
-            ->get(['id', 'name_ar', 'name_en', 'type', 'currency', 'is_default']);
+            ->orderBy('name_ar');
+        $this->branchScope->scopeQuery($treasuryQuery, $actor, 'branch_id', $request->query('branch_id'));
+        $treasuryOptions = $treasuryQuery->get(['id', 'name_ar', 'name_en', 'type', 'currency', 'is_default']);
 
         return ApiResponse::success([
             'registers' => $registers,
@@ -95,8 +96,12 @@ class PosRegisterController extends Controller
             return ApiResponse::error('Branch not found.', 422);
         }
         $this->branchScope->assertBranchAccess($actor, (string) $validated['branch_id']);
-        if (! TreasuryAccount::query()->whereKey($validated['cash_treasury_account_id'])->exists()) {
+        $cashTreasury = TreasuryAccount::query()->find($validated['cash_treasury_account_id']);
+        if ($cashTreasury === null) {
             return ApiResponse::error('Cash treasury account not found.', 422);
+        }
+        if ($cashTreasury->branch_id !== null) {
+            $this->branchScope->assertBranchAccess($actor, $cashTreasury->branch_id);
         }
 
         /** @var PosRegister $register */

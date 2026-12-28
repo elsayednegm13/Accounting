@@ -3,6 +3,7 @@
 use App\Models\Branch;
 use App\Models\ChatChannelMember;
 use App\Models\User;
+use App\Services\Tenancy\BranchScopeService;
 use Illuminate\Support\Facades\Broadcast;
 
 Broadcast::channel('tenant.{tenantId}.user.{userId}', function (User $user, string $tenantId, string $userId): bool {
@@ -25,7 +26,13 @@ Broadcast::channel('tenant.{tenantId}.pos.kds.{branchId}', function (User $user,
         return false;
     }
 
-    return Branch::query()->whereKey($branchId)->exists();
+    if (! Branch::query()->whereKey($branchId)->exists()) {
+        return false;
+    }
+
+    $scope = app(BranchScopeService::class);
+
+    return $scope->isUnrestricted($user) || in_array($branchId, $scope->allowedBranchIds($user) ?? [], true);
 });
 
 Broadcast::channel('tenant.{tenantId}.pos.tables.{branchId}', function (User $user, string $tenantId, string $branchId): bool {
@@ -33,5 +40,11 @@ Broadcast::channel('tenant.{tenantId}.pos.tables.{branchId}', function (User $us
         return false;
     }
 
-    return Branch::query()->whereKey($branchId)->exists();
+    if (! Branch::query()->whereKey($branchId)->exists()) {
+        return false;
+    }
+
+    $scope = app(BranchScopeService::class);
+
+    return $scope->isUnrestricted($user) || in_array($branchId, $scope->allowedBranchIds($user) ?? [], true);
 });

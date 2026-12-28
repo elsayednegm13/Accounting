@@ -112,13 +112,36 @@ class UserController extends Controller
             }
         }
 
-        $validRoleIds = TenantRole::query()
+        $validRoles = TenantRole::query()
             ->whereIn('id', $validated['role_ids'])
-            ->pluck('id')
-            ->all();
+            ->get(['id', 'code']);
+        $validRoleIds = $validRoles->pluck('id')->all();
 
         if (count($validRoleIds) !== count(array_unique($validated['role_ids']))) {
             return ApiResponse::error('One or more selected roles do not belong to this company.', 422);
+        }
+
+        $actorIsOwner = $actor->roles()->where('code', 'owner')->exists();
+        $actorIsRestricted = ! $this->branchScope->isUnrestricted($actor);
+        $assigningOwner = $validRoles->contains('code', 'owner');
+
+        if ($assigningOwner && (! $actorIsOwner || $actorIsRestricted)) {
+            return ApiResponse::error(
+                'لا يُسمح بتعيين دور مالك الشركة إلا بواسطة مالك غير مقيد بفروع | Only an unrestricted company owner can assign the owner role.',
+                403
+            );
+        }
+
+        if ($actorIsRestricted) {
+            if ($branchAccessMode !== User::BRANCH_ACCESS_ASSIGNED) {
+                return ApiResponse::error(
+                    'الموظف المقيّد بفروع لا يمكنه منح صلاحية الوصول لكل الفروع | Branch-restricted managers cannot grant all-branch access.',
+                    403
+                );
+            }
+            foreach ($assignedBranchIds as $bid) {
+                $this->branchScope->assertBranchAccess($actor, $bid);
+            }
         }
 
         /** @var User $created */
@@ -206,6 +229,31 @@ class UserController extends Controller
             return ApiResponse::error('You cannot deactivate your own account.', 422);
         }
 
+        $actorIsOwner = $actor->roles()->where('code', 'owner')->exists();
+        $actorIsRestricted = ! $this->branchScope->isUnrestricted($actor);
+        $targetIsOwner = $user->roles()->where('code', 'owner')->exists();
+
+        if ($targetIsOwner && (! $actorIsOwner || $actorIsRestricted) && $user->id !== $actor->id) {
+            return ApiResponse::error(
+                'لا يمكنك تعديل حساب مالك الشركة | Only an unrestricted company owner can modify an owner account.',
+                403
+            );
+        }
+
+        if ($targetIsOwner && array_key_exists('is_active', $validated) && ! $validated['is_active']) {
+            $otherActiveOwners = User::query()
+                ->whereKeyNot($user->id)
+                ->where('is_active', true)
+                ->whereHas('roles', static fn ($q) => $q->where('code', 'owner'))
+                ->exists();
+            if (! $otherActiveOwners) {
+                return ApiResponse::error(
+                    'لا يمكن تعطيل آخر مالك نشط في الشركة | Cannot deactivate the last active company owner.',
+                    422
+                );
+            }
+        }
+
         if (! empty($validated['default_branch_id']) && ! Branch::query()->whereKey($validated['default_branch_id'])->exists()) {
             return ApiResponse::error('Selected branch not found in this company.', 422);
         }
@@ -273,9 +321,30 @@ class UserController extends Controller
         unset($validated['role_ids'], $validated['assigned_branch_ids'], $validated['branch_access_mode']);
 
         if ($roleIds !== null) {
-            $validRoleIds = TenantRole::query()->whereIn('id', $roleIds)->pluck('id')->all();
+            $validRoles = TenantRole::query()->whereIn('id', $roleIds)->get(['id', 'code']);
+            $validRoleIds = $validRoles->pluck('id')->all();
             if (count($validRoleIds) !== count(array_unique($roleIds))) {
                 return ApiResponse::error('One or more selected roles do not belong to this company.', 422);
+            }
+            $willBeOwner = $validRoles->contains('code', 'owner');
+            if ($willBeOwner && (! $actorIsOwner || $actorIsRestricted) && ! $targetIsOwner) {
+                return ApiResponse::error(
+                    'لا يُسمح بتعيين دور مالك الشركة إلا بواسطة مالك غير مقيد بفروع | Only an unrestricted company owner can assign the owner role.',
+                    403
+                );
+            }
+            if ($targetIsOwner && ! $willBeOwner) {
+                $otherActiveOwners = User::query()
+                    ->whereKeyNot($user->id)
+                    ->where('is_active', true)
+                    ->whereHas('roles', static fn ($q) => $q->where('code', 'owner'))
+                    ->exists();
+                if (! $otherActiveOwners) {
+                    return ApiResponse::error(
+                        'لا يمكن سحب دور المالك من آخر مالك نشط في الشركة | Cannot remove owner role from the last active company owner.',
+                        422
+                    );
+                }
             }
             $this->rbacService->syncUserRoles($tenant, $user, $validRoleIds);
         }
@@ -319,6 +388,31 @@ class UserController extends Controller
 
         if ($user->id === $actor->id) {
             return ApiResponse::error('You cannot delete your own account.', 422);
+        }
+
+        $actorIsOwner = $actor->roles()->where('code', 'owner')->exists();
+        $actorIsRestricted = ! $this->branchScope->isUnrestricted($actor);
+        $targetIsOwner = $user->roles()->where('code', 'owner')->exists();
+
+        if ($targetIsOwner) {
+            if (! $actorIsOwner || $actorIsRestricted) {
+                return ApiResponse::error(
+                    'لا يمكنك حذف حساب مالك الشركة | Only an unrestricted company owner can delete an owner account.',
+                    403
+                );
+            }
+
+            $otherActiveOwners = User::query()
+                ->whereKeyNot($user->id)
+                ->where('is_active', true)
+                ->whereHas('roles', static fn ($q) => $q->where('code', 'owner'))
+                ->exists();
+            if (! $otherActiveOwners) {
+                return ApiResponse::error(
+                    'لا يمكن حذف آخر مالك نشط في الشركة | Cannot delete the last active company owner.',
+                    422
+                );
+            }
         }
 
         $user->tokens()->delete();

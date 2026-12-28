@@ -10,6 +10,7 @@ use App\Models\Branch;
 use App\Models\CostCenter;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Tenancy\BranchScopeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -18,11 +19,15 @@ class CostCenterController extends Controller
 {
     public function __construct(
         private readonly TenantContext $tenantContext,
+        private readonly BranchScopeService $branchScope,
         private readonly AuditLogger $auditLogger,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+
         $query = CostCenter::query()
             ->with([
                 'parent:id,code,name_ar,name_en',
@@ -34,8 +39,18 @@ class CostCenterController extends Controller
             $query->where('is_active', filter_var($request->query('is_active'), FILTER_VALIDATE_BOOLEAN));
         }
 
-        if ($request->filled('branch_id')) {
-            $query->where('branch_id', (string) $request->query('branch_id'));
+        $requestedBranchId = $request->filled('branch_id') ? trim((string) $request->query('branch_id')) : null;
+        if ($requestedBranchId !== null && $requestedBranchId !== '' && $requestedBranchId !== 'all') {
+            $this->branchScope->assertBranchAccess($actor, $requestedBranchId);
+            $query->where('branch_id', $requestedBranchId);
+        } elseif (! $this->branchScope->isUnrestricted($actor)) {
+            $allowed = $this->branchScope->allowedBranchIds($actor) ?? [];
+            $query->where(static function ($q) use ($allowed): void {
+                $q->whereNull('branch_id');
+                if ($allowed !== []) {
+                    $q->orWhereIn('branch_id', $allowed);
+                }
+            });
         }
 
         return ApiResponse::success(['cost_centers' => $query->get()], 'Cost centers loaded.');
@@ -62,6 +77,8 @@ class CostCenterController extends Controller
             'description' => ['nullable', 'string', 'max:1000'],
             'is_active' => ['nullable', 'boolean'],
         ]);
+
+        $validated['branch_id'] = $this->branchScope->resolveBranchIdForWrite($actor, $validated['branch_id'] ?? null);
 
         if (! empty($validated['parent_id']) && ! CostCenter::query()->whereKey($validated['parent_id'])->exists()) {
             return ApiResponse::error('Parent cost center not found.', 422);
@@ -103,6 +120,11 @@ class CostCenterController extends Controller
         $tenant = $this->tenantContext->tenant();
         /** @var User $actor */
         $actor = $request->user('tenant');
+        if ($costCenter->branch_id !== null) {
+            $this->branchScope->assertBranchAccess($actor, $costCenter->branch_id);
+        } elseif (! $this->branchScope->isUnrestricted($actor)) {
+            $this->branchScope->assertBranchAccess($actor, null);
+        }
 
         $validated = $request->validate([
             'code' => [
@@ -129,6 +151,9 @@ class CostCenterController extends Controller
             if (! CostCenter::query()->whereKey($validated['parent_id'])->exists()) {
                 return ApiResponse::error('Parent cost center not found.', 422);
             }
+        }
+        if (array_key_exists('branch_id', $validated)) {
+            $validated['branch_id'] = $this->branchScope->resolveBranchIdForWrite($actor, $validated['branch_id']);
         }
         if (! empty($validated['branch_id']) && ! Branch::query()->whereKey($validated['branch_id'])->exists()) {
             return ApiResponse::error('Branch not found.', 422);
@@ -161,6 +186,7 @@ class CostCenterController extends Controller
         $tenant = $this->tenantContext->tenant();
         /** @var User $actor */
         $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $costCenter->branch_id);
 
         $costCenter->delete();
 

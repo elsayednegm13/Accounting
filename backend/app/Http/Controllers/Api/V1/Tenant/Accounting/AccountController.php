@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\Accounting\AccountingBootstrapService;
 use App\Services\Accounting\AccountingMetricsService;
 use App\Services\Accounting\ChartOfAccountsTemplateService;
+use App\Services\Tenancy\BranchScopeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -23,11 +24,19 @@ class AccountController extends Controller
         private readonly TenantContext $tenantContext,
         private readonly AccountingBootstrapService $bootstrapService,
         private readonly AccountingMetricsService $metricsService,
+        private readonly BranchScopeService $branchScope,
         private readonly AuditLogger $auditLogger,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $scope = $this->branchScope->resolveReportBranchFilter(
+            $actor,
+            $request->filled('branch_id') ? (string) $request->query('branch_id') : null
+        );
+
         $query = Account::query()->orderBy('code');
 
         if ($request->filled('type') && in_array($request->query('type'), Account::TYPES, true)) {
@@ -37,7 +46,10 @@ class AccountController extends Controller
             $query->where('is_group', false)->where('is_active', true);
         }
 
-        $totalsMap = $this->metricsService->getPostedAccountTotalsMap();
+        $totalsMap = $this->metricsService->getPostedAccountTotalsMap(
+            $scope['branch_id'],
+            $scope['allowed_branch_ids']
+        );
         $accounts = $query->get()->map(function (Account $account) use ($totalsMap): array {
             $balance = $account->is_group
                 ? '0.0000'
@@ -234,15 +246,26 @@ class AccountController extends Controller
 
     public function ledger(Request $request, Account $account): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+
         $validated = $request->validate([
             'from_date' => ['nullable', 'date_format:Y-m-d'],
             'to_date' => ['nullable', 'date_format:Y-m-d'],
+            'branch_id' => ['nullable', 'string'],
         ]);
+
+        $scope = $this->branchScope->resolveReportBranchFilter(
+            $actor,
+            $validated['branch_id'] ?? null
+        );
 
         $ledger = $this->metricsService->getAccountLedger(
             account: $account,
             fromDate: $validated['from_date'] ?? null,
             toDate: $validated['to_date'] ?? null,
+            branchId: $scope['branch_id'],
+            allowedBranchIds: $scope['allowed_branch_ids'],
         );
 
         return ApiResponse::success($ledger, 'Account ledger fetched.');

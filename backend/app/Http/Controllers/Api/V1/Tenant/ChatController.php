@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\TenantHub\ChatService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class ChatController extends Controller
@@ -27,37 +28,51 @@ class ChatController extends Controller
         /** @var User $user */
         $user = $request->user('tenant');
 
-        $channels = ChatChannel::query()
+        $channelModels = ChatChannel::query()
             ->whereHas('members', static fn ($q) => $q->where('user_id', $user->id))
             ->with(['members.user:id,name,email,job_title'])
             ->orderByDesc('last_message_at')
-            ->get()
-            ->map(function (ChatChannel $channel) use ($user): array {
-                $membership = $channel->members->firstWhere('user_id', $user->id);
-                $unreadQuery = ChatMessage::query()
-                    ->where('channel_id', $channel->id)
-                    ->where('sender_id', '!=', $user->id);
+            ->get();
 
-                if ($membership?->last_read_at !== null) {
-                    $unreadQuery->where('created_at', '>', $membership->last_read_at);
-                }
+        // Single batched SQL query for unread counts across all user channels (eliminates N+1)
+        $channelIds = $channelModels->pluck('id')->all();
+        $unreadByChannel = $channelIds !== []
+            ? DB::connection('pgsql')
+                ->table('chat_messages as cm')
+                ->join('chat_channel_members as m', static function ($join) use ($user): void {
+                    $join->on('m.channel_id', '=', 'cm.channel_id')
+                        ->where('m.user_id', '=', $user->id);
+                })
+                ->whereIn('cm.channel_id', $channelIds)
+                ->where('cm.sender_id', '!=', $user->id)
+                ->where(static function ($q): void {
+                    $q->whereNull('m.last_read_at')
+                        ->orWhereColumn('cm.created_at', '>', 'm.last_read_at');
+                })
+                ->selectRaw('cm.channel_id, COUNT(*) as unread_count')
+                ->groupBy('cm.channel_id')
+                ->pluck('unread_count', 'cm.channel_id')
+                ->map(static fn ($v): int => (int) $v)
+                ->all()
+            : [];
 
-                return [
-                    'id' => $channel->id,
-                    'type' => $channel->type,
-                    'name' => $channel->name,
-                    'description' => $channel->description,
-                    'last_message_at' => $channel->last_message_at?->toIso8601String(),
-                    'unread_count' => $unreadQuery->count(),
-                    'members' => $channel->members->map(static fn (ChatChannelMember $m): array => [
-                        'user_id' => $m->user_id,
-                        'role' => $m->role,
-                        'name' => $m->user?->name,
-                        'email' => $m->user?->email,
-                        'job_title' => $m->user?->job_title,
-                    ])->values(),
-                ];
-            });
+        $channels = $channelModels->map(static function (ChatChannel $channel) use ($unreadByChannel): array {
+            return [
+                'id' => $channel->id,
+                'type' => $channel->type,
+                'name' => $channel->name,
+                'description' => $channel->description,
+                'last_message_at' => $channel->last_message_at?->toIso8601String(),
+                'unread_count' => $unreadByChannel[$channel->id] ?? 0,
+                'members' => $channel->members->map(static fn (ChatChannelMember $m): array => [
+                    'user_id' => $m->user_id,
+                    'role' => $m->role,
+                    'name' => $m->user?->name,
+                    'email' => $m->user?->email,
+                    'job_title' => $m->user?->job_title,
+                ])->values(),
+            ];
+        });
 
         $colleagues = User::query()
             ->where('is_active', true)

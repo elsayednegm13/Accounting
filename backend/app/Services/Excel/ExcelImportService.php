@@ -48,13 +48,15 @@ class ExcelImportService
         }
 
         try {
-            $spreadsheet = IOFactory::load($realPath);
+            $reader = IOFactory::createReaderForFile($realPath);
+            $reader->setReadDataOnly(true);
+            $spreadsheet = $reader->load($realPath);
         } catch (\Throwable $e) {
             throw new HttpResponseException(ApiResponse::error('Invalid spreadsheet format: '.$e->getMessage(), 422));
         }
 
         $sheet = $spreadsheet->getSheet(0);
-        $rawRows = $sheet->toArray(null, true, false, false);
+        $rawRows = $sheet->toArray(null, false, false, false);
         $spreadsheet->disconnectWorksheets();
 
         if (count($rawRows) < 2) {

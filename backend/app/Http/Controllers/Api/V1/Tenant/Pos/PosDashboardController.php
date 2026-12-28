@@ -33,24 +33,25 @@ class PosDashboardController extends Controller
         $actor = $request->user('tenant');
 
         $requestedBranchId = $request->filled('branch_id') ? (string) $request->query('branch_id') : null;
-        $today = now()->toDateString();
-        $monthStart = now()->startOfMonth()->toDateString();
-        $monthEnd = now()->endOfMonth()->toDateString();
+        $todayStart = now()->startOfDay()->format('Y-m-d H:i:s');
+        $tomorrowStart = now()->addDay()->startOfDay()->format('Y-m-d H:i:s');
+        $monthStartTs = now()->startOfMonth()->startOfDay()->format('Y-m-d H:i:s');
+        $nextMonthStartTs = now()->addMonthNoOverflow()->startOfMonth()->startOfDay()->format('Y-m-d H:i:s');
 
-        // Today's POS sales & orders count
+        // Today's POS sales & orders count (indexable range on idx_pos_ord_ten_eff_date)
         $todayQuery = PosOrder::query()
             ->whereIn('status', [PosOrder::STATUS_COMPLETED, PosOrder::STATUS_REFUNDED])
-            ->whereRaw('DATE(COALESCE(offline_created_at, created_at)) = ?', [$today]);
+            ->whereRaw('COALESCE(offline_created_at, created_at) >= ? AND COALESCE(offline_created_at, created_at) < ?', [$todayStart, $tomorrowStart]);
         $this->branchScope->scopeQuery($todayQuery, $actor, 'branch_id', $requestedBranchId);
 
         $todayRow = $todayQuery
             ->selectRaw("COALESCE(SUM(CASE WHEN order_kind = 'refund' THEN -total ELSE total END), 0) as net_total, COUNT(*) as orders_count")
             ->first();
 
-        // Month's POS sales & orders count
+        // Month's POS sales & orders count (indexable range on idx_pos_ord_ten_eff_date)
         $monthQuery = PosOrder::query()
             ->whereIn('status', [PosOrder::STATUS_COMPLETED, PosOrder::STATUS_REFUNDED])
-            ->whereRaw('DATE(COALESCE(offline_created_at, created_at)) BETWEEN ? AND ?', [$monthStart, $monthEnd]);
+            ->whereRaw('COALESCE(offline_created_at, created_at) >= ? AND COALESCE(offline_created_at, created_at) < ?', [$monthStartTs, $nextMonthStartTs]);
         $this->branchScope->scopeQuery($monthQuery, $actor, 'branch_id', $requestedBranchId);
 
         $monthRow = $monthQuery

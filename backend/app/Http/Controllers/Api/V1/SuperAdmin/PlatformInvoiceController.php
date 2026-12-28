@@ -67,36 +67,33 @@ class PlatformInvoiceController extends Controller
             return $arr;
         })->values()->all();
 
-        // Exact bcmath KPI summary across all non-void invoices
-        $all = PlatformInvoice::query()->select(['status', 'total', 'bank_transfer_status'])->get();
-        $collected = '0.0000';
-        $outstanding = '0.0000';
-        $overdue = '0.0000';
-        $pendingBankCount = 0;
-
-        foreach ($all as $row) {
-            if ($row->status === PlatformInvoice::STATUS_PAID) {
-                $collected = bcadd($collected, (string) $row->total, 4);
-            } elseif ($row->status === PlatformInvoice::STATUS_ISSUED) {
-                $outstanding = bcadd($outstanding, (string) $row->total, 4);
-            } elseif ($row->status === PlatformInvoice::STATUS_OVERDUE) {
-                $overdue = bcadd($overdue, (string) $row->total, 4);
-                $outstanding = bcadd($outstanding, (string) $row->total, 4);
-            }
-            if ($row->bank_transfer_status === PlatformInvoice::BANK_PENDING_REVIEW) {
-                $pendingBankCount++;
-            }
-        }
+        // Exact SQL NUMERIC KPI summary (zero PHP memory scan)
+        $kpi = PlatformInvoice::query()
+            ->selectRaw(
+                "COALESCE(SUM(CASE WHEN status = ? THEN total ELSE 0 END), 0) AS collected_total,
+                 COALESCE(SUM(CASE WHEN status IN (?, ?) THEN total ELSE 0 END), 0) AS outstanding_total,
+                 COALESCE(SUM(CASE WHEN status = ? THEN total ELSE 0 END), 0) AS overdue_total,
+                 COUNT(*) AS total_count,
+                 SUM(CASE WHEN bank_transfer_status = ? THEN 1 ELSE 0 END) AS pending_bank_count",
+                [
+                    PlatformInvoice::STATUS_PAID,
+                    PlatformInvoice::STATUS_ISSUED,
+                    PlatformInvoice::STATUS_OVERDUE,
+                    PlatformInvoice::STATUS_OVERDUE,
+                    PlatformInvoice::BANK_PENDING_REVIEW,
+                ]
+            )
+            ->first();
 
         return ApiResponse::success([
             'invoices' => $items,
             'meta' => $paged['meta'],
             'summary' => [
-                'collected_total' => $collected,
-                'outstanding_total' => $outstanding,
-                'overdue_total' => $overdue,
-                'total_count' => $all->count(),
-                'pending_bank_count' => $pendingBankCount,
+                'collected_total' => bcadd((string) ($kpi->collected_total ?? '0'), '0', 4),
+                'outstanding_total' => bcadd((string) ($kpi->outstanding_total ?? '0'), '0', 4),
+                'overdue_total' => bcadd((string) ($kpi->overdue_total ?? '0'), '0', 4),
+                'total_count' => (int) ($kpi->total_count ?? 0),
+                'pending_bank_count' => (int) ($kpi->pending_bank_count ?? 0),
                 'currency' => 'SAR',
             ],
         ], 'Platform invoices fetched.');
@@ -256,9 +253,14 @@ class PlatformInvoiceController extends Controller
             default => 'image/jpeg',
         };
 
+        $rawName = $invoice->bank_receipt_original_name ?: basename($invoice->bank_receipt_path);
+        $safeFilename = preg_replace('/[\r\n"\\\\\/<>|:*?\x00-\x1F]/', '_', basename($rawName)) ?: 'receipt';
+        $safeFilename = trim($safeFilename, " .\t") ?: 'receipt';
+        $disposition = $mime === 'application/pdf' ? 'attachment' : 'inline';
+
         return response($bytes, 200, [
             'Content-Type' => $mime,
-            'Content-Disposition' => sprintf('inline; filename="%s"', $invoice->bank_receipt_original_name ?: basename($invoice->bank_receipt_path)),
+            'Content-Disposition' => sprintf('%s; filename="%s"', $disposition, mb_substr($safeFilename, 0, 180)),
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, no-store',
         ]);

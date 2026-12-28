@@ -33,6 +33,10 @@ class ItemController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $allowedBranchIds = $this->branchScope->allowedBranchIds($actor);
+
         $query = Item::query()
             ->with([
                 'category:id,code,name_ar,name_en',
@@ -40,7 +44,16 @@ class ItemController extends Controller
                 'modifierGroups.modifiers',
                 'variants:id,parent_item_id,sku,barcode,name_ar,name_en,variant_attributes,sale_price,cost_price,current_stock',
                 'bundleComponents.componentItem:id,sku,barcode,name_ar,name_en,current_stock,cost_price',
-                'branchStocks.branch:id,code,name_ar,name_en',
+                'branchStocks' => static function ($q) use ($allowedBranchIds): void {
+                    $q->with('branch:id,code,name_ar,name_en');
+                    if ($allowedBranchIds !== null) {
+                        if ($allowedBranchIds === []) {
+                            $q->whereRaw('1 = 0');
+                        } else {
+                            $q->whereIn('branch_id', $allowedBranchIds);
+                        }
+                    }
+                },
             ])
             ->orderBy('sku');
 
@@ -133,6 +146,13 @@ class ItemController extends Controller
             return $err;
         }
 
+        if (! empty($validated['opening_stock']) && bccomp((string) $validated['opening_stock'], '0', 4) > 0) {
+            $validated['opening_branch_id'] = $this->branchScope->resolveBranchIdForWrite(
+                $actor,
+                $validated['opening_branch_id'] ?? null
+            );
+        }
+
         $trackInventory = ($validated['type'] === Item::TYPE_PRODUCT) && (bool) ($validated['track_inventory'] ?? false);
 
         $item = DB::connection('pgsql')->transaction(function () use ($validated, $tenant, $actor, $trackInventory, $request): Item {
@@ -210,8 +230,22 @@ class ItemController extends Controller
         );
     }
 
-    public function show(Item $item): JsonResponse
+    public function show(Request $request, Item $item): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $allowedBranchIds = $this->branchScope->allowedBranchIds($actor);
+
+        $scopeBranch = static function ($q) use ($allowedBranchIds): void {
+            if ($allowedBranchIds !== null) {
+                if ($allowedBranchIds === []) {
+                    $q->whereRaw('1 = 0');
+                } else {
+                    $q->whereIn('branch_id', $allowedBranchIds);
+                }
+            }
+        };
+
         $item->load([
             'category:id,code,name_ar,name_en',
             'taxRate:id,code,name_ar,name_en,rate,category',
@@ -219,14 +253,25 @@ class ItemController extends Controller
             'parentItem:id,sku,name_ar,name_en',
             'variants:id,parent_item_id,sku,barcode,name_ar,name_en,variant_attributes,sale_price,cost_price,current_stock',
             'bundleComponents.componentItem:id,sku,barcode,name_ar,name_en,current_stock,cost_price,sale_price',
-            'branchStocks.branch:id,code,name_ar,name_en',
-            'batches' => static fn ($q) => $q->with('branch:id,code,name_ar,name_en')->orderBy('expiry_date'),
-            'inventoryMovements' => static fn ($q) => $q->with(['branch:id,code,name_ar,name_en', 'batch:id,batch_number,expiry_date'])->limit(40),
+            'branchStocks' => static function ($q) use ($scopeBranch): void {
+                $q->with('branch:id,code,name_ar,name_en');
+                $scopeBranch($q);
+            },
+            'batches' => static function ($q) use ($scopeBranch): void {
+                $q->with('branch:id,code,name_ar,name_en')->orderBy('expiry_date');
+                $scopeBranch($q);
+            },
+            'inventoryMovements' => static function ($q) use ($scopeBranch): void {
+                $q->with(['branch:id,code,name_ar,name_en', 'batch:id,batch_number,expiry_date'])->limit(40);
+                $scopeBranch($q);
+            },
         ]);
+
+        $scopedBranchId = ($allowedBranchIds !== null && count($allowedBranchIds) === 1) ? $allowedBranchIds[0] : null;
 
         return ApiResponse::success([
             'item' => $item,
-            'available_quantity' => $this->inventoryService->getAvailableQuantity($item),
+            'available_quantity' => $this->inventoryService->getAvailableQuantity($item, $scopedBranchId),
         ], 'Item loaded.');
     }
 

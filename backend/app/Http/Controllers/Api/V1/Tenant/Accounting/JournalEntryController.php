@@ -11,6 +11,7 @@ use App\Models\JournalEntry;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Accounting\JournalEngineService;
+use App\Services\Tenancy\BranchScopeService;
 use App\Services\TenantHub\TenantRbacService;
 use App\Support\ApiPaginator;
 use Illuminate\Http\JsonResponse;
@@ -23,15 +24,21 @@ class JournalEntryController extends Controller
         private readonly TenantContext $tenantContext,
         private readonly JournalEngineService $journalEngine,
         private readonly TenantRbacService $rbacService,
+        private readonly BranchScopeService $branchScope,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+
         $query = JournalEntry::query()
             ->with(['period:id,name_ar,name_en,status', 'createdBy:id,name', 'postedBy:id,name'])
             ->withCount('lines')
             ->orderByDesc('entry_date')
             ->orderByDesc('created_at');
+
+        $this->branchScope->scopeQuery($query, $actor, 'branch_id', $request->query('branch_id'));
 
         if ($request->filled('status') && in_array($request->query('status'), ['draft', 'posted', 'reversed'], true)) {
             $query->where('status', $request->query('status'));
@@ -79,6 +86,17 @@ class JournalEntryController extends Controller
             'lines.*.credit' => ['nullable', 'numeric', 'min:0'],
         ]);
 
+        $validated['branch_id'] = $this->branchScope->resolveBranchIdForWrite($actor, $validated['branch_id'] ?? null);
+        if (! $this->branchScope->isUnrestricted($actor)) {
+            foreach ($validated['lines'] as &$line) {
+                $line['branch_id'] = $this->branchScope->resolveBranchIdForWrite(
+                    $actor,
+                    $line['branch_id'] ?? $validated['branch_id']
+                );
+            }
+            unset($line);
+        }
+
         $postNow = (bool) ($validated['post_immediately'] ?? false);
         if ($postNow && ! $this->rbacService->userHasPermission($tenant, $actor, TenantPermissions::ACCOUNTING_JOURNALS_POST)) {
             return ApiResponse::error('Missing permission [accounting.journals.post] to post immediately.', 403);
@@ -95,8 +113,12 @@ class JournalEntryController extends Controller
         );
     }
 
-    public function show(JournalEntry $journal): JsonResponse
+    public function show(Request $request, JournalEntry $journal): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $journal->branch_id);
+
         $journal->load([
             'lines.account:id,code,name_ar,name_en,type,normal_balance',
             'lines.costCenter:id,code,name_ar,name_en',
@@ -124,6 +146,7 @@ class JournalEntryController extends Controller
     {
         /** @var User $actor */
         $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $journal->branch_id);
 
         $validated = $request->validate([
             'entry_date' => ['sometimes', 'date_format:Y-m-d'],
@@ -141,13 +164,28 @@ class JournalEntryController extends Controller
             'lines.*.credit' => ['nullable', 'numeric', 'min:0'],
         ]);
 
+        if (array_key_exists('branch_id', $validated)) {
+            $validated['branch_id'] = $this->branchScope->resolveBranchIdForWrite($actor, $validated['branch_id']);
+        }
+        if (isset($validated['lines']) && ! $this->branchScope->isUnrestricted($actor)) {
+            $fallbackBranch = $validated['branch_id'] ?? $journal->branch_id;
+            foreach ($validated['lines'] as &$line) {
+                $line['branch_id'] = $this->branchScope->resolveBranchIdForWrite($actor, $line['branch_id'] ?? $fallbackBranch);
+            }
+            unset($line);
+        }
+
         $updated = $this->journalEngine->updateDraft($journal, $validated, $actor);
 
         return ApiResponse::success(['journal' => $updated], 'Draft journal entry updated.');
     }
 
-    public function destroy(JournalEntry $journal): JsonResponse
+    public function destroy(Request $request, JournalEntry $journal): JsonResponse
     {
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $journal->branch_id);
+
         $this->journalEngine->deleteDraft($journal);
 
         return ApiResponse::success(null, 'Draft journal entry deleted.');
@@ -157,6 +195,7 @@ class JournalEntryController extends Controller
     {
         /** @var User $actor */
         $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $journal->branch_id);
 
         $posted = $this->journalEngine->post($journal, $actor, $request);
 
@@ -167,6 +206,7 @@ class JournalEntryController extends Controller
     {
         /** @var User $actor */
         $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $journal->branch_id);
 
         $validated = $request->validate([
             'reversal_date' => ['required', 'date_format:Y-m-d'],

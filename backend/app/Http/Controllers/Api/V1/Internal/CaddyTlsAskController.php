@@ -19,6 +19,14 @@ class CaddyTlsAskController extends Controller
      */
     public function __invoke(Request $request): Response
     {
+        $expectedSecret = trim((string) config('services.caddy.ask_secret', ''));
+        if ($expectedSecret !== '') {
+            $provided = (string) ($request->header('X-Caddy-Ask-Secret') ?: $request->query('secret', ''));
+            if ($provided === '' || ! hash_equals($expectedSecret, $provided)) {
+                return response('Forbidden', 403, ['Content-Type' => 'text/plain; charset=UTF-8']);
+            }
+        }
+
         $rawDomain = strtolower(trim((string) $request->query('domain', '')));
         $domain = rtrim($rawDomain, '.');
 

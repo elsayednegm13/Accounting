@@ -18,7 +18,12 @@ return [
 
     'gotenberg' => [
         'url' => rtrim((string) env('GOTENBERG_URL', 'http://127.0.0.1:3005'), '/'),
-        'timeout' => (int) env('GOTENBERG_TIMEOUT', 5),
+        'timeout' => (int) env('GOTENBERG_TIMEOUT', 30),
+        'health_timeout' => (int) env('GOTENBERG_HEALTH_TIMEOUT', 3),
+    ],
+
+    'caddy' => [
+        'ask_secret' => env('CADDY_ASK_SECRET'),
     ],
 
     'slack' => [

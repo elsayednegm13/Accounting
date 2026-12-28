@@ -11,6 +11,7 @@ use App\Models\TreasuryAccount;
 use App\Models\User;
 use App\Services\Accounting\AccountingMetricsService;
 use App\Services\Accounting\TreasuryService;
+use App\Services\Tenancy\BranchScopeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -21,17 +22,26 @@ class TreasuryController extends Controller
         private readonly TenantContext $tenantContext,
         private readonly TreasuryService $treasuryService,
         private readonly AccountingMetricsService $metricsService,
+        private readonly BranchScopeService $branchScope,
         private readonly AuditLogger $auditLogger,
     ) {}
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $totalsMap = $this->metricsService->getPostedAccountTotalsMap();
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+        $requestedBranchId = $request->filled('branch_id') ? (string) $request->query('branch_id') : null;
+        $scope = $this->branchScope->resolveReportBranchFilter($actor, $requestedBranchId);
+        $totalsMap = $this->metricsService->getPostedAccountTotalsMap($scope['branch_id'], $scope['allowed_branch_ids']);
 
-        $treasuries = TreasuryAccount::query()
+        $query = TreasuryAccount::query()
             ->with(['account:id,code,name_ar,name_en,normal_balance', 'branch:id,code,name_ar,name_en'])
             ->orderByDesc('is_default')
-            ->orderBy('name_ar')
+            ->orderBy('name_ar');
+
+        $this->branchScope->scopeQuery($query, $actor, 'branch_id', $requestedBranchId);
+
+        $treasuries = $query
             ->get()
             ->map(function (TreasuryAccount $item) use ($totalsMap): array {
                 $balance = $this->metricsService->computeAccountNetBalance(
@@ -69,6 +79,8 @@ class TreasuryController extends Controller
             'is_active' => ['nullable', 'boolean'],
         ]);
 
+        $validated['branch_id'] = $this->branchScope->resolveBranchIdForWrite($actor, $validated['branch_id'] ?? null);
+
         $created = $this->treasuryService->createAccount($validated, $actor, $request);
 
         return ApiResponse::success($created, 'Treasury account created.', 201);
@@ -80,6 +92,7 @@ class TreasuryController extends Controller
         $tenant = $this->tenantContext->tenant();
         /** @var User $actor */
         $actor = $request->user('tenant');
+        $this->branchScope->assertBranchAccess($actor, $treasury->branch_id);
 
         $validated = $request->validate([
             'branch_id' => ['nullable', 'uuid'],
@@ -91,6 +104,10 @@ class TreasuryController extends Controller
             'is_default' => ['sometimes', 'boolean'],
             'is_active' => ['sometimes', 'boolean'],
         ]);
+
+        if (array_key_exists('branch_id', $validated)) {
+            $validated['branch_id'] = $this->branchScope->resolveBranchIdForWrite($actor, $validated['branch_id']);
+        }
 
         if (! empty($validated['is_default'])) {
             TreasuryAccount::query()->whereKeyNot($treasury->id)->where('is_default', true)->update(['is_default' => false]);
@@ -134,6 +151,9 @@ class TreasuryController extends Controller
         $from = TreasuryAccount::query()->findOrFail($validated['from_treasury_id']);
         /** @var TreasuryAccount $to */
         $to = TreasuryAccount::query()->findOrFail($validated['to_treasury_id']);
+
+        $this->branchScope->assertBranchAccess($actor, $from->branch_id);
+        $this->branchScope->assertBranchAccess($actor, $to->branch_id);
 
         $journal = $this->treasuryService->transfer(
             from: $from,

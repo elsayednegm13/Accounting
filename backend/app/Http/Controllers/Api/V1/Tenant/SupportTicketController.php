@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\Platform\SupportTicketService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class SupportTicketController extends Controller
@@ -56,6 +57,10 @@ class SupportTicketController extends Controller
 
     public function show(string $ticketId): JsonResponse
     {
+        if (! Str::isUuid($ticketId)) {
+            return ApiResponse::error('Support ticket not found.', 404);
+        }
+
         /** @var Tenant $tenant */
         $tenant = $this->tenantContext->tenant();
 
@@ -75,6 +80,10 @@ class SupportTicketController extends Controller
 
     public function reply(Request $request, string $ticketId): JsonResponse
     {
+        if (! Str::isUuid($ticketId)) {
+            return ApiResponse::error('Support ticket not found.', 404);
+        }
+
         $validated = $request->validate([
             'body' => ['required', 'string', 'min:1', 'max:5000'],
         ]);

@@ -3,6 +3,7 @@
 namespace App\Services\Platform;
 
 use App\Core\Audit\AuditLogger;
+use App\Core\Http\ApiResponse;
 use App\Core\Tenancy\Rules\ValidTenantSlug;
 use App\Mail\OnboardingReadyMail;
 use App\Models\CheckoutSession;
@@ -18,6 +19,7 @@ use App\Models\TenantHandoffToken;
 use App\Models\User;
 use App\Services\Platform\Payments\PaymentGatewayManager;
 use App\Services\Profile\SessionManagementService;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -62,6 +64,21 @@ class SelfServeCheckoutService
                 ->first();
 
             if ($existing !== null) {
+                $incomingEmail = isset($payload['payer_email']) && trim((string) $payload['payer_email']) !== ''
+                    ? strtolower(trim((string) $payload['payer_email']))
+                    : null;
+                $planMatches = isset($payload['plan_id']) && $existing->plan_id === (string) $payload['plan_id'];
+                $emailConflict = $existing->payer_email !== null
+                    && $incomingEmail !== null
+                    && $existing->payer_email !== $incomingEmail;
+
+                if (! $planMatches || $emailConflict) {
+                    throw new HttpResponseException(ApiResponse::error(
+                        'Idempotency key conflict with an existing checkout session.',
+                        409
+                    ));
+                }
+
                 $gw = PaymentGateway::query()->where('code', $existing->gateway_code)->first();
                 $instructions = $gw !== null
                     ? $this->gatewayManager->driver($gw->code)->initiatePayment($existing, $gw, $payload)
@@ -75,11 +92,18 @@ class SelfServeCheckoutService
             }
         }
 
-        /** @var Plan $plan */
+        /** @var Plan|null $plan */
         $plan = Plan::query()
             ->where('id', $payload['plan_id'])
             ->where('is_active', true)
-            ->firstOrFail();
+            ->where('is_public', true)
+            ->first();
+
+        if ($plan === null) {
+            throw ValidationException::withMessages([
+                'plan_id' => ['The selected plan is not available for public self-serve checkout.'],
+            ]);
+        }
 
         /** @var PaymentGateway $gateway */
         $gateway = PaymentGateway::query()
@@ -155,7 +179,16 @@ class SelfServeCheckoutService
             ]);
         }
 
-        if ($session->expires_at->isPast() && $session->status === CheckoutSession::STATUS_PENDING) {
+        if ($session->status === CheckoutSession::STATUS_PAID) {
+            throw ValidationException::withMessages([
+                'session' => ['This checkout session has already been paid. Use the issued onboarding token to continue.'],
+            ]);
+        }
+
+        if (
+            $session->expires_at->isPast()
+            && in_array($session->status, [CheckoutSession::STATUS_PENDING, CheckoutSession::STATUS_FAILED], true)
+        ) {
             $session->forceFill(['status' => CheckoutSession::STATUS_EXPIRED])->save();
             throw ValidationException::withMessages([
                 'session' => ['This checkout session has expired.'],

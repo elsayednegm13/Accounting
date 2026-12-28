@@ -81,7 +81,6 @@ class PlatformInvoice extends Model
         'recipient_email',
         'payment_gateway_code',
         'payment_reference',
-        'payment_idempotency_key',
         'line_items',
         'notes_ar',
         'notes_en',
@@ -93,9 +92,12 @@ class PlatformInvoice extends Model
         'bank_receipt_path',
         'bank_receipt_original_name',
         'bank_rejection_reason',
-        'bank_reviewed_by',
-        'bank_reviewed_at',
         'created_by',
+    ];
+
+    protected $hidden = [
+        'bank_receipt_path',
+        'payment_idempotency_key',
     ];
 
     protected $attributes = [
