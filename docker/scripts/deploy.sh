@@ -54,6 +54,9 @@ echo "[deploy] Updating backend API container..."
 echo "[deploy] Running PostgreSQL migrations on pgsql_migrator..."
 "${COMPOSE_CMD[@]}" exec -T backend php artisan migrate --database=pgsql_migrator --force
 
+echo "[deploy] Ensuring public storage symlink exists..."
+"${COMPOSE_CMD[@]}" exec -T backend php artisan storage:link --no-interaction || true
+
 echo "[deploy] Optimizing Laravel production caches..."
 "${COMPOSE_CMD[@]}" exec -T backend php artisan optimize
 

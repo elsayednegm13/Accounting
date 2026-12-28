@@ -138,6 +138,24 @@ export interface PlatformSettingRecord {
   meta: Record<string, unknown>;
 }
 
+export type CmsMediaSlot =
+  | 'logo_light'
+  | 'logo_dark'
+  | 'favicon'
+  | 'hero_image'
+  | 'sector_retail'
+  | 'sector_pharmacy'
+  | 'sector_fnb'
+  | 'sector_services';
+
+export interface CmsMediaUploadResult {
+  slot: CmsMediaSlot;
+  url: string;
+  filename: string;
+  mime_type: string;
+  size_bytes: number;
+}
+
 export interface DashboardResponse {
   metrics: {
     total_tenants: number;

@@ -3,7 +3,13 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, Globe, Menu, Moon, Sun, X } from 'lucide-react';
-import { getTenantPortalBaseUrl, type PublicSitePayload, type WebLocale } from '../lib/public-site';
+import {
+  getTenantPortalBaseUrl,
+  resolveBrandLogo,
+  resolveSiteVisibility,
+  type PublicSitePayload,
+  type WebLocale,
+} from '../lib/public-site';
 
 export interface SiteHeaderProps {
   site: PublicSitePayload;
@@ -25,23 +31,39 @@ export function SiteHeader({
   const isAr = locale === 'ar';
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const branding = site.branding[locale];
-  const logoUrl = (site.branding.meta as Record<string, string | null | undefined> | undefined)?.logo_url;
+  const logoUrl = resolveBrandLogo(site, dark);
+  const visibility = resolveSiteVisibility(site);
   const portalUrl = getTenantPortalBaseUrl();
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
 
+  const prefix = showSectionLinks ? '' : '/';
   const navItems = [
-    { href: showSectionLinks ? '#industries' : '/#industries', label: isAr ? 'القطاعات' : 'Industries' },
-    { href: showSectionLinks ? '#features' : '/#features', label: isAr ? 'المزايا' : 'Capabilities' },
-    { href: showSectionLinks ? '#pricing' : '/#pricing', label: isAr ? 'الباقات والأسعار' : 'Pricing' },
-    { href: showSectionLinks ? '#quote-request' : '/#quote-request', label: isAr ? 'تواصل معنا' : 'Contact' },
-  ];
+    visibility.sectors
+      ? { key: 'sectors', href: `${prefix}#industries`, label: isAr ? 'القطاعات' : 'Industries' }
+      : null,
+    visibility.features
+      ? { key: 'features', href: `${prefix}#features`, label: isAr ? 'المزايا' : 'Capabilities' }
+      : null,
+    visibility.modules
+      ? { key: 'modules', href: `${prefix}#modules`, label: isAr ? 'الوحدات' : 'Modules' }
+      : null,
+    visibility.pricing
+      ? { key: 'pricing', href: `${prefix}#pricing`, label: isAr ? 'الباقات والأسعار' : 'Pricing' }
+      : null,
+    visibility.contact
+      ? { key: 'contact', href: `${prefix}#quote-request`, label: isAr ? 'تواصل معنا' : 'Contact' }
+      : null,
+  ].filter(Boolean) as Array<{ key: string; href: string; label: string }>;
 
   return (
     <header className="glass-surface sticky top-0 z-40 border-b border-edge-subtle/80">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <Link href="/" className="flex min-w-0 items-center gap-2.5">
           {logoUrl ? (
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200/90 bg-white p-1 shadow-xs dark:border-white/15 dark:bg-slate-900">
+            <div
+              data-testid="site-header-logo"
+              className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200/90 bg-white p-1 shadow-xs dark:border-white/15 dark:bg-slate-900"
+            >
               <img
                 src={logoUrl}
                 alt={branding.platform_name}
@@ -50,6 +72,7 @@ export function SiteHeader({
             </div>
           ) : (
             <div
+              data-testid="site-header-emblem"
               style={{
                 background:
                   'linear-gradient(135deg, var(--brand-primary, #0F766E), var(--brand-secondary, #0284C7))',
@@ -90,8 +113,9 @@ export function SiteHeader({
         >
           {navItems.map((item) => (
             <a
-              key={item.href}
+              key={item.key}
               href={item.href}
+              data-testid={`header-nav-${item.key}`}
               className="transition-colors hover:text-brand-primary"
             >
               {item.label}
@@ -150,7 +174,7 @@ export function SiteHeader({
           <div className="flex flex-col gap-2">
             {navItems.map((item) => (
               <a
-                key={item.href}
+                key={item.key}
                 href={item.href}
                 onClick={() => setMobileMenuOpen(false)}
                 className="rounded-xl px-3 py-2 text-sm font-medium text-ink-secondary hover:bg-surface-muted hover:text-ink-primary"

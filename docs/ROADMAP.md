@@ -168,3 +168,26 @@
   - **Vitest + Build:** نجاح جميع اختبارات الفرونت-إند، `pnpm -r exec tsc --noEmit`، و `pnpm build` لجميع التطبيقات الأربعة وحزمة UI.
   - **Production Readiness Check:** التحقق من صحة `docker compose config`، سياسة الموارد لـ Hostinger KVM 4، النسخ الاحتياطي، وعدم وجود أي أسرار مكشوفة في المستودع.
 - **Git Tag:** `v1.0-launch`
+
+
+---
+
+### المراحل التوسعية والتحصينية (المراحل 10–22 — مكتملة ومختبرة 100%)
+
+| المرحلة | الوسم (Git Tag) | الملخص التنفيذي |
+| :---: | :--- | :--- |
+| **10** | `v1.1-design-i18n` | ترقية نظام التصميم الموحد `@accounting/ui` والتطهير اللغوي الصارم `100% AR / 100% EN` في بوابة الشركات |
+| **11** | `v1.2-superadmin-commerce` | المحرك التجاري للسوبر أدمن: الاشتراكات، فواتير المنصة بـ PDF، بوابات الدفع، Resend UI، صندوق الطلبات، والإشعارات |
+| **12أ** | `v1.3a-inventory-engine` | دستور التصميم `DESIGN_SYSTEM.md` ومحرك المخزون متعدد الفروع (WAC، المتغيرات، الباقات، FEFO، التحويلات، الجرد، ملصقات الباركود) |
+| **12ب** | `v1.3b-purchasing-retail` | دورة المشتريات الكاملة (PO/Bills/Returns)، مراكز التكلفة، Cash In/Out في الكاشير، ومزامنة FEFO دون اتصال |
+| **13** | `v1.4-profiles-polish` | الملفات الشخصية وإدارة الجلسات النشطة وشاشة فواتير الشركة `/billing` وتطهير واجهات السوبر أدمن والكاشير |
+| **14** | `v2.0-flagship-launch` | الموقع التسويقي الفاخر `apps/web` ورحلتي الاشتراك الذاتي `/checkout` ← `/onboarding` ← `/auth/handoff` |
+| **15** | `v2.2-ui-forms-sar-perf` | إعادة هندسة الحقول والنوافذ، رمز الريال السعودي الرسمي `SAMA SVG`، والترقيم الشامل `ApiPaginator` |
+| **16** | `v2.3-branches-modular-pos` | نطاق صلاحيات الفروع بـ 3 مستويات (`BranchScopeService`) والتخصيص المنفرد للباقات ووضع «كاشير فقط» |
+| **17** | `v2.4-billing-automation-audit` | تغيير الباقات الهجين، التذكير التلقائي للفواتير، رابط السداد بالبريد، والتدقيق الأمني الهيكلي الآلي |
+| **18** | `v2.5-p0-launch-blockers` | إغلاق كافة عوائق الإطلاق الإنتاجي (`P0` DevOps/Docker/Webhooks/Auth loops/Tab isolation/PDF Escape) |
+| **19** | `v2.6-security-perf-refactor` | إكمال تغطية `BranchScope`/RBAC، `33` فهرساً مركّباً، SQL Aggregations، وتفكيك أكبر 5 ملفات باك-إند |
+| **20** | `v2.7-ui-polish-modular` | إنقاذ `GridItem`/`KpiCard`/`AppShell`، `SmartCombobox`، `0` عناصر خام، `React.lazy`/`manualChunks`، وتفكيك ملفات الفرونت-إند |
+| **21** | `v2.8-unified-auth-recovery` | الدخول الموحّد بالبريد فقط عبر دالة PostgreSQL `SECURITY DEFINER` + استرداد السداد الكامل للمعلّقين والمنتهين (`P0-01`) |
+| **22** | `v2.9-cms-media-studio` | استوديو وسائط CMS بالسحب والإفلات (`nosniff` + منع SVG)، إظهار/إخفاء الأقسام، `Favicon` الحي، المعاينة الحية، تفكيك `apps/web`، ووثائق تأهيل المطورين |
+| **23** *(قادمة)* | `v3.0-live-payments-ga` | تكامل بوابات الدفع الحقيقية (`Moyasar`, `Tap`, `Stripe`, `PayTabs`) في وضع `live` والنشر الفعلي على Hostinger KVM 4 |

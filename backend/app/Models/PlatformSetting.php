@@ -19,6 +19,10 @@ class PlatformSetting extends Model
         'cms_footer',
         'cms_seo',
         'contact_form',
+        'billing',
+        'cms_layout',
+        'cms_sectors',
+        'cms_media',
     ];
 
     protected $table = 'platform_settings';

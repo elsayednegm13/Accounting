@@ -57,19 +57,80 @@ class CmsController extends Controller
             $items = [$validated];
         }
 
+        $defaults = PlatformCacheService::defaultPlatformSettings();
         $updatedKeys = [];
+
         foreach ($items as $item) {
+            $key = (string) $item['key'];
+            /** @var PlatformSetting|null $existing */
+            $existing = PlatformSetting::query()->where('key', $key)->first();
+            $default = $defaults[$key] ?? ['ar' => [], 'en' => [], 'meta' => []];
+
+            $incomingAr = is_array($item['value_ar'] ?? null) ? $item['value_ar'] : [];
+            $incomingEn = is_array($item['value_en'] ?? null) ? $item['value_en'] : [];
+            $hasMeta = array_key_exists('meta', $item) && is_array($item['meta']);
+            $incomingMeta = $hasMeta ? $item['meta'] : [];
+
+            $existingAr = is_array($existing?->value_ar) && $existing->value_ar !== []
+                ? $existing->value_ar
+                : $default['ar'];
+            $existingEn = is_array($existing?->value_en) && $existing->value_en !== []
+                ? $existing->value_en
+                : $default['en'];
+            $existingMeta = is_array($existing?->meta) && $existing->meta !== []
+                ? array_merge($default['meta'], $existing->meta)
+                : $default['meta'];
+
+            // Non-destructive merge for branding & cms_hero & cms_layout & cms_media (P1-10 fix)
+            if ($key === 'branding') {
+                $finalAr = array_merge($existingAr, $incomingAr);
+                $finalEn = array_merge($existingEn, $incomingEn);
+                $finalMeta = array_merge($existingMeta, $incomingMeta);
+
+                if (array_key_exists('logo_light_url', $incomingMeta) && ! array_key_exists('logo_url', $incomingMeta)) {
+                    $finalMeta['logo_url'] = $finalMeta['logo_light_url'];
+                } elseif (array_key_exists('logo_url', $incomingMeta) && ! array_key_exists('logo_light_url', $incomingMeta)) {
+                    $finalMeta['logo_light_url'] = $finalMeta['logo_url'];
+                }
+            } elseif ($key === 'cms_hero') {
+                $finalAr = array_merge($existingAr, $incomingAr);
+                $finalEn = array_merge($existingEn, $incomingEn);
+                $finalMeta = array_merge($existingMeta, $incomingMeta);
+            } elseif ($key === 'cms_layout') {
+                $finalAr = $incomingAr !== [] ? array_merge($existingAr, $incomingAr) : $existingAr;
+                $finalEn = $incomingEn !== [] ? array_merge($existingEn, $incomingEn) : $existingEn;
+                $defaultVis = is_array($default['meta']['visibility'] ?? null) ? $default['meta']['visibility'] : [];
+                $existingVis = is_array($existingMeta['visibility'] ?? null) ? $existingMeta['visibility'] : [];
+                $incomingVis = is_array($incomingMeta['visibility'] ?? null) ? $incomingMeta['visibility'] : [];
+                $mergedVis = [];
+                foreach (array_merge($defaultVis, $existingVis, $incomingVis) as $secKey => $val) {
+                    $mergedVis[(string) $secKey] = (bool) $val;
+                }
+                $finalMeta = array_merge($existingMeta, $incomingMeta, ['visibility' => $mergedVis]);
+            } elseif ($key === 'cms_media') {
+                $finalAr = $incomingAr !== [] ? array_merge($existingAr, $incomingAr) : $existingAr;
+                $finalEn = $incomingEn !== [] ? array_merge($existingEn, $incomingEn) : $existingEn;
+                $finalMeta = array_merge($existingMeta, $incomingMeta);
+                if (isset($existingMeta['storage_paths']) && ! array_key_exists('storage_paths', $incomingMeta)) {
+                    $finalMeta['storage_paths'] = $existingMeta['storage_paths'];
+                }
+            } else {
+                $finalAr = $incomingAr;
+                $finalEn = $incomingEn;
+                $finalMeta = $hasMeta ? array_merge($existingMeta, $incomingMeta) : $existingMeta;
+            }
+
             PlatformSetting::query()->updateOrCreate(
-                ['key' => $item['key']],
+                ['key' => $key],
                 [
                     'group' => $item['group'],
-                    'value_ar' => $item['value_ar'] ?? [],
-                    'value_en' => $item['value_en'] ?? [],
-                    'meta' => $item['meta'] ?? [],
+                    'value_ar' => $finalAr,
+                    'value_en' => $finalEn,
+                    'meta' => $finalMeta,
                     'updated_by' => $admin->id,
                 ]
             );
-            $updatedKeys[] = $item['key'];
+            $updatedKeys[] = $key;
         }
 
         $this->cacheService->forgetPublicSite();
@@ -85,6 +146,7 @@ class CmsController extends Controller
         return ApiResponse::success([
             'updated_keys' => $updatedKeys,
             'settings' => PlatformSetting::query()->orderBy('key')->get()->keyBy('key'),
+            'public_preview' => $this->cacheService->buildPublicSitePayload(),
         ], 'Platform CMS & branding updated successfully.');
     }
 }

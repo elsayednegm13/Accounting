@@ -67,6 +67,9 @@ abstract class TestCase extends BaseTestCase
         if (Storage::disk('local_private')->exists('platform')) {
             Storage::disk('local_private')->deleteDirectory('platform');
         }
+        if (Storage::disk('public')->exists('cms-media')) {
+            Storage::disk('public')->deleteDirectory('cms-media');
+        }
 
         Cache::flush();
     }

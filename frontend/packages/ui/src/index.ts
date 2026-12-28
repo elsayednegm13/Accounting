@@ -187,3 +187,7 @@ export {
   type SmartLineItemsGridLabels,
   type SmartLineItemsGridProps,
 } from './components/smart/SmartLineItemsGrid';
+export {
+  MediaDropzone,
+  type MediaDropzoneProps,
+} from './components/smart/MediaDropzone';

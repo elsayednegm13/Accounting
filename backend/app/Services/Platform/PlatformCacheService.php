@@ -34,7 +34,12 @@ class PlatformCacheService
                     'primary_color' => '#0F766E',
                     'accent_color' => '#0284C7',
                     'logo_url' => null,
+                    'logo_light_url' => null,
+                    'logo_dark_url' => null,
+                    'favicon_url' => null,
                     'radius' => '0.75rem',
+                    'vat_number' => '310000000000003',
+                    'cr_number' => '',
                 ],
             ],
             'cms_hero' => [
@@ -239,6 +244,45 @@ class PlatformCacheService
                 ],
                 'meta' => [],
             ],
+            'cms_layout' => [
+                'group' => 'cms_layout',
+                'ar' => [
+                    'title' => 'إعدادات ظهور أقسام الموقع التعريفي',
+                ],
+                'en' => [
+                    'title' => 'Marketing Website Section Visibility',
+                ],
+                'meta' => [
+                    'visibility' => [
+                        'hero' => true,
+                        'trust_bar' => true,
+                        'sectors' => true,
+                        'features' => true,
+                        'modules' => true,
+                        'pricing' => true,
+                        'how_it_works' => true,
+                        'faq' => true,
+                        'contact' => true,
+                        'final_cta' => true,
+                    ],
+                ],
+            ],
+            'cms_media' => [
+                'group' => 'cms_media',
+                'ar' => [
+                    'title' => 'وسائط وصور الموقع التعريفي',
+                ],
+                'en' => [
+                    'title' => 'Marketing Website Media Assets',
+                ],
+                'meta' => [
+                    'hero_image' => null,
+                    'sector_retail' => null,
+                    'sector_pharmacy' => null,
+                    'sector_fnb' => null,
+                    'sector_services' => null,
+                ],
+            ],
             'contact_form_config' => [
                 'group' => 'contact_form',
                 'ar' => [
@@ -404,14 +448,58 @@ class PlatformCacheService
             $row = $settings->get($key);
             $def = $defaults[$key] ?? ['ar' => [], 'en' => [], 'meta' => []];
 
+            $ar = is_array($row?->value_ar) && $row->value_ar !== []
+                ? array_merge($def['ar'], $row->value_ar)
+                : $def['ar'];
+            $en = is_array($row?->value_en) && $row->value_en !== []
+                ? array_merge($def['en'], $row->value_en)
+                : $def['en'];
+            $meta = is_array($row?->meta) && $row->meta !== []
+                ? array_merge($def['meta'], $row->meta)
+                : $def['meta'];
+
             return [
-                'ar' => ! empty($row?->value_ar) ? $row->value_ar : $def['ar'],
-                'en' => ! empty($row?->value_en) ? $row->value_en : $def['en'],
-                'meta' => ! empty($row?->meta) ? $row->meta : $def['meta'],
+                'ar' => $ar,
+                'en' => $en,
+                'meta' => $meta,
             ];
         };
 
         $branding = $extract('branding');
+        $brandingMeta = is_array($branding['meta']) ? $branding['meta'] : [];
+        $logoLightUrl = $brandingMeta['logo_light_url'] ?? $brandingMeta['logo_url'] ?? null;
+        $logoDarkUrl = $brandingMeta['logo_dark_url'] ?? null;
+        $faviconUrl = $brandingMeta['favicon_url'] ?? null;
+        $brandingMeta['logo_light_url'] = $logoLightUrl;
+        $brandingMeta['logo_url'] = $logoLightUrl;
+        $brandingMeta['logo_dark_url'] = $logoDarkUrl;
+        $brandingMeta['favicon_url'] = $faviconUrl;
+        $branding['meta'] = $brandingMeta;
+        $branding['logo_light_url'] = $logoLightUrl;
+        $branding['logo_dark_url'] = $logoDarkUrl;
+        $branding['favicon_url'] = $faviconUrl;
+
+        $layoutSetting = $extract('cms_layout');
+        $defaultVisibility = $defaults['cms_layout']['meta']['visibility'];
+        $rawVisibility = is_array($layoutSetting['meta']['visibility'] ?? null)
+            ? $layoutSetting['meta']['visibility']
+            : [];
+        $visibility = [];
+        foreach ($defaultVisibility as $sectionKey => $defaultEnabled) {
+            $visibility[$sectionKey] = array_key_exists($sectionKey, $rawVisibility)
+                ? (bool) $rawVisibility[$sectionKey]
+                : (bool) $defaultEnabled;
+        }
+
+        $mediaSetting = $extract('cms_media');
+        $mediaMeta = is_array($mediaSetting['meta']) ? $mediaSetting['meta'] : [];
+        $publicMedia = [
+            'hero_image' => $mediaMeta['hero_image'] ?? null,
+            'sector_retail' => $mediaMeta['sector_retail'] ?? null,
+            'sector_pharmacy' => $mediaMeta['sector_pharmacy'] ?? null,
+            'sector_fnb' => $mediaMeta['sector_fnb'] ?? null,
+            'sector_services' => $mediaMeta['sector_services'] ?? null,
+        ];
 
         $plans = Plan::query()
             ->where('is_public', true)
@@ -448,6 +536,8 @@ class PlatformCacheService
                 'faq' => $extract('cms_faq'),
                 'footer' => $extract('cms_footer'),
                 'seo' => $extract('cms_seo'),
+                'visibility' => $visibility,
+                'media' => $publicMedia,
             ],
             'contact_form' => $contactForm,
             'contact_form_config' => $contactForm,

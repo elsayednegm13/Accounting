@@ -21,6 +21,7 @@ import {
   Grid,
   GridItem,
   KpiCard,
+  MediaDropzone,
   SaudiRiyalSymbol,
   Select,
   Sheet,
@@ -720,5 +721,42 @@ describe('Phase 15 (v2.2) — SAMA Saudi Riyal SVG, Form Controls & DataTable Pa
 
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText('لوحة التحكم')).toBeInTheDocument();
+  });
+
+  it('MediaDropzone renders preview, validates against SVG, handles file upload, and triggers restore default (Phase 22)', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    const onSelectFile = vi.fn();
+    const onRestoreDefault = vi.fn();
+
+    render(
+      <MediaDropzone
+        testId="test-dropzone"
+        locale="ar"
+        label="الشعار النهاري"
+        valueUrl="https://cdn.example.test/logo.png"
+        onSelectFile={onSelectFile}
+        onRestoreDefault={onRestoreDefault}
+      />
+    );
+
+    // Shows custom preview image & Custom badge
+    expect(screen.getByAltText('الشعار النهاري')).toHaveAttribute('src', 'https://cdn.example.test/logo.png');
+    expect(screen.getByText('مخصّص')).toBeInTheDocument();
+
+    // Rejects SVG upload client-side without invoking onSelectFile
+    const fileInput = screen.getByTestId('test-dropzone-input') as HTMLInputElement;
+    const svgFile = new File(['<svg></svg>'], 'evil.svg', { type: 'image/svg+xml' });
+    await user.upload(fileInput, svgFile);
+    expect(screen.getByTestId('test-dropzone-error')).toBeInTheDocument();
+    expect(onSelectFile).not.toHaveBeenCalled();
+
+    // Accepts valid PNG upload
+    const pngFile = new File([new Uint8Array([137, 80, 78, 71])], 'logo.png', { type: 'image/png' });
+    await user.upload(fileInput, pngFile);
+    expect(onSelectFile).toHaveBeenCalledWith(pngFile);
+
+    // Triggers restore default
+    await user.click(screen.getByTestId('test-dropzone-restore'));
+    expect(onRestoreDefault).toHaveBeenCalledTimes(1);
   });
 });

@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\PublicSite\CheckoutController as PublicCheckoutC
 use App\Http\Controllers\Api\V1\PublicSite\ContactController as PublicContactController;
 use App\Http\Controllers\Api\V1\PublicSite\SiteController as PublicSiteController;
 use App\Http\Controllers\Api\V1\PublicSite\UnifiedAuthController;
+use App\Http\Controllers\Api\V1\SuperAdmin\CmsMediaController as SuperAdminCmsMediaController;
 use Illuminate\Support\Facades\Route;
 
 // Central System Health & Readiness Endpoints
@@ -28,6 +29,8 @@ Route::prefix('auth')
 // Public Marketing Website, CMS, Self-Serve Checkout & Onboarding Endpoints
 Route::prefix('public')->name('public.')->group(function (): void {
     Route::get('/site', [PublicSiteController::class, 'show'])->name('site');
+    Route::get('/cms-media/{filename}', [SuperAdminCmsMediaController::class, 'servePublic'])
+        ->name('cms-media.show');
     Route::post('/contact', [PublicContactController::class, 'store'])
         ->middleware('throttle:public-contact')
         ->name('contact');

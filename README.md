@@ -1,6 +1,6 @@
-# Accounting — منظومة المبيعات والمخزون ونقاط البيع والمحاسبة السحابية (`v2.4-billing-automation-audit`)
+# Accounting — منظومة المبيعات والمخزون ونقاط البيع والمحاسبة السحابية (`v2.9-cms-media-studio`)
 
-> **الإصدار المستقر الجاهز للإنتاج:** **`v2.4-billing-automation-audit`** (جميع المراحل 0–17 مكتملة ومختبرة ومُدقّقة أمنياً وتركيبياً بنسبة 100% دون أي تراجع)
+> **الإصدار المستقر الحالي:** **`v2.9-cms-media-studio`** (جميع المراحل 0–22 مكتملة ومختبرة ومُدقّقة أمنياً ومعمارياً بنسبة 100% — تقييم صحة النظام العام **`9.4 / 10`**، إغلاق **`14/14` `P0` + `23/23` `P1` + `11/11` `P2`**)
 > **الاسم المؤقت للمشروع:** `Accounting` (قابل للتخصيص بالكامل من لوحة السوبر أدمن بما في ذلك الاسم والشعار والألوان والمحتوى التسويقي).
 
 منظومة سحابية متعددة الشركات (Multi-Tenant SaaS) مصمّمة بمعيار **Calm Retail-FinTech** (`docs/DESIGN_SYSTEM.md`) لخدمة **متاجر التجزئة والسوبرماركت، الصيدليات والأغذية، المطاعم والكافيهات، والشركات الناشئة والخدمات** في المملكة العربية السعودية والخليج، وتجمع بين المحاسبة المتوافقة مع الفوترة الإلكترونية السعودية (ZATCA Phase 1 & 2 Ready)، ومحرك المخزون المتقدم متعدد الفروع، ودورة المشتريات الكاملة، ونظام نقاط البيع المزدوج (Offline-First PWA + KDS)، والمحرك التجاري للاشتراك الذاتي المباشر.
@@ -20,22 +20,26 @@
 - **الموقع التسويقي الفاخر والاشتراك الذاتي الفوري (`apps/web`):** واجهة Retail-FinTech حديثة بـ `Framer Motion` و`Bento Grid` وعرض القطاعات الأربعة التفاعلي بلغة تسويق وأعمال صافية (`100% AR / 100% EN` بدون مصطلحات تقنية دخيلة)، مربوطة حياً بإعدادات الـ CMS والباقات وطلبات عروض الأسعار، ورحلة اشتراك مباشر (`/checkout` ← `/onboarding` ← الدخول الفوري `/auth/handoff`) خلال دقائق.
 - **نطاق صلاحيات الفروع بـ 3 مستويات والوحدات المعيارية القابلة للتخصيص (`v2.3`):** `BranchScopeService` مع مبدّل الفرع النشط في الشريط العلوي أو قفل الفرع الواحد للموظفين المقيّدين، و`TenantFeatureService` للتخصيص المنفرد للوحدات والحدود لكل شركة وقوالب التشغيل الجاهزة بما فيها وضع «كاشير فقط» للمطاعم والمقاهي والتجزئة، مع رمز الريال السعودي الرسمي (SAMA SVG) والترقيم الشامل `ApiPaginator`.
 - **أتمتة الفوترة وتغيير الباقات الهجين والتدقيق الأمني الآلي (`v2.4`):** محرك هجين لتغيير الباقات (ترقية ذاتية فورية ← فاتورة ودفع مباشر، مقابل مراجعة السوبر أدمن للتخفيض والتسعير الخاص وفحص تعارض الحدود ومفتاح تحكم عام)، أمر جدولة يومي (`platform:process-billing-reminders`) للتذكير والتجديد التلقائي مع منع التكرار خلال 24 ساعة، روابط سداد مباشرة في البريد مع إعادة توجيه آمن بعد تسجيل الدخول (`/billing/pay/:invoiceId`)، وتفعيل/ترقية ذرية مقفلة (`lockForUpdate()`) فور الدفع أو اعتماد التحويل البنكي.
+- **التحصين الإنتاجي، الأداء الفائق، الدخول الموحّد، واستوديو وسائط CMS (`v2.5` – `v2.9`):**
+  - **الدخول الموحّد بالبريد فقط واسترداد الشركات المعلّقة (`v2.8`):** تسجيل الدخول بالبريد وكلمة المرور فقط في `apps/tenant` و`apps/pos` مع منتقي المنشآت المتعددة عبر دالة PostgreSQL `SECURITY DEFINER` محدودة (`auth_resolve_tenants_by_email`) دون إضعاف `FORCE RLS`، وتوكن استرداد مقيّد (`billing-recovery`) للشركات `suspended`/`readonly` يتيح سداد الفاتورة والعودة التلقائية للحالة النشطة.
+  - **استوديو وسائط CMS بالسحب والإفلات والتحكم الكامل بالموقع (`v2.9`):** رفع وإدارة 8 مواضع بصرية (الشعار النهاري والليلي، `Favicon` الحي، الغلاف، وصور القطاعات) عبر `MediaDropzone` بفحص `finfo`/`getimagesize` ورفض `SVG` وترويسة `X-Content-Type-Options: nosniff`، مع 10 مفاتيح إظهار/إخفاء للأقسام متزامنة مع شريط التنقل، ومعاينة حية تفاعلية (سطح مكتب/جوال + عربي/إنجليزي + نهاري/ليلي).
+  - **الأداء والهيكلة المعيارية (`v2.6` – `v2.9`):** `33` فهرساً مركّباً في PostgreSQL، تقارير SQL `GROUP BY/SUM`، `React.lazy` و`manualChunks` وفصل `@accounting/ui/charts` (حزمة دخول `tenant` `262 KB` بدل `1,972 KB` و`0` أثر لـ `recharts` في `apps/pos`)، `SmartCombobox`، **`0` `<select>` خام و`0` `checkbox` خام** عبر كل التطبيقات، ووثائق تأهيل المطورين الكاملة.
 
 ---
 
-## سجل الإصدارات وبوابات الجودة (Final Verification Gate — `v2.4-billing-automation-audit`)
+## سجل الإصدارات وبوابات الجودة (Final Verification Gate — `v2.9-cms-media-studio`)
 
 | البوابة (Verification Gate) | النتيجة الموثّقة |
 | :--- | :--- |
-| **اختبارات الباك-إند (`php artisan test` — Pest PHP)** | **81/81 اختباراً ناجحاً (1,681 assertions)** — المراحل 1–17 كاملة دون أي فشل |
-| **اختبارات الفرونت-إند (`pnpm -r test` — Vitest)** | **91/91 اختباراً ناجحاً (26 ملف اختبار)** عبر الـ 6 حزم وتطبيقات (`15` shared · `14` ui · `6` web · `13` super-admin · `39` tenant · `4` pos) |
+| **اختبارات الباك-إند (`php artisan test` — Pest PHP)** | **103/103 اختباراً ناجحاً** — المراحل 1–22 كاملة دون أي فشل |
+| **اختبارات الفرونت-إند (`pnpm -r test` — Vitest)** | **109/109 اختباراً ناجحاً (33 ملف اختبار)** عبر الـ 6 حزم وتطبيقات (`15` shared · `19` ui · `8` web · `14` super-admin · `46` tenant · `7` pos) |
 | **فحص الأنواع والبناء (`pnpm -r typecheck` & `pnpm -r build`)** | **6/6 حزم وتطبيقات بدون أي أخطاء** (`shared`, `ui`, `web` مع `/`, `/checkout`, `/onboarding`, `super-admin`, `tenant`, `pos`) |
-| **التدقيق الأمني والتركيبي الآلي (`RELEASE_AUDIT_REPORT.md`)** | **63/63 جدول شركة بـ FORCE RLS · `0` أعمدة FLOAT · `21` Trigger نشط · `0` تسرب أسرار · `route:cache` و`config:cache` ناجحة** |
+| **التدقيق الأمني والتركيبي الآلي (`SYSTEM_HEALTH_AUDIT.md`)** | **63/63 جدول شركة بـ FORCE RLS · `0` أعمدة FLOAT · `21` Trigger · `33` فهرساً مركّباً · `0` عناصر HTML خام · `route:cache` و`config:cache` ناجحة** |
 | **التطهير اللغوي الصارم (`100% AR / 100% EN`)** | **100% ناجح آلياً** في اختبارات الموقع التسويقي وبوابة الشركات والسوبر أدمن والكاشير |
-| **التحقق الإنتاجي (`docker compose config`, `caddy validate`, Encrypted Backup)** | **100% ناجح** وجاهز للنشر على Hostinger KVM 4 |
+| **تقييم صحة النظام وتأهيل المطورين (`v2.4` ← `v2.9`)** | **ارتفع من `5.8 / 10` ← `9.4 / 10`** (وتأهيل المطورين من `6.0` ← **`9.5 / 10`**) |
 
 **خريطة وسوم Git الكاملة:**
-`v0.0-init` → `v0.1-core` → `v0.2-ui-kit` → `v0.3-platform` → `v0.4-tenant-hub` → `v0.5-accounting-core` → `v0.6-operations` → `v0.7-pos-offline` → `v0.8-reports-io` → `v1.0-launch` → `v1.1-design-i18n` → `v1.2-superadmin-commerce` → `v1.3a-inventory-engine` → `v1.3b-purchasing-retail` → `v1.4-profiles-polish` → `v2.0-flagship-launch` → `v2.1-visual-overhaul` → `v2.2-ui-forms-sar-perf` → `v2.3-branches-modular-pos` → **`v2.4-billing-automation-audit`**.
+`v0.0-init` → `v0.1-core` → `v0.2-ui-kit` → `v0.3-platform` → `v0.4-tenant-hub` → `v0.5-accounting-core` → `v0.6-operations` → `v0.7-pos-offline` → `v0.8-reports-io` → `v1.0-launch` → `v1.1-design-i18n` → `v1.2-superadmin-commerce` → `v1.3a-inventory-engine` → `v1.3b-purchasing-retail` → `v1.4-profiles-polish` → `v2.0-flagship-launch` → `v2.1-visual-overhaul` → `v2.2-ui-forms-sar-perf` → `v2.3-branches-modular-pos` → `v2.4-billing-automation-audit` → `v2.5-p0-launch-blockers` → `v2.6-security-perf-refactor` → `v2.7-ui-polish-modular` → `v2.8-unified-auth-recovery` → **`v2.9-cms-media-studio`**.
 
 ---
 
@@ -47,8 +51,12 @@ Accounting/
 │   ├── PROJECT_RULES.md           # الدستور الهندسي الصارم
 │   ├── DESIGN_SYSTEM.md           # دستور التصميم التنافسي Calm Retail-FinTech واللغة الصافية
 │   ├── ARCHITECTURE.md            # المعمارية وتوزيع الموارد والنطاقات
-│   ├── ROADMAP.md                 # خارطة المراحل الـ 17 المكتملة
-│   ├── RELEASE_AUDIT_REPORT.md    # تقرير الجاهزية والتدقيق الأمني والتركيبي الشامل (v2.4)
+│   ├── DEVELOPER_ONBOARDING.md    # دليل تأهيل المطورين ودورة حياة الطلب الكاملة (v2.9)
+│   ├── DATABASE_ERD.md            # خريطة الـ 86 جدولاً والـ 63 FORCE RLS والـ 21 Trigger والـ 33 فهرساً
+│   ├── CONTRIBUTING_NEW_MODULE.md # قائمة فحص إضافة وحدة جديدة دون كسر الأمان أو التصميم
+│   ├── SYSTEM_HEALTH_AUDIT.md     # تقرير التدقيق الشامل وبطاقة صحة النظام قبل/بعد (v2.4 → v2.9)
+│   ├── ROADMAP.md                 # خارطة المراحل الـ 22 المكتملة + المرحلة 23
+│   ├── RELEASE_AUDIT_REPORT.md    # تقرير الجاهزية والتدقيق الأمني والتركيبي
 │   ├── LESSONS_LEARNED.md         # سجل الدروس المستفادة الوقائي
 │   ├── DEMO_GUIDE.md              # دليل الاستعراض المحلي السريع
 │   └── DEPLOYMENT_HOSTINGER.md    # دليل النشر الإنتاجي على Hostinger KVM 4

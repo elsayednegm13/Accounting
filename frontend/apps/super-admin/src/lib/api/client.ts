@@ -247,7 +247,7 @@ export async function apiRequest<T>(
     const headers = new Headers(fetchOptions.headers);
     headers.set('Accept', 'application/json');
 
-    if (fetchOptions.body && !headers.has('Content-Type')) {
+    if (fetchOptions.body && !(fetchOptions.body instanceof FormData) && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
     }
 
@@ -285,8 +285,8 @@ export async function apiRequest<T>(
 
   const result = await execFetch();
   superAdminQueryCache.invalidate(extractMutationScope(path));
-  if (path.includes('/plans') || path.includes('/tenants') || path.includes('/invoices') || path.includes('/leads')) {
-    superAdminQueryCache.invalidateMatching(['/super-admin/plans', '/super-admin/tenants', '/super-admin/dashboard']);
+  if (path.includes('/plans') || path.includes('/tenants') || path.includes('/invoices') || path.includes('/leads') || path.includes('/cms')) {
+    superAdminQueryCache.invalidateMatching(['/super-admin/plans', '/super-admin/tenants', '/super-admin/dashboard', '/super-admin/cms']);
   }
   return result;
 }

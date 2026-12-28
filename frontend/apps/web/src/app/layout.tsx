@@ -1,14 +1,24 @@
 import type { Metadata } from 'next';
 import './globals.css';
-import { fetchPublicSite } from '../lib/public-site';
+import { fetchPublicSite, resolveBrandFavicon } from '../lib/public-site';
 
 export async function generateMetadata(): Promise<Metadata> {
   const site = await fetchPublicSite();
+  const faviconUrl = resolveBrandFavicon(site);
   return {
     title:
       site.cms.seo.ar.title ||
       `${site.branding.ar.platform_name} | منظومة المبيعات والمخزون ونقاط البيع والمحاسبة`,
     description: site.cms.seo.ar.description || site.branding.ar.tagline,
+    ...(faviconUrl
+      ? {
+          icons: {
+            icon: faviconUrl,
+            shortcut: faviconUrl,
+            apple: faviconUrl,
+          },
+        }
+      : {}),
   };
 }
 

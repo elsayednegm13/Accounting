@@ -5,6 +5,8 @@ import type {
   TenantRecord,
   PlatformSettingRecord,
   DashboardResponse,
+  CmsMediaSlot,
+  CmsMediaUploadResult,
 } from './types';
 
 export const superAdminPlatformApi = {
@@ -66,14 +68,33 @@ export const superAdminPlatformApi = {
       body: JSON.stringify(body),
     }),
 
-  getCms: () =>
+  getCms: (options?: { bypassCache?: boolean }) =>
     apiRequest<{ settings: Record<string, PlatformSettingRecord>; public_preview: Record<string, unknown> }>(
-      '/super-admin/cms'
+      '/super-admin/cms',
+      { bypassCache: options?.bypassCache }
     ),
   updateCms: (settings: Array<{ key: string; group: string; value_ar: Record<string, unknown>; value_en: Record<string, unknown>; meta?: Record<string, unknown> }>) =>
-    apiRequest<{ updated_keys: string[]; settings: Record<string, PlatformSettingRecord> }>(
-      '/super-admin/cms',
-      { method: 'PUT', body: JSON.stringify({ settings }) }
-    ),
+    apiRequest<{
+      updated_keys: string[];
+      settings: Record<string, PlatformSettingRecord>;
+      public_preview?: Record<string, unknown>;
+    }>('/super-admin/cms', { method: 'PUT', body: JSON.stringify({ settings }) }),
+  uploadCmsMedia: (slot: CmsMediaSlot, file: File) => {
+    const formData = new FormData();
+    formData.append('slot', slot);
+    formData.append('file', file);
+    return apiRequest<{
+      media: CmsMediaUploadResult;
+      settings: Record<string, PlatformSettingRecord>;
+      public_preview?: Record<string, unknown>;
+    }>('/super-admin/cms/media', { method: 'POST', body: formData });
+  },
+  deleteCmsMedia: (slot: CmsMediaSlot) =>
+    apiRequest<{
+      slot: CmsMediaSlot;
+      url: null;
+      settings: Record<string, PlatformSettingRecord>;
+      public_preview?: Record<string, unknown>;
+    }>(`/super-admin/cms/media/${encodeURIComponent(slot)}`, { method: 'DELETE' }),
 
 };

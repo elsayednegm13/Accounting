@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\SuperAdmin\AuthController as SuperAdminAuthController;
 use App\Http\Controllers\Api\V1\SuperAdmin\CmsController as SuperAdminCmsController;
+use App\Http\Controllers\Api\V1\SuperAdmin\CmsMediaController as SuperAdminCmsMediaController;
 use App\Http\Controllers\Api\V1\SuperAdmin\ContactLeadController as SuperAdminContactLeadController;
 use App\Http\Controllers\Api\V1\SuperAdmin\DashboardController as SuperAdminDashboardController;
 use App\Http\Controllers\Api\V1\SuperAdmin\EmailCampaignController as SuperAdminEmailCampaignController;
@@ -40,6 +41,11 @@ Route::prefix('super-admin')->name('super_admin.')->group(function (): void {
 
         Route::get('/cms', [SuperAdminCmsController::class, 'index'])->name('cms.index');
         Route::put('/cms', [SuperAdminCmsController::class, 'update'])->name('cms.update');
+        Route::post('/cms/media', [SuperAdminCmsMediaController::class, 'store'])
+            ->middleware('throttle:heavy-io')
+            ->name('cms.media.store');
+        Route::delete('/cms/media/{slot}', [SuperAdminCmsMediaController::class, 'destroy'])
+            ->name('cms.media.destroy');
 
         Route::get('/tickets', [SuperAdminSupportTicketController::class, 'index'])->name('tickets.index');
         Route::post('/tickets', [SuperAdminSupportTicketController::class, 'store'])->name('tickets.store');

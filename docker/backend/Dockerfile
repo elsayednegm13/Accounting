@@ -66,6 +66,7 @@ COPY backend/ ./
 RUN composer dump-autoload --optimize --no-dev --classmap-authoritative \
     && mkdir -p \
         storage/app/private \
+        storage/app/public/cms-media \
         storage/framework/cache/data \
         storage/framework/sessions \
         storage/framework/views \
