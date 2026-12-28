@@ -35,6 +35,7 @@ import {
   DialogTitle,
   FinancialAmount,
   Input,
+  SmartCombobox,
   cn,
   notify,
   useAccountingUi,
@@ -734,18 +735,23 @@ export function PosTerminalPage(): React.JSX.Element {
                 </Button>
               )}
 
-              <select
+              <SmartCombobox
+                size="sm"
+                className="min-w-0 flex-1"
                 aria-label={isAr ? 'العميل' : 'Customer'}
+                placeholder={isAr ? 'اختر العميل...' : 'Select customer...'}
+                clearable={false}
                 value={contactId}
-                onChange={(e) => setContactId(e.target.value)}
-                className="h-8 min-w-0 flex-1 rounded-brand border border-edge-strong bg-surface-card px-2 text-xs text-ink-primary"
-              >
-                {contacts.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {isAr ? c.name_ar : c.name_en}
-                  </option>
-                ))}
-              </select>
+                options={contacts.map((c) => ({
+                  value: c.id,
+                  label: isAr ? c.name_ar : c.name_en,
+                  sublabel: c.phone ?? c.code ?? undefined,
+                  keywords: `${c.name_ar} ${c.name_en} ${c.phone ?? ''} ${c.code ?? ''}`,
+                }))}
+                onChange={(val) => {
+                  if (val) setContactId(val);
+                }}
+              />
             </div>
           </div>
 

@@ -397,6 +397,9 @@ importers:
       '@accounting/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@accounting/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       framer-motion:
         specifier: ^15.0.3
         version: 15.0.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

@@ -11,7 +11,7 @@ import {
   Send,
   Trash2,
 } from 'lucide-react';
-import { formatHumanDate, normalizeAppLocale, toDecimal } from '@accounting/shared';
+import { formatHumanDate, normalizeAppLocale, toDecimal, formatLocalIsoDate } from '@accounting/shared';
 import {
   Badge,
   Button,
@@ -32,6 +32,7 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
+  SmartCombobox,
   SmartSelect,
   SmartStatButtons,
   StatusRibbon,
@@ -79,6 +80,8 @@ export function JournalsPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const { bootstrap, hasPermission, isReadOnly } = useTenantAuth();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
   const appLocale = normalizeAppLocale(direction);
   const locale = isAr ? 'ar-SA' : 'en-US';
   const currency = asGccCurrency(bootstrap?.tenant.currency);
@@ -99,7 +102,7 @@ export function JournalsPage(): React.JSX.Element {
 
   // Create Manual Journal Dialog
   const [createOpen, setCreateOpen] = React.useState(false);
-  const [entryDate, setEntryDate] = React.useState(() => new Date().toISOString().slice(0, 10));
+  const [entryDate, setEntryDate] = React.useState(() => formatLocalIsoDate());
   const [description, setDescription] = React.useState('');
   const [reference, setReference] = React.useState('');
   const [lines, setLines] = React.useState<DraftLine[]>(() => [makeLine(1), makeLine(2)]);
@@ -111,7 +114,7 @@ export function JournalsPage(): React.JSX.Element {
 
   // Reversal Dialog
   const [reverseOpen, setReverseOpen] = React.useState(false);
-  const [reversalDate, setReversalDate] = React.useState(() => new Date().toISOString().slice(0, 10));
+  const [reversalDate, setReversalDate] = React.useState(() => formatLocalIsoDate());
   const [reversalReason, setReversalReason] = React.useState('');
   const [reversing, setReversing] = React.useState(false);
 
@@ -130,11 +133,11 @@ export function JournalsPage(): React.JSX.Element {
       setCostCenters(ccRes.cost_centers);
       setTrialBalance(tbRes);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل القيود' : 'Failed to load journals');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل القيود' : 'Failed to load journals');
     } finally {
       setLoading(false);
     }
-  }, [page, perPage, isAr]);
+  }, [page, perPage]);
 
   React.useEffect(() => {
     void loadData();
@@ -573,19 +576,18 @@ export function JournalsPage(): React.JSX.Element {
                     </div>
                     {costCenters.length > 0 && (
                       <div className="col-span-12 md:col-span-12">
-                        <select
+                        <SmartCombobox
+                          size="sm"
                           aria-label={`Line ${idx + 1} cost center`}
+                          placeholder={isAr ? 'مركز التكلفة (اختياري)...' : 'Cost center (optional)...'}
                           value={line.cost_center_id ?? ''}
-                          onChange={(e) => updateLine(line.uid, { cost_center_id: e.target.value || null })}
-                          className="h-8 w-full rounded-brand border border-edge-subtle bg-surface-card px-2 text-xs text-ink-secondary"
-                        >
-                          <option value="">{isAr ? 'مركز التكلفة (اختياري)...' : 'Cost center (optional)...'}</option>
-                          {costCenters.map((cc) => (
-                            <option key={cc.id} value={cc.id}>
-                              {cc.code} — {isAr ? cc.name_ar : cc.name_en}
-                            </option>
-                          ))}
-                        </select>
+                          options={costCenters.map((cc) => ({
+                            value: cc.id,
+                            label: `${cc.code} — ${isAr ? cc.name_ar : cc.name_en}`,
+                            sublabel: cc.code,
+                          }))}
+                          onChange={(val) => updateLine(line.uid, { cost_center_id: val || null })}
+                        />
                       </div>
                     )}
                     <div className="col-span-5 md:col-span-2">
@@ -743,7 +745,7 @@ export function JournalsPage(): React.JSX.Element {
                         size="sm"
                         variant="destructive"
                         onClick={() => {
-                          setReversalDate(new Date().toISOString().slice(0, 10));
+                          setReversalDate(formatLocalIsoDate());
                           setReversalReason('');
                           setReverseOpen(true);
                         }}

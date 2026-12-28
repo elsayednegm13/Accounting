@@ -40,18 +40,6 @@ export {
   type StaggerGridProps,
 } from './components/motion/MotionPrimitives';
 
-// Financial Charts (Recharts)
-export {
-  FinancialAreaChart,
-  FinancialBarChart,
-  FinancialDonutChart,
-  type FinancialAreaChartProps,
-  type FinancialBarChartProps,
-  type FinancialChartSeries,
-  type FinancialDonutChartProps,
-  type FinancialDonutSlice,
-} from './components/charts/FinancialCharts';
-
 // Formal Document Preview
 export {
   DocumentPreviewCard,
@@ -68,7 +56,14 @@ export {
   type GridProps,
   type GridSpan,
 } from './components/layout/Grid';
-export { AppShell, type AppShellProps } from './components/layout/AppShell';
+export {
+  AppShell,
+  useAppShell,
+  type AppShellContextValue,
+  type AppShellProps,
+  type AppShellSlot,
+} from './components/layout/AppShell';
+export { FilterBar, type FilterBarProps } from './components/layout/FilterBar';
 export { PageHeader, type BreadcrumbItem, type PageHeaderProps } from './components/layout/PageHeader';
 export { SectionCard, type SectionCardProps } from './components/layout/SectionCard';
 export {
@@ -76,6 +71,7 @@ export {
   type KpiAccentTone,
   type KpiCardProps,
   type KpiTrendDirection,
+  type KpiValueType,
 } from './components/layout/KpiCard';
 
 // Primitives
@@ -164,6 +160,11 @@ export {
 export { FinancialAmount, type FinancialAmountProps } from './components/primitives/FinancialAmount';
 
 // Odoo-Style Smart Components
+export {
+  SmartCombobox,
+  type SmartComboboxOption,
+  type SmartComboboxProps,
+} from './components/smart/SmartCombobox';
 export {
   SmartSelect,
   type SmartSelectOption,

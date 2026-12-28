@@ -11,12 +11,13 @@ import {
   ShoppingBag,
   Trash2,
 } from 'lucide-react';
-import { calculateDocumentTotals, formatHumanDate } from '@accounting/shared';
+import { calculateDocumentTotals, formatHumanDate, formatLocalIsoDate } from '@accounting/shared';
 import {
   Badge,
   Button,
   DataTable,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -39,7 +40,9 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
+  SmartCombobox,
   StatusRibbon,
+  StyledSelect,
   Textarea,
   notify,
   useAccountingUi,
@@ -87,6 +90,8 @@ function poStatusMeta(
 export function PurchaseOrdersPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
   const locale = isAr ? 'ar-SA' : 'en-US';
   const { bootstrap, activeBranchFilter, lockedBranchId, hasFeature, hasPermission, isReadOnly } = useTenantAuth();
   const currency = asGccCurrency(bootstrap?.tenant.currency);
@@ -105,7 +110,7 @@ export function PurchaseOrdersPage(): React.JSX.Element {
   const [branchId, setBranchId] = React.useState('');
   const [supplierId, setSupplierId] = React.useState('');
   const [costCenterId, setCostCenterId] = React.useState('');
-  const [orderDate, setOrderDate] = React.useState(() => new Date().toISOString().slice(0, 10));
+  const [orderDate, setOrderDate] = React.useState(() => formatLocalIsoDate());
   const [expectedDate, setExpectedDate] = React.useState('');
   const [notes, setNotes] = React.useState('');
   const [lines, setLines] = React.useState<PoDraftLine[]>([
@@ -138,11 +143,11 @@ export function PurchaseOrdersPage(): React.JSX.Element {
       const defaultBr = lockedBranchId ?? activeBranchFilter ?? brRes.branches.find((b) => b.is_main)?.id ?? brRes.branches[0]?.id;
       if (defaultBr) setBranchId(defaultBr);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل أوامر الشراء' : 'Failed to load orders');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل أوامر الشراء' : 'Failed to load orders');
     } finally {
       setLoading(false);
     }
-  }, [activeBranchFilter, hasFeature, isAr, lockedBranchId]);
+  }, [activeBranchFilter, hasFeature, lockedBranchId]);
 
   React.useEffect(() => {
     void loadAll();
@@ -422,56 +427,61 @@ export function PurchaseOrdersPage(): React.JSX.Element {
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={(e) => void handleCreate(e)} className="flex min-h-0 flex-1 flex-col">
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+            <DialogBody className="space-y-4">
               <Grid cols={12} gap="sm">
                 <GridItem colSpan={12} smColSpan={4}>
                   <Label htmlFor="po-supplier" required>{isAr ? 'المورد' : 'Supplier'}</Label>
-                  <select
+                  <SmartCombobox
                     id="po-supplier"
-                    required
+                    className="mt-1"
+                    placeholder={isAr ? 'اختر المورد...' : 'Select supplier...'}
                     value={supplierId}
-                    onChange={(e) => setSupplierId(e.target.value)}
-                    className="mt-1 flex h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
-                  >
-                    <option value="">{isAr ? 'اختر المورد...' : 'Select supplier...'}</option>
-                    {suppliers.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {isAr ? s.name_ar : s.name_en}
-                      </option>
-                    ))}
-                  </select>
+                    options={suppliers.map((s) => ({
+                      value: s.id,
+                      label: isAr ? s.name_ar : s.name_en,
+                      sublabel: s.vat_number ?? s.code,
+                    }))}
+                    onSearch={async (q) => {
+                      const res = await tenantApi.listContacts({ type: 'supplier', search: q, per_page: 25 });
+                      return res.contacts.map((s) => ({
+                        value: s.id,
+                        label: isAr ? s.name_ar : s.name_en,
+                        sublabel: s.vat_number ?? s.code,
+                      }));
+                    }}
+                    onChange={(val) => setSupplierId(val)}
+                  />
                 </GridItem>
                 <GridItem colSpan={12} smColSpan={4}>
                   <Label htmlFor="po-branch" required>{isAr ? 'الفرع المستلم' : 'Receiving Branch'}</Label>
-                  <select
+                  <StyledSelect
                     id="po-branch"
+                    wrapperClassName="mt-1"
                     required
                     value={branchId}
                     onChange={(e) => setBranchId(e.target.value)}
-                    className="mt-1 flex h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
                   >
                     {branches.map((b) => (
                       <option key={b.id} value={b.id}>
                         {isAr ? b.name_ar : b.name_en}
                       </option>
                     ))}
-                  </select>
+                  </StyledSelect>
                 </GridItem>
                 <GridItem colSpan={12} smColSpan={4}>
                   <Label htmlFor="po-cc">{isAr ? 'مركز التكلفة (اختياري)' : 'Cost Center'}</Label>
-                  <select
+                  <SmartCombobox
                     id="po-cc"
+                    className="mt-1"
+                    placeholder={isAr ? 'بدون مركز تكلفة' : 'None'}
                     value={costCenterId}
-                    onChange={(e) => setCostCenterId(e.target.value)}
-                    className="mt-1 flex h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
-                  >
-                    <option value="">{isAr ? 'بدون مركز تكلفة' : 'None'}</option>
-                    {costCenters.map((cc) => (
-                      <option key={cc.id} value={cc.id}>
-                        {cc.code} — {isAr ? cc.name_ar : cc.name_en}
-                      </option>
-                    ))}
-                  </select>
+                    options={costCenters.map((cc) => ({
+                      value: cc.id,
+                      label: `${cc.code} — ${isAr ? cc.name_ar : cc.name_en}`,
+                      sublabel: cc.code,
+                    }))}
+                    onChange={(val) => setCostCenterId(val)}
+                  />
                 </GridItem>
               </Grid>
 
@@ -509,18 +519,33 @@ export function PurchaseOrdersPage(): React.JSX.Element {
                   <div key={line.uid} className="grid grid-cols-12 items-end gap-2">
                     <div className="col-span-5">
                       <Label className="text-[11px]">{isAr ? 'المنتج' : 'Product'}</Label>
-                      <select
-                        required
+                      <SmartCombobox
+                        size="sm"
+                        className="mt-1"
                         aria-label={`${isAr ? 'المنتج' : 'Product'} ${idx + 1}`}
+                        placeholder={isAr ? 'اختر منتجاً...' : 'Select product...'}
                         value={line.item_id}
-                        onChange={(e) => {
-                          const picked = items.find((i) => i.id === e.target.value);
+                        options={items.map((it) => ({
+                          value: it.id,
+                          label: isAr ? it.name_ar : it.name_en,
+                          sublabel: it.sku,
+                        }))}
+                        onSearch={async (q) => {
+                          const res = await tenantApi.listItems({ search: q, per_page: 25 });
+                          return res.items.map((it) => ({
+                            value: it.id,
+                            label: isAr ? it.name_ar : it.name_en,
+                            sublabel: it.sku,
+                          }));
+                        }}
+                        onChange={(val) => {
+                          const picked = items.find((i) => i.id === val);
                           setLines((prev) =>
                             prev.map((row, i) =>
                               i === idx
                                 ? {
                                     ...row,
-                                    item_id: e.target.value,
+                                    item_id: val,
                                     description: picked ? (isAr ? picked.name_ar : picked.name_en) : row.description,
                                     unit_cost: picked ? String(Number(picked.cost_price)) : row.unit_cost,
                                   }
@@ -528,15 +553,7 @@ export function PurchaseOrdersPage(): React.JSX.Element {
                             )
                           );
                         }}
-                        className="mt-1 flex h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2 text-xs text-ink-primary"
-                      >
-                        <option value="">{isAr ? 'اختر منتجاً...' : 'Select product...'}</option>
-                        {items.map((it) => (
-                          <option key={it.id} value={it.id}>
-                            {isAr ? it.name_ar : it.name_en} ({it.sku})
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </div>
                     <div className="col-span-2">
                       <Label className="text-[11px]">{isAr ? 'الكمية' : 'Qty'}</Label>
@@ -611,7 +628,7 @@ export function PurchaseOrdersPage(): React.JSX.Element {
                 <Label htmlFor="po-notes">{isAr ? 'ملاحظات للمورد' : 'Notes'}</Label>
                 <Textarea id="po-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className="mt-1" />
               </div>
-            </div>
+            </DialogBody>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
                 {isAr ? 'إلغاء' : 'Cancel'}

@@ -184,7 +184,7 @@ export interface GridItemProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 export function GridItem({
-  colSpan = 12,
+  colSpan,
   smColSpan,
   mdColSpan,
   lgColSpan,
@@ -196,7 +196,7 @@ export function GridItem({
     <div
       className={cn(
         'min-w-0',
-        SPAN_MAP[colSpan],
+        colSpan !== undefined ? SPAN_MAP[colSpan] : undefined,
         smColSpan ? SM_SPAN_MAP[smColSpan] : undefined,
         mdColSpan ? MD_SPAN_MAP[mdColSpan] : undefined,
         lgColSpan ? LG_SPAN_MAP[lgColSpan] : undefined,

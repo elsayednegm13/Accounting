@@ -3,17 +3,26 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AccountingUiProvider, ErrorBoundary } from '@accounting/ui';
 import { PosAuthProvider, usePosAuth } from './context/PosAuthContext';
 import { setPosToken } from './lib/tenant';
-import { KdsPage } from './pages/KdsPage';
-import { LoginPage } from './pages/LoginPage';
-import { PosTerminalPage } from './pages/PosTerminalPage';
-import { ShiftPage } from './pages/ShiftPage';
+
+const KdsPage = React.lazy(() => import('./pages/KdsPage').then((m) => ({ default: m.KdsPage })));
+const LoginPage = React.lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+const PosTerminalPage = React.lazy(() => import('./pages/PosTerminalPage').then((m) => ({ default: m.PosTerminalPage })));
+const ShiftPage = React.lazy(() => import('./pages/ShiftPage').then((m) => ({ default: m.ShiftPage })));
+
+function RouteLoadingFallback(): React.JSX.Element {
+  return (
+    <div className="flex h-dvh items-center justify-center bg-surface-canvas text-sm text-ink-secondary">
+      جاري تحميل الشاشة...
+    </div>
+  );
+}
 
 function RequirePosAuth({ children }: { children: React.ReactNode }): React.JSX.Element {
   const { bootstrap, authStatus } = usePosAuth();
 
   if (authStatus === 'checking') {
     return (
-      <div className="flex h-screen items-center justify-center bg-surface-canvas text-sm text-ink-secondary">
+      <div className="flex h-dvh items-center justify-center bg-surface-canvas text-sm text-ink-secondary">
         جاري تحميل نظام نقاط البيع...
       </div>
     );
@@ -42,34 +51,36 @@ export function App(): React.JSX.Element {
       <AccountingUiProvider defaultDirection="rtl" defaultThemeMode="light">
         <PosAuthProvider>
           <BrowserRouter basename={routerBasename}>
-            <Routes>
-              <Route path="/login" element={<LoginPage />} />
-              <Route
-                path="/shift"
-                element={
-                  <RequirePosAuth>
-                    <ShiftPage />
-                  </RequirePosAuth>
-                }
-              />
-              <Route
-                path="/pos"
-                element={
-                  <RequirePosAuth>
-                    <PosTerminalPage />
-                  </RequirePosAuth>
-                }
-              />
-              <Route
-                path="/kds"
-                element={
-                  <RequirePosAuth>
-                    <KdsPage />
-                  </RequirePosAuth>
-                }
-              />
-              <Route path="*" element={<Navigate to="/shift" replace />} />
-            </Routes>
+            <React.Suspense fallback={<RouteLoadingFallback />}>
+              <Routes>
+                <Route path="/login" element={<LoginPage />} />
+                <Route
+                  path="/shift"
+                  element={
+                    <RequirePosAuth>
+                      <ShiftPage />
+                    </RequirePosAuth>
+                  }
+                />
+                <Route
+                  path="/pos"
+                  element={
+                    <RequirePosAuth>
+                      <PosTerminalPage />
+                    </RequirePosAuth>
+                  }
+                />
+                <Route
+                  path="/kds"
+                  element={
+                    <RequirePosAuth>
+                      <KdsPage />
+                    </RequirePosAuth>
+                  }
+                />
+                <Route path="*" element={<Navigate to="/shift" replace />} />
+              </Routes>
+            </React.Suspense>
           </BrowserRouter>
         </PosAuthProvider>
       </AccountingUiProvider>

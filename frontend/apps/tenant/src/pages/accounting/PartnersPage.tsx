@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { formatLocalIsoDate } from '@accounting/shared';
 import { ArrowDownLeft, ArrowUpRight, BookOpen, Handshake, Plus } from 'lucide-react';
 import {
   Badge,
@@ -22,6 +23,7 @@ import {
   SheetHeader,
   SheetTitle,
   Skeleton,
+  SmartCombobox,
   notify,
   useAccountingUi,
 } from '@accounting/ui';
@@ -39,6 +41,8 @@ export function PartnersPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const { bootstrap, hasPermission, isReadOnly } = useTenantAuth();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
   const locale = isAr ? 'ar-SA' : 'en-US';
   const currency = asGccCurrency(bootstrap?.tenant.currency);
   const canManage = hasPermission('accounting.partners.manage') && !isReadOnly;
@@ -60,7 +64,7 @@ export function PartnersPage(): React.JSX.Element {
   const [directionType, setDirectionType] = React.useState<'contribution' | 'withdrawal'>('contribution');
   const [treasuryId, setTreasuryId] = React.useState('');
   const [amount, setAmount] = React.useState('');
-  const [entryDate, setEntryDate] = React.useState(() => new Date().toISOString().slice(0, 10));
+  const [entryDate, setEntryDate] = React.useState(() => formatLocalIsoDate());
   const [description, setDescription] = React.useState('');
   const [recording, setRecording] = React.useState(false);
 
@@ -78,11 +82,11 @@ export function PartnersPage(): React.JSX.Element {
       setPartners(pRes.partners);
       setTreasuries(tRes.treasuries);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل الشركاء' : 'Failed to load partners');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل الشركاء' : 'Failed to load partners');
     } finally {
       setLoading(false);
     }
-  }, [isAr]);
+  }, []);
 
   React.useEffect(() => {
     void loadAll();
@@ -367,19 +371,19 @@ export function PartnersPage(): React.JSX.Element {
                 <Label htmlFor="pm-tr" required>
                   {isAr ? 'الخزينة / البنك' : 'Treasury / Bank Account'}
                 </Label>
-                <select
+                <SmartCombobox
                   id="pm-tr"
+                  clearable={false}
                   value={treasuryId}
-                  onChange={(e) => setTreasuryId(e.target.value)}
-                  className="h-10 rounded-brand border border-edge-strong bg-surface-card px-3 text-sm text-ink-primary"
-                  required
-                >
-                  {treasuries.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {isAr ? t.name_ar : t.name_en}
-                    </option>
-                  ))}
-                </select>
+                  options={treasuries.map((t) => ({
+                    value: t.id,
+                    label: isAr ? t.name_ar : t.name_en,
+                    sublabel: t.account?.code,
+                  }))}
+                  onChange={(val) => {
+                    if (val) setTreasuryId(val);
+                  }}
+                />
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">

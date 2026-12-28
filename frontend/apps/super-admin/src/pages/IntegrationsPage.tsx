@@ -57,6 +57,8 @@ function deliveryStatusLabel(status: EmailDeliveryLogRecord['status'], isAr: boo
 export function IntegrationsPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
   const locale = isAr ? 'ar' : 'en';
 
   const [loading, setLoading] = React.useState(true);
@@ -118,11 +120,11 @@ export function IntegrationsPage(): React.JSX.Element {
         resend_api_key: '',
       });
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل إعدادات التكاملات' : 'Failed to load integrations');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل إعدادات التكاملات' : 'Failed to load integrations');
     } finally {
       setLoading(false);
     }
-  }, [isAr]);
+  }, []);
 
   React.useEffect(() => {
     void loadAll();

@@ -20,6 +20,8 @@ import {
   Label,
   PageHeader,
   SectionCard,
+  StyledSelect,
+  SwitchCard,
   Tabs,
   TabsContent,
   TabsList,
@@ -60,6 +62,8 @@ export function ProfilePage(): React.JSX.Element {
   const { setAdminProfile } = useAuth();
   const { direction, setDirection, setThemeMode } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
   const locale = isAr ? 'ar' : 'en';
 
   const [profile, setProfile] = React.useState<SuperAdminProfile | null>(null);
@@ -109,11 +113,11 @@ export function ProfilePage(): React.JSX.Element {
       setAvatarPreview(p.avatar_url ?? null);
       setSessions(sessRes.sessions);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل الملف الشخصي' : 'Failed to load profile');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل الملف الشخصي' : 'Failed to load profile');
     } finally {
       setLoading(false);
     }
-  }, [isAr, setAdminProfile]);
+  }, [setAdminProfile]);
 
   React.useEffect(() => {
     void loadAll();
@@ -385,15 +389,14 @@ export function ProfilePage(): React.JSX.Element {
                   <Label htmlFor="sa-prof-locale">
                     {isAr ? 'اللغة المفضلة' : 'Preferred Language'}
                   </Label>
-                  <select
+                  <StyledSelect
                     id="sa-prof-locale"
                     value={prefLocale}
                     onChange={(e) => setPrefLocale(e.target.value as 'ar' | 'en')}
-                    className="flex h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-3 text-sm text-ink-primary"
                   >
                     <option value="ar">العربية</option>
                     <option value="en">English</option>
-                  </select>
+                  </StyledSelect>
                 </div>
               </div>
 
@@ -506,19 +509,15 @@ export function ProfilePage(): React.JSX.Element {
                 />
               </div>
 
-              <label className="flex items-center gap-2.5 rounded-xl border border-edge-subtle bg-surface-muted/40 px-3.5 py-2.5 text-xs text-ink-primary cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={revokeOthersOnChange}
-                  onChange={(e) => setRevokeOthersOnChange(e.target.checked)}
-                  className="h-4 w-4 rounded accent-brand-primary"
-                />
-                <span>
-                  {isAr
+              <SwitchCard
+                checked={revokeOthersOnChange}
+                onCheckedChange={setRevokeOthersOnChange}
+                title={
+                  isAr
                     ? 'تسجيل الخروج تلقائياً من جميع الأجهزة الأخرى بعد التغيير'
-                    : 'Automatically sign out of all other devices'}
-                </span>
-              </label>
+                    : 'Automatically sign out of all other devices'
+                }
+              />
 
               <div className="flex justify-end pt-2">
                 <Button type="submit" loading={savingPassword} data-testid="sa-password-submit-btn">

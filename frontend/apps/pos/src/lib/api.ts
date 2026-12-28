@@ -1,12 +1,7 @@
-import type { GccCurrency } from '@accounting/shared';
+import { asGccCurrency } from '@accounting/shared';
 import { getActivePosTenantSlug, getPosToken } from './tenant';
 
-const GCC_CURRENCY_SET = new Set<GccCurrency>(['SAR', 'AED', 'KWD', 'BHD', 'QAR', 'OMR', 'USD']);
-
-export function asGccCurrency(value?: string | null): GccCurrency {
-  const upper = (value ?? 'SAR').toUpperCase() as GccCurrency;
-  return GCC_CURRENCY_SET.has(upper) ? upper : 'SAR';
-}
+export { asGccCurrency };
 
 export const API_BASE_URL = (
   (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://127.0.0.1:8000'

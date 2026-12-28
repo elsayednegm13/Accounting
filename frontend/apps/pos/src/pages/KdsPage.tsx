@@ -53,6 +53,8 @@ export function KdsPage(): React.JSX.Element {
 
   const branchId = activeRegister?.branch_id ?? bootstrap?.user.default_branch_id ?? undefined;
 
+  const [wsConnected, setWsConnected] = React.useState(false);
+
   const loadTickets = React.useCallback(async () => {
     try {
       const res = await posApi.listKdsTickets({ branch_id: branchId, station: station === 'all' ? undefined : station });
@@ -66,15 +68,41 @@ export function KdsPage(): React.JSX.Element {
 
   React.useEffect(() => {
     void loadTickets();
+    if (wsConnected) {
+      return;
+    }
     const timer = window.setInterval(() => void loadTickets(), 10000);
     return () => window.clearInterval(timer);
-  }, [loadTickets]);
+  }, [loadTickets, wsConnected]);
 
-  // Subscribe to Laravel Reverb KDS channel for real-time updates
+  // Subscribe to Laravel Reverb KDS channel for real-time updates (disables fallback polling while connected)
   React.useEffect(() => {
     if (!bootstrap?.tenant.id || !branchId) return;
     const echo = createPosEchoClient();
     if (!echo) return;
+
+    const pusherConn = (echo as unknown as {
+      connector?: {
+        pusher?: {
+          connection?: {
+            state?: string;
+            bind?: (ev: string, cb: () => void) => void;
+            unbind?: (ev: string, cb: () => void) => void;
+          };
+        };
+      };
+    }).connector?.pusher?.connection;
+
+    const handleConnected = (): void => setWsConnected(true);
+    const handleDisconnected = (): void => setWsConnected(false);
+
+    if (pusherConn?.state === 'connected') {
+      setWsConnected(true);
+    }
+    pusherConn?.bind?.('connected', handleConnected);
+    pusherConn?.bind?.('disconnected', handleDisconnected);
+    pusherConn?.bind?.('unavailable', handleDisconnected);
+    pusherConn?.bind?.('failed', handleDisconnected);
 
     const channelName = `tenant.${bootstrap.tenant.id}.pos.kds.${branchId}`;
     const channel = echo.private(channelName);
@@ -91,6 +119,11 @@ export function KdsPage(): React.JSX.Element {
     });
 
     return () => {
+      pusherConn?.unbind?.('connected', handleConnected);
+      pusherConn?.unbind?.('disconnected', handleDisconnected);
+      pusherConn?.unbind?.('unavailable', handleDisconnected);
+      pusherConn?.unbind?.('failed', handleDisconnected);
+      setWsConnected(false);
       echo.leave(channelName);
       echo.disconnect();
     };

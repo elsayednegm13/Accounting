@@ -61,6 +61,8 @@ function stocktakeStatusLabel(status: StocktakeDto['status'], isAr: boolean): st
 export function StocktakesPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
   const locale = isAr ? 'ar' : 'en';
   const amountLocale = isAr ? 'ar-SA' : 'en-US';
   const { bootstrap, activeBranchFilter, lockedBranchId, hasPermission, isReadOnly } = useTenantAuth();
@@ -103,11 +105,11 @@ export function StocktakesPage(): React.JSX.Element {
         setBranchId(lockedBranchId ?? activeBranchFilter ?? '');
       }
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل جلسات الجرد' : 'Failed to load counts');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل جلسات الجرد' : 'Failed to load counts');
     } finally {
       setLoading(false);
     }
-  }, [activeBranchFilter, isAr, lockedBranchId]);
+  }, [activeBranchFilter, lockedBranchId]);
 
   React.useEffect(() => {
     void loadAll();

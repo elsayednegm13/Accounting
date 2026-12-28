@@ -97,7 +97,7 @@ export function DataTable<T>({
   emptyTitle = 'No records found',
   emptyDescription,
   onRowClick,
-  maxHeightClassName = 'max-h-[540px]',
+  maxHeightClassName,
   className,
 }: DataTableProps<T>): React.JSX.Element {
   const ui = useOptionalAccountingUi();
@@ -284,7 +284,7 @@ export function DataTable<T>({
         </div>
       )}
 
-      <div className={cn('overflow-auto', maxHeightClassName)}>
+      <div className={cn('overflow-x-auto', maxHeightClassName ? ['overflow-y-auto', maxHeightClassName] : undefined)}>
         <table className="w-full border-collapse text-sm">
           <thead className="sticky top-0 z-10 border-b border-slate-200/80 bg-slate-50/80 text-xs font-semibold text-ink-secondary backdrop-blur-xs dark:border-slate-800 dark:bg-slate-900/80">
             <tr>

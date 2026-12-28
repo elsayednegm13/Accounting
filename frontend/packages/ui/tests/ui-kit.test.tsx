@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  AppShell,
   BrandMark,
   Button,
   DataTable,
@@ -16,10 +17,9 @@ import {
   DocumentPreviewCard,
   ErrorBoundary,
   FinancialAmount,
-  FinancialAreaChart,
-  FinancialBarChart,
-  FinancialDonutChart,
   FormField,
+  Grid,
+  GridItem,
   KpiCard,
   SaudiRiyalSymbol,
   Select,
@@ -29,6 +29,7 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
+  SmartCombobox,
   SmartLineItemsGrid,
   SmartSelect,
   SmartStatButtons,
@@ -38,9 +39,15 @@ import {
   SwitchCard,
   ThemeProvider,
   useAccountingUi,
+  type SmartComboboxOption,
   type SmartLineItemRow,
   type SmartSelectOption,
 } from '../src/index';
+import {
+  FinancialAreaChart,
+  FinancialBarChart,
+  FinancialDonutChart,
+} from '../src/charts';
 
 beforeEach(() => {
   document.documentElement.dir = '';
@@ -596,5 +603,122 @@ describe('Phase 15 (v2.2) — SAMA Saudi Riyal SVG, Form Controls & DataTable Pa
 
     await user.selectOptions(screen.getByLabelText('Rows per page'), '50');
     expect(onPerPageChange).toHaveBeenCalledWith(50);
+  });
+
+  it('GridItem defaults to single grid column (no forced col-span-12) and respects explicit colSpan (P0-11)', () => {
+    render(
+      <Grid cols={1} lgCols={4}>
+        <GridItem data-testid="auto-item">Card A</GridItem>
+        <GridItem colSpan={6} data-testid="explicit-item">
+          Card B
+        </GridItem>
+      </Grid>
+    );
+
+    const autoItem = screen.getByTestId('auto-item');
+    expect(autoItem.className).not.toContain('col-span-12');
+
+    const explicitItem = screen.getByTestId('explicit-item');
+    expect(explicitItem.className).toContain('col-span-6');
+  });
+
+  it('KpiCard clamps long text values cleanly and omits empty footer container (P0-12 / P2-07)', () => {
+    const { container } = render(
+      <KpiCard
+        title="وضع النظام"
+        value="المنظومة الشاملة للمحاسبة ونقاط البيع"
+        valueType="text"
+      />
+    );
+
+    const valueEl = screen.getByText('المنظومة الشاملة للمحاسبة ونقاط البيع');
+    expect(valueEl.className).toContain('line-clamp-2');
+    expect(valueEl.className).toContain('break-words');
+    // Card has overflow-hidden protection and no empty mt-2 footer row
+    expect(container.firstElementChild?.className).toContain('overflow-hidden');
+    expect(container.querySelector('.mt-2.flex.flex-wrap')).toBeNull();
+  });
+
+  it('SmartCombobox supports local filtering, async debounced search, keyboard navigation, clear, and quick create', async () => {
+    const user = userEvent.setup();
+    const initialOptions: SmartComboboxOption[] = [
+      { value: 'c1', label: 'شركة النخبة', sublabel: 'CUST-01', badge: 'نشط' },
+      { value: 'c2', label: 'مؤسسة الرواد', sublabel: 'CUST-02' },
+    ];
+    const asyncSearch = vi.fn(async (q: string): Promise<SmartComboboxOption[]> => {
+      if (q.includes('الأفق')) {
+        return [{ value: 'c3', label: 'شركة الأفق السحابية', sublabel: 'CUST-03' }];
+      }
+      return [];
+    });
+    const onQuickCreate = vi.fn();
+
+    function ComboboxHarness(): React.JSX.Element {
+      const [val, setVal] = React.useState<string | null>(null);
+      return (
+        <SmartCombobox
+          aria-label="اختيار العميل الذكي"
+          options={initialOptions}
+          value={val}
+          onChange={setVal}
+          onSearch={asyncSearch}
+          onQuickCreate={onQuickCreate}
+          debounceMs={20}
+          clearable
+        />
+      );
+    }
+
+    render(<ComboboxHarness />);
+
+    const combobox = screen.getByRole('combobox', { name: 'اختيار العميل الذكي' });
+    await user.click(combobox);
+
+    // Keyboard navigate (index 0 -> ArrowDown -> index 1) & select via Enter
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(combobox).toHaveValue('مؤسسة الرواد');
+
+    // Clear selection
+    await user.click(screen.getByRole('button', { name: /مسح الاختيار|Clear/ }));
+    expect(combobox).toHaveValue('');
+
+    // Async debounced search directly in combobox
+    await user.type(combobox, 'الأفق');
+    const asyncOption = await screen.findByRole('option', { name: /شركة الأفق السحابية/ });
+    expect(asyncSearch).toHaveBeenCalled();
+    await user.click(asyncOption);
+    expect(combobox).toHaveValue('شركة الأفق السحابية');
+
+    // Quick create when no results match
+    await user.click(screen.getByRole('button', { name: /مسح الاختيار|Clear/ }));
+    await user.type(combobox, 'عميل جديد');
+    const createBtn = await screen.findByRole('option', { name: /عميل جديد/ });
+    await user.click(createBtn);
+    expect(onQuickCreate).toHaveBeenCalledWith('عميل جديد');
+  });
+
+  it('AppShell renders mobile navigation drawer trigger and avoids nested <nav> elements (P0-13)', async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <ThemeProvider defaultDirection="rtl" defaultThemeMode="light" disableToaster>
+        <AppShell
+          sidebarHeader={<span>شعار المنصة</span>}
+          sidebar={<div><a href="/dashboard">لوحة التحكم</a></div>}
+          topbar={<span>الشريط العلوي</span>}
+        >
+          <div>المحتوى</div>
+        </AppShell>
+      </ThemeProvider>
+    );
+
+    // No nested <nav> inside <nav>
+    expect(container.querySelector('nav nav')).toBeNull();
+
+    // Open mobile navigation drawer
+    const trigger = screen.getByTestId('mobile-menu-trigger');
+    await user.click(trigger);
+
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('لوحة التحكم')).toBeInTheDocument();
   });
 });

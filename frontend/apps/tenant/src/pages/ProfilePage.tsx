@@ -21,6 +21,8 @@ import {
   Label,
   PageHeader,
   SectionCard,
+  StyledSelect,
+  SwitchCard,
   Tabs,
   TabsContent,
   TabsList,
@@ -61,6 +63,8 @@ export function ProfilePage(): React.JSX.Element {
   const { direction, setDirection, setThemeMode } = useAccountingUi();
   const { avatarObjectUrl, refreshBootstrap } = useTenantAuth();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
   const locale = isAr ? 'ar' : 'en';
 
   const [profile, setProfile] = React.useState<TenantUserProfileDto | null>(null);
@@ -112,11 +116,11 @@ export function ProfilePage(): React.JSX.Element {
       setThemePref((p.theme_preference as ThemeMode) || 'system');
       setSessions(sessRes.sessions);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل الملف الشخصي' : 'Failed to load profile');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل الملف الشخصي' : 'Failed to load profile');
     } finally {
       setLoading(false);
     }
-  }, [isAr]);
+  }, []);
 
   React.useEffect(() => {
     void loadAll();
@@ -377,15 +381,14 @@ export function ProfilePage(): React.JSX.Element {
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="tp-locale">{isAr ? 'اللغة المفضلة' : 'Preferred Language'}</Label>
-                  <select
+                  <StyledSelect
                     id="tp-locale"
                     value={prefLocale}
                     onChange={(e) => setPrefLocale(e.target.value as 'ar' | 'en')}
-                    className="flex h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-3 text-sm text-ink-primary"
                   >
                     <option value="ar">العربية</option>
                     <option value="en">English</option>
-                  </select>
+                  </StyledSelect>
                 </div>
               </div>
 
@@ -464,15 +467,15 @@ export function ProfilePage(): React.JSX.Element {
                 <Input id="tp-pw-confirm" type="password" dir="ltr" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required />
               </div>
 
-              <label className="flex items-center gap-2.5 rounded-xl border border-edge-subtle bg-surface-muted/40 px-3.5 py-2.5 text-xs text-ink-primary cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={revokeOthersOnChange}
-                  onChange={(e) => setRevokeOthersOnChange(e.target.checked)}
-                  className="h-4 w-4 rounded accent-brand-primary"
-                />
-                <span>{isAr ? 'تسجيل الخروج من جميع الأجهزة الأخرى بعد التغيير' : 'Sign out of all other devices after changing password'}</span>
-              </label>
+              <SwitchCard
+                checked={revokeOthersOnChange}
+                onCheckedChange={setRevokeOthersOnChange}
+                title={
+                  isAr
+                    ? 'تسجيل الخروج من جميع الأجهزة الأخرى بعد التغيير'
+                    : 'Sign out of all other devices after changing password'
+                }
+              />
 
               <div className="flex justify-end pt-2">
                 <Button type="submit" loading={savingPassword} data-testid="tenant-password-submit-btn">

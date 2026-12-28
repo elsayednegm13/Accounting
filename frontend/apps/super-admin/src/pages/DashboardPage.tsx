@@ -13,8 +13,6 @@ import {
   Button,
   DataTable,
   FinancialAmount,
-  FinancialAreaChart,
-  FinancialDonutChart,
   Grid,
   GridItem,
   KpiCard,
@@ -24,6 +22,7 @@ import {
   useAccountingUi,
   type DataTableColumn,
 } from '@accounting/ui';
+import { FinancialAreaChart, FinancialDonutChart } from '@accounting/ui/charts';
 import {
   asGccCurrency,
   superAdminApi,
@@ -57,6 +56,8 @@ function translateTicketStatus(status: string, isAr: boolean): string {
 export function DashboardPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
   const locale = isAr ? 'ar-SA' : 'en-US';
 
   const [data, setData] = React.useState<DashboardResponse | null>(null);
@@ -68,11 +69,11 @@ export function DashboardPage(): React.JSX.Element {
       const res = await superAdminApi.dashboard();
       setData(res);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل لوحة المؤشرات' : 'Failed to load dashboard');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل لوحة المؤشرات' : 'Failed to load dashboard');
     } finally {
       setLoading(false);
     }
-  }, [isAr]);
+  }, []);
 
   React.useEffect(() => {
     void load();

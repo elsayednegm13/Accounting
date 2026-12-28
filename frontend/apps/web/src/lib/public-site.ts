@@ -598,11 +598,7 @@ export function getTenantBaseDomain(): string {
   );
 }
 
-export function asGccCurrency(value?: string | null): GccCurrency {
-  const upper = (value ?? 'SAR').toUpperCase();
-  const valid: GccCurrency[] = ['SAR', 'AED', 'KWD', 'BHD', 'QAR', 'OMR', 'USD'];
-  return valid.includes(upper as GccCurrency) ? (upper as GccCurrency) : 'SAR';
-}
+export { asGccCurrency } from '@accounting/shared';
 
 export function calculateSubscriptionPricing(
   subtotalInput: string | number,

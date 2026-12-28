@@ -115,7 +115,8 @@ export function createQueryCache(config: CreateQueryCacheOptions = {}): QueryCac
   const maxEntries = config.maxEntries ?? 250;
 
   const entries = new Map<string, QueryCacheEntry>();
-  const inFlight = new Map<string, Promise<unknown>>();
+  const inFlight = new Map<string, { promise: Promise<unknown>; gen: number }>();
+  let generation = 0;
 
   const pruneExpired = (): void => {
     const now = Date.now();
@@ -155,10 +156,11 @@ export function createQueryCache(config: CreateQueryCacheOptions = {}): QueryCac
     }
 
     const pending = inFlight.get(key);
-    if (pending && !bypassCache) {
-      return pending as Promise<T>;
+    if (pending && pending.gen === generation && !bypassCache) {
+      return pending.promise as Promise<T>;
     }
 
+    const requestGen = generation;
     let rawPromise: Promise<T>;
     try {
       rawPromise = Promise.resolve(fetcher());
@@ -168,7 +170,7 @@ export function createQueryCache(config: CreateQueryCacheOptions = {}): QueryCac
 
     const promise = rawPromise
       .then((result) => {
-        if (ttlMs > 0) {
+        if (ttlMs > 0 && requestGen === generation) {
           pruneExpired();
           entries.set(key, {
             value: result,
@@ -179,17 +181,18 @@ export function createQueryCache(config: CreateQueryCacheOptions = {}): QueryCac
         return result;
       })
       .finally(() => {
-        if (inFlight.get(key) === promise) {
+        if (inFlight.get(key)?.promise === promise) {
           inFlight.delete(key);
         }
       });
 
-    inFlight.set(key, promise);
+    inFlight.set(key, { promise, gen: requestGen });
     return promise;
   };
 
   const invalidate = (scopeOrPrefix?: string): void => {
     if (!scopeOrPrefix) {
+      generation += 1;
       entries.clear();
       return;
     }
@@ -212,8 +215,8 @@ export function createQueryCache(config: CreateQueryCacheOptions = {}): QueryCac
   };
 
   const clear = (): void => {
+    generation += 1;
     entries.clear();
-    inFlight.clear();
   };
 
   return {

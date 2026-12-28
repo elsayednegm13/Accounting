@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { formatLocalIsoDate } from '@accounting/shared';
 import { ArrowLeftRight, Landmark, Plus, Wallet } from 'lucide-react';
 import {
   Badge,
@@ -16,6 +17,8 @@ import {
   Input,
   Label,
   PageHeader,
+  SmartCombobox,
+  StyledSelect,
   notify,
   useAccountingUi,
   type DataTableColumn,
@@ -27,6 +30,8 @@ export function TreasuryPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const { bootstrap, hasPermission, isReadOnly } = useTenantAuth();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
   const locale = isAr ? 'ar-SA' : 'en-US';
   const currency = asGccCurrency(bootstrap?.tenant.currency);
   const canManage = hasPermission('accounting.treasury.manage') && !isReadOnly;
@@ -49,7 +54,7 @@ export function TreasuryPage(): React.JSX.Element {
   const [fromId, setFromId] = React.useState('');
   const [toId, setToId] = React.useState('');
   const [amount, setAmount] = React.useState('');
-  const [transferDate, setTransferDate] = React.useState(() => new Date().toISOString().slice(0, 10));
+  const [transferDate, setTransferDate] = React.useState(() => formatLocalIsoDate());
   const [transferDesc, setTransferDesc] = React.useState('');
   const [transferring, setTransferring] = React.useState(false);
 
@@ -59,11 +64,11 @@ export function TreasuryPage(): React.JSX.Element {
       const res = await tenantApi.listTreasuries();
       setTreasuries(res.treasuries);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل الخزائن' : 'Load failed');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل الخزائن' : 'Load failed');
     } finally {
       setLoading(false);
     }
-  }, [isAr]);
+  }, []);
 
   React.useEffect(() => {
     void loadTreasuries();
@@ -267,16 +272,15 @@ export function TreasuryPage(): React.JSX.Element {
             <DialogBody className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5 sm:col-span-2">
                 <Label htmlFor="tr-type">{isAr ? 'النوع' : 'Account Type'}</Label>
-                <select
+                <StyledSelect
                   id="tr-type"
                   value={type}
                   onChange={(e) => setType(e.target.value as 'cash' | 'bank' | 'mada_wallet')}
-                  className="h-10 rounded-brand border border-edge-strong bg-surface-card px-3 text-sm text-ink-primary"
                 >
                   <option value="cash">{isAr ? 'صندوق / خزينة نقدية' : 'Cash Safe'}</option>
                   <option value="bank">{isAr ? 'حساب بنكي' : 'Bank Account'}</option>
                   <option value="mada_wallet">{isAr ? 'محفظة / تسوية مدى' : 'Mada / Digital Wallet'}</option>
-                </select>
+                </StyledSelect>
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="tr-ar" required>
@@ -339,37 +343,37 @@ export function TreasuryPage(): React.JSX.Element {
                 <Label htmlFor="xf-from" required>
                   {isAr ? 'من حساب (المصدر)' : 'From Account'}
                 </Label>
-                <select
+                <SmartCombobox
                   id="xf-from"
+                  clearable={false}
                   value={fromId}
-                  onChange={(e) => setFromId(e.target.value)}
-                  className="h-10 rounded-brand border border-edge-strong bg-surface-card px-3 text-sm text-ink-primary"
-                  required
-                >
-                  {treasuries.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {isAr ? t.name_ar : t.name_en} ({t.balance})
-                    </option>
-                  ))}
-                </select>
+                  options={treasuries.map((t) => ({
+                    value: t.id,
+                    label: isAr ? t.name_ar : t.name_en,
+                    badge: t.balance,
+                  }))}
+                  onChange={(val) => {
+                    if (val) setFromId(val);
+                  }}
+                />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="xf-to" required>
                   {isAr ? 'إلى حساب (الوجهة)' : 'To Account'}
                 </Label>
-                <select
+                <SmartCombobox
                   id="xf-to"
+                  clearable={false}
                   value={toId}
-                  onChange={(e) => setToId(e.target.value)}
-                  className="h-10 rounded-brand border border-edge-strong bg-surface-card px-3 text-sm text-ink-primary"
-                  required
-                >
-                  {treasuries.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {isAr ? t.name_ar : t.name_en} ({t.balance})
-                    </option>
-                  ))}
-                </select>
+                  options={treasuries.map((t) => ({
+                    value: t.id,
+                    label: isAr ? t.name_ar : t.name_en,
+                    badge: t.balance,
+                  }))}
+                  onChange={(val) => {
+                    if (val) setToId(val);
+                  }}
+                />
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">

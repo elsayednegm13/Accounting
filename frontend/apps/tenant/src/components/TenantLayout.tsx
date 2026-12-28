@@ -463,24 +463,32 @@ export function TenantLayout(): React.JSX.Element {
     </div>
   );
 
-  const sidebar = (
-    <div className="flex flex-col gap-5">
+  const renderSidebar = ({ isCollapsed }: { isCollapsed: boolean }): React.ReactNode => (
+    <div className={cn('flex flex-col', isCollapsed ? 'gap-3' : 'gap-5')}>
       {groupedNav.map((group) => (
         <div key={group.id} className="flex flex-col gap-1">
-          <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 text-start">
-            {isAr ? group.labelAr : group.labelEn}
-          </p>
+          {!isCollapsed ? (
+            <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 text-start">
+              {isAr ? group.labelAr : group.labelEn}
+            </p>
+          ) : (
+            <div className="mx-auto my-1 h-px w-6 bg-white/10" aria-hidden="true" />
+          )}
           <ul className="flex flex-col gap-0.5">
             {group.items.map((item) => {
               const Icon = item.icon;
+              const label = isAr ? item.labelAr : item.labelEn;
               return (
                 <li key={item.to}>
                   <NavLink
                     to={item.to}
                     end={item.end}
+                    title={isCollapsed ? label : undefined}
+                    aria-label={label}
                     className={({ isActive }) =>
                       cn(
-                        'relative flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium transition-all duration-150',
+                        'relative flex items-center rounded-xl py-2 text-[13px] font-medium transition-all duration-150',
+                        isCollapsed ? 'justify-center px-2' : 'gap-2.5 px-3',
                         isActive
                           ? 'bg-emerald-500/15 text-emerald-300 font-semibold ring-1 ring-emerald-400/25 shadow-sm'
                           : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
@@ -489,7 +497,7 @@ export function TenantLayout(): React.JSX.Element {
                   >
                     {({ isActive }) => (
                       <>
-                        {isActive && (
+                        {isActive && !isCollapsed && (
                           <span
                             aria-hidden="true"
                             className="absolute inset-y-1.5 start-0 w-1 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]"
@@ -501,7 +509,7 @@ export function TenantLayout(): React.JSX.Element {
                             isActive ? 'text-emerald-300' : 'text-slate-400'
                           )}
                         />
-                        <span className="truncate">{isAr ? item.labelAr : item.labelEn}</span>
+                        {!isCollapsed && <span className="truncate">{label}</span>}
                       </>
                     )}
                   </NavLink>
@@ -514,12 +522,17 @@ export function TenantLayout(): React.JSX.Element {
     </div>
   );
 
-  const sidebarFooter = (
+  const renderSidebarFooter = ({ isCollapsed }: { isCollapsed: boolean }): React.ReactNode => (
     <div className="flex flex-col gap-2">
       <button
         type="button"
         onClick={() => navigate('/profile')}
-        className="flex items-center gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-2.5 py-2 text-start transition-colors hover:bg-white/[0.09] cursor-pointer"
+        title={isCollapsed ? bootstrap?.user.name ?? '' : undefined}
+        aria-label={isAr ? 'الملف الشخصي' : 'Profile'}
+        className={cn(
+          'flex items-center rounded-xl border border-white/[0.08] bg-white/[0.04] transition-colors hover:bg-white/[0.09] cursor-pointer',
+          isCollapsed ? 'justify-center p-1.5' : 'gap-2.5 px-2.5 py-2 text-start'
+        )}
       >
         {avatarObjectUrl ? (
           <img
@@ -535,20 +548,27 @@ export function TenantLayout(): React.JSX.Element {
             {userInitial}
           </div>
         )}
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-xs font-semibold text-white">{bootstrap?.user.name}</p>
-          <p className="truncate text-[11px] text-slate-400" dir="ltr">
-            {bootstrap?.user.email}
-          </p>
-        </div>
+        {!isCollapsed && (
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-semibold text-white">{bootstrap?.user.name}</p>
+            <p className="truncate text-[11px] text-slate-400" dir="ltr">
+              {bootstrap?.user.email}
+            </p>
+          </div>
+        )}
       </button>
       <button
         type="button"
         onClick={handleLogout}
-        className="inline-flex h-8 w-full items-center justify-start gap-2 rounded-lg px-2.5 text-xs font-medium text-rose-300 transition-colors hover:bg-rose-500/15 hover:text-rose-200 cursor-pointer"
+        title={isCollapsed ? (isAr ? 'تسجيل الخروج' : 'Sign Out') : undefined}
+        aria-label={isAr ? 'تسجيل الخروج' : 'Sign Out'}
+        className={cn(
+          'inline-flex h-8 w-full items-center rounded-lg text-xs font-medium text-rose-300 transition-colors hover:bg-rose-500/15 hover:text-rose-200 cursor-pointer',
+          isCollapsed ? 'justify-center px-0' : 'justify-start gap-2 px-2.5'
+        )}
       >
-        <LogOut className="h-3.5 w-3.5" />
-        <span>{isAr ? 'تسجيل الخروج' : 'Sign Out'}</span>
+        <LogOut className="h-3.5 w-3.5 shrink-0" />
+        {!isCollapsed && <span>{isAr ? 'تسجيل الخروج' : 'Sign Out'}</span>}
       </button>
     </div>
   );
@@ -769,9 +789,9 @@ export function TenantLayout(): React.JSX.Element {
 
   return (
     <AppShell
-      sidebar={sidebar}
+      sidebar={renderSidebar}
       sidebarHeader={sidebarHeader}
-      sidebarFooter={sidebarFooter}
+      sidebarFooter={renderSidebarFooter}
       topbar={topbar}
     >
       {isReadOnly && (

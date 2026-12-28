@@ -1,18 +1,6 @@
-const RESERVED_SUBDOMAINS = new Set([
-  'www',
-  'api',
-  'superadmin',
-  'admin',
-  'pos',
-  'app',
-  'mail',
-  'support',
-  'billing',
-  'cdn',
-  'ws',
-  'status',
-  'static',
-]);
+import { RESERVED_SUBDOMAINS as SHARED_RESERVED_SUBDOMAINS } from '@accounting/shared';
+
+const RESERVED_SUBDOMAINS = new Set<string>(SHARED_RESERVED_SUBDOMAINS);
 
 export const TENANT_TOKEN_KEY = 'tenant_auth_token';
 export const TENANT_SLUG_STORAGE_KEY = 'tenant_active_slug';

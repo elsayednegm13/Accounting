@@ -1,7 +1,9 @@
 import * as React from 'react';
-import { ArrowRightLeft, CalendarDays, Download, Eye, FileCheck2, Plus, UserRound } from 'lucide-react';
+import {
+  ArrowRightLeft, CalendarDays, Download, Eye, FileCheck2, Plus, UserRound } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import {
+  formatLocalIsoDate,
   formatHumanDate,
   GCC_TAX_PRESETS,
   getQuoteStatusLabel,
@@ -54,6 +56,8 @@ export function QuotesPage(): React.JSX.Element {
   const navigate = useNavigate();
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
   const appLocale = normalizeAppLocale(direction);
   const locale = isAr ? 'ar-SA' : 'en-US';
   const { bootstrap, hasPermission, isReadOnly } = useTenantAuth();
@@ -68,7 +72,7 @@ export function QuotesPage(): React.JSX.Element {
   // Create Dialog
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [contactId, setContactId] = React.useState<string | null>(null);
-  const [issueDate, setIssueDate] = React.useState(() => new Date().toISOString().slice(0, 10));
+  const [issueDate, setIssueDate] = React.useState(() => formatLocalIsoDate());
   const [expiryDate, setExpiryDate] = React.useState('');
   const [notesAr, setNotesAr] = React.useState('');
   const [rows, setRows] = React.useState<SmartLineItemRow[]>([createEmptyLineItem('VAT_15')]);
@@ -90,11 +94,11 @@ export function QuotesPage(): React.JSX.Element {
       setContacts(cRes.contacts);
       setItems(iRes.items);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل عروض الأسعار' : 'Failed to load quotes');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل عروض الأسعار' : 'Failed to load quotes');
     } finally {
       setLoading(false);
     }
-  }, [isAr]);
+  }, []);
 
   React.useEffect(() => {
     void loadData();

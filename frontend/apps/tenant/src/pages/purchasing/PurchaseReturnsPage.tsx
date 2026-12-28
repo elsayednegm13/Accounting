@@ -1,12 +1,14 @@
 import * as React from 'react';
-import { useSearchParams } from 'react-router-dom';
+import {
+  useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Plus, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
-import { calculateDocumentTotals, formatHumanDate } from '@accounting/shared';
+import { calculateDocumentTotals, formatHumanDate, formatLocalIsoDate } from '@accounting/shared';
 import {
   Badge,
   Button,
   DataTable,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -29,6 +31,8 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
+  SmartCombobox,
+  StyledSelect,
   Textarea,
   notify,
   useAccountingUi,
@@ -62,6 +66,8 @@ interface ReturnLineDraft {
 export function PurchaseReturnsPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
   const locale = isAr ? 'ar-SA' : 'en-US';
   const [searchParams] = useSearchParams();
   const preselectedBillId = searchParams.get('bill_id') ?? '';
@@ -84,7 +90,7 @@ export function PurchaseReturnsPage(): React.JSX.Element {
   const [supplierId, setSupplierId] = React.useState('');
   const [settlementMode, setSettlementMode] = React.useState<'payable_credit' | 'treasury_refund'>('payable_credit');
   const [treasuryId, setTreasuryId] = React.useState('');
-  const [returnDate, setReturnDate] = React.useState(() => new Date().toISOString().slice(0, 10));
+  const [returnDate, setReturnDate] = React.useState(() => formatLocalIsoDate());
   const [reason, setReason] = React.useState('');
   const [lines, setLines] = React.useState<ReturnLineDraft[]>([
     { uid: 'r1', purchase_bill_line_id: '', item_id: '', batch_id: '', description: '', quantity: '1', unit_cost: '0', tax_rate: '15', current_avg_cost: '0' },
@@ -115,11 +121,11 @@ export function PurchaseReturnsPage(): React.JSX.Element {
       if (mainBranch) setBranchId((prev) => prev || mainBranch.id);
       if (trRes.treasuries[0]) setTreasuryId((prev) => prev || trRes.treasuries[0]!.id);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل مرتجعات المشتريات' : 'Failed to load returns');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل مرتجعات المشتريات' : 'Failed to load returns');
     } finally {
       setLoading(false);
     }
-  }, [isAr]);
+  }, []);
 
   React.useEffect(() => {
     void loadAll();
@@ -349,63 +355,70 @@ export function PurchaseReturnsPage(): React.JSX.Element {
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={(e) => void handleSubmit(e)} className="flex min-h-0 flex-1 flex-col">
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+            <DialogBody className="space-y-4">
               <Grid cols={12} gap="sm">
                 <GridItem colSpan={12} smColSpan={6}>
                   <Label>{isAr ? 'فاتورة المشتريات المرجعية (اختياري)' : 'Reference Purchase Bill (Optional)'}</Label>
-                  <select
+                  <SmartCombobox
+                    className="mt-1"
+                    placeholder={isAr ? 'مرتجع مستقل بدون ربط بفاتورة' : 'Standalone Return'}
                     value={linkedBillId}
-                    onChange={(e) => void hydrateFromBill(e.target.value)}
-                    className="mt-1 flex h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
-                  >
-                    <option value="">{isAr ? 'مرتجع مستقل بدون ربط بفاتورة' : 'Standalone Return'}</option>
-                    {bills.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.bill_number} — {isAr ? b.contact?.name_ar : b.contact?.name_en}
-                      </option>
-                    ))}
-                  </select>
+                    options={bills.map((b) => ({
+                      value: b.id,
+                      label: `${b.bill_number} — ${isAr ? (b.contact?.name_ar ?? '') : (b.contact?.name_en ?? '')}`,
+                      badge: b.total,
+                    }))}
+                    onChange={(val) => void hydrateFromBill(val)}
+                  />
                 </GridItem>
                 <GridItem colSpan={12} smColSpan={6}>
                   <Label required>{isAr ? 'طريقة التسوية مع المورد' : 'Settlement Mode'}</Label>
-                  <select
+                  <StyledSelect
+                    wrapperClassName="mt-1"
                     value={settlementMode}
                     onChange={(e) => setSettlementMode(e.target.value as 'payable_credit' | 'treasury_refund')}
-                    className="mt-1 flex h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
                   >
                     <option value="payable_credit">{isAr ? 'خصم من ذمم المورد' : 'Credit Supplier Payable'}</option>
                     <option value="treasury_refund">{isAr ? 'استرداد نقدي/بنكي للخزينة' : 'Cash / Bank Refund'}</option>
-                  </select>
+                  </StyledSelect>
                 </GridItem>
               </Grid>
 
               <Grid cols={12} gap="sm">
                 <GridItem colSpan={12} smColSpan={4}>
                   <Label required>{isAr ? 'المورد' : 'Supplier'}</Label>
-                  <select
-                    required
+                  <SmartCombobox
+                    className="mt-1"
+                    placeholder={isAr ? 'اختر المورد...' : 'Select supplier...'}
                     value={supplierId}
-                    onChange={(e) => setSupplierId(e.target.value)}
-                    className="mt-1 flex h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
-                  >
-                    <option value="">{isAr ? 'اختر المورد...' : 'Select supplier...'}</option>
-                    {suppliers.map((s) => (
-                      <option key={s.id} value={s.id}>{isAr ? s.name_ar : s.name_en}</option>
-                    ))}
-                  </select>
+                    options={suppliers.map((s) => ({
+                      value: s.id,
+                      label: isAr ? s.name_ar : s.name_en,
+                      sublabel: s.vat_number ?? s.code,
+                    }))}
+                    onSearch={async (q) => {
+                      const res = await tenantApi.listContacts({ type: 'supplier', search: q, per_page: 25 });
+                      return res.contacts.map((s) => ({
+                        value: s.id,
+                        label: isAr ? s.name_ar : s.name_en,
+                        sublabel: s.vat_number ?? s.code,
+                      }));
+                    }}
+                    onChange={(val) => setSupplierId(val)}
+                  />
                 </GridItem>
                 <GridItem colSpan={12} smColSpan={4}>
                   <Label required>{isAr ? 'الفرع' : 'Branch'}</Label>
-                  <select
+                  <StyledSelect
+                    wrapperClassName="mt-1"
                     required
                     value={branchId}
                     onChange={(e) => setBranchId(e.target.value)}
-                    className="mt-1 flex h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
                   >
                     {branches.map((b) => (
                       <option key={b.id} value={b.id}>{isAr ? b.name_ar : b.name_en}</option>
                     ))}
-                  </select>
+                  </StyledSelect>
                 </GridItem>
                 <GridItem colSpan={12} smColSpan={4}>
                   <Label required>{isAr ? 'تاريخ المرتجع' : 'Return Date'}</Label>
@@ -416,15 +429,19 @@ export function PurchaseReturnsPage(): React.JSX.Element {
               {settlementMode === 'treasury_refund' && (
                 <div>
                   <Label required>{isAr ? 'الخزينة / البنك المستلم للاسترداد' : 'Refund Treasury Account'}</Label>
-                  <select
+                  <SmartCombobox
+                    className="mt-1"
+                    clearable={false}
                     value={treasuryId}
-                    onChange={(e) => setTreasuryId(e.target.value)}
-                    className="mt-1 flex h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
-                  >
-                    {treasuries.map((t) => (
-                      <option key={t.id} value={t.id}>{isAr ? t.name_ar : t.name_en}</option>
-                    ))}
-                  </select>
+                    options={treasuries.map((t) => ({
+                      value: t.id,
+                      label: isAr ? t.name_ar : t.name_en,
+                      sublabel: t.account?.code,
+                    }))}
+                    onChange={(val) => {
+                      if (val) setTreasuryId(val);
+                    }}
+                  />
                 </div>
               )}
 
@@ -451,16 +468,32 @@ export function PurchaseReturnsPage(): React.JSX.Element {
                   <div key={line.uid} className="grid grid-cols-12 items-end gap-2">
                     <div className="col-span-5">
                       <Label className="text-[11px]">{isAr ? 'المنتج' : 'Product'}</Label>
-                      <select
+                      <SmartCombobox
+                        size="sm"
+                        className="mt-1"
+                        placeholder={isAr ? 'اختر منتجاً...' : 'Select product...'}
                         value={line.item_id}
-                        onChange={(e) => {
-                          const picked = items.find((i) => i.id === e.target.value);
+                        options={items.map((it) => ({
+                          value: it.id,
+                          label: isAr ? it.name_ar : it.name_en,
+                          sublabel: it.sku,
+                        }))}
+                        onSearch={async (q) => {
+                          const res = await tenantApi.listItems({ search: q, per_page: 25 });
+                          return res.items.map((it) => ({
+                            value: it.id,
+                            label: isAr ? it.name_ar : it.name_en,
+                            sublabel: it.sku,
+                          }));
+                        }}
+                        onChange={(val) => {
+                          const picked = items.find((i) => i.id === val);
                           setLines((prev) =>
                             prev.map((row, i) =>
                               i === idx
                                 ? {
                                     ...row,
-                                    item_id: e.target.value,
+                                    item_id: val,
                                     description: picked ? (isAr ? picked.name_ar : picked.name_en) : row.description,
                                     unit_cost: picked ? String(Number(picked.cost_price)) : row.unit_cost,
                                     current_avg_cost: picked ? String(Number(picked.cost_price)) : '0',
@@ -469,13 +502,7 @@ export function PurchaseReturnsPage(): React.JSX.Element {
                             )
                           );
                         }}
-                        className="mt-1 flex h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2 text-xs text-ink-primary"
-                      >
-                        <option value="">{isAr ? 'اختر منتجاً...' : 'Select product...'}</option>
-                        {items.map((it) => (
-                          <option key={it.id} value={it.id}>{isAr ? it.name_ar : it.name_en} ({it.sku})</option>
-                        ))}
-                      </select>
+                      />
                     </div>
                     <div className="col-span-2">
                       <Label className="text-[11px]">{isAr ? 'الكمية' : 'Qty'}</Label>
@@ -518,7 +545,7 @@ export function PurchaseReturnsPage(): React.JSX.Element {
                 <Label>{isAr ? 'سبب الإرجاع' : 'Return Reason'}</Label>
                 <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} className="mt-1" placeholder={isAr ? 'مثال: بضاعة تالفة أو غير مطابقة للمواصفات' : 'e.g., Damaged or non-conforming goods'} />
               </div>
-            </div>
+            </DialogBody>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
                 {isAr ? 'إلغاء' : 'Cancel'}

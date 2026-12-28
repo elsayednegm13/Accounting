@@ -13,6 +13,7 @@ import {
   FinancialAmount,
   Input,
   Label,
+  StyledSelect,
   useAccountingUi,
 } from '@accounting/ui';
 import { asGccCurrency, type PosOrderPaymentPayload } from '../lib/api';
@@ -176,7 +177,9 @@ export function CheckoutModal({
             <Label>{isAr ? 'وسائل الدفع' : 'Payment Lines'}</Label>
             {lines.map((line, idx) => (
               <div key={line.uid} className="grid grid-cols-12 items-center gap-2">
-                <select
+                <StyledSelect
+                  size="sm"
+                  wrapperClassName="col-span-5"
                   aria-label={`Payment method ${idx + 1}`}
                   value={line.method}
                   onChange={(e) =>
@@ -186,12 +189,12 @@ export function CheckoutModal({
                       )
                     )
                   }
-                  className="col-span-5 h-10 rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
+                  className="h-10 text-sm"
                 >
                   <option value="cash">{isAr ? 'نقدي' : 'Cash'}</option>
                   <option value="mada">{isAr ? 'بطاقة مدى' : 'Mada'}</option>
                   <option value="card">{isAr ? 'بطاقة ائتمانية' : 'Credit Card'}</option>
-                </select>
+                </StyledSelect>
                 <Input
                   type="number"
                   step="0.01"

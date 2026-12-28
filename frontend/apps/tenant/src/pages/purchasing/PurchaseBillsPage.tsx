@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { useNavigate } from 'react-router-dom';
+import {
+  useNavigate } from 'react-router-dom';
 import {
   CalendarClock,
   CheckCircle2,
@@ -12,12 +13,13 @@ import {
   RotateCcw,
   Trash2,
 } from 'lucide-react';
-import { calculateDocumentTotals, formatHumanDate } from '@accounting/shared';
+import { calculateDocumentTotals, formatHumanDate, formatLocalIsoDate } from '@accounting/shared';
 import {
   Badge,
   Button,
   DataTable,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -40,7 +42,9 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
+  SmartCombobox,
   StatusRibbon,
+  StyledSelect,
   Textarea,
   notify,
   useAccountingUi,
@@ -93,6 +97,8 @@ function billStatusMeta(
 export function PurchaseBillsPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
   const locale = isAr ? 'ar-SA' : 'en-US';
   const navigate = useNavigate();
   const { bootstrap, activeBranchFilter, lockedBranchId, hasFeature, hasPermission, isReadOnly } = useTenantAuth();
@@ -121,7 +127,7 @@ export function PurchaseBillsPage(): React.JSX.Element {
   const [supplierId, setSupplierId] = React.useState('');
   const [costCenterId, setCostCenterId] = React.useState('');
   const [supplierInvNo, setSupplierInvNo] = React.useState('');
-  const [billDate, setBillDate] = React.useState(() => new Date().toISOString().slice(0, 10));
+  const [billDate, setBillDate] = React.useState(() => formatLocalIsoDate());
   const [paymentSource, setPaymentSource] = React.useState<'payable' | 'treasury' | 'partner'>('payable');
   const [treasuryId, setTreasuryId] = React.useState('');
   const [partnerId, setPartnerId] = React.useState('');
@@ -171,11 +177,11 @@ export function PurchaseBillsPage(): React.JSX.Element {
       if (trRes.treasuries[0]) setTreasuryId((prev) => prev || trRes.treasuries[0]!.id);
       if (partRes.partners[0]) setPartnerId((prev) => prev || partRes.partners[0]!.id);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل فواتير المشتريات' : 'Failed to load bills');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل فواتير المشتريات' : 'Failed to load bills');
     } finally {
       setLoading(false);
     }
-  }, [activeBranchFilter, hasFeature, lockedBranchId, statusFilter, page, perPage, isAr]);
+  }, [activeBranchFilter, hasFeature, lockedBranchId, statusFilter, page, perPage]);
 
   React.useEffect(() => {
     void loadAll();
@@ -451,15 +457,15 @@ export function PurchaseBillsPage(): React.JSX.Element {
             </DialogDescription>
           </DialogHeader>
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+            <DialogBody className="space-y-4">
               <Grid cols={12} gap="sm">
                 <GridItem colSpan={12} smColSpan={4}>
                   <Label htmlFor="pb-supplier" required>{isAr ? 'المورد' : 'Supplier'}</Label>
-                  <select
+                  <StyledSelect
                     id="pb-supplier"
+                    wrapperClassName="mt-1"
                     value={supplierId}
                     onChange={(e) => setSupplierId(e.target.value)}
-                    className="mt-1 flex h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
                   >
                     <option value="">{isAr ? 'اختر المورد...' : 'Select supplier...'}</option>
                     {suppliers.map((s) => (
@@ -467,38 +473,37 @@ export function PurchaseBillsPage(): React.JSX.Element {
                         {isAr ? s.name_ar : s.name_en}
                       </option>
                     ))}
-                  </select>
+                  </StyledSelect>
                 </GridItem>
                 <GridItem colSpan={12} smColSpan={4}>
                   <Label htmlFor="pb-branch" required>{isAr ? 'الفرع المستلم' : 'Receiving Branch'}</Label>
-                  <select
+                  <StyledSelect
                     id="pb-branch"
+                    wrapperClassName="mt-1"
                     value={branchId}
                     onChange={(e) => setBranchId(e.target.value)}
-                    className="mt-1 flex h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
                   >
                     {branches.map((b) => (
                       <option key={b.id} value={b.id}>
                         {isAr ? b.name_ar : b.name_en}
                       </option>
                     ))}
-                  </select>
+                  </StyledSelect>
                 </GridItem>
                 <GridItem colSpan={12} smColSpan={4}>
                   <Label htmlFor="pb-cc">{isAr ? 'مركز التكلفة' : 'Cost Center'}</Label>
-                  <select
+                  <SmartCombobox
                     id="pb-cc"
+                    className="mt-1"
+                    placeholder={isAr ? 'بدون مركز تكلفة' : 'None'}
                     value={costCenterId}
-                    onChange={(e) => setCostCenterId(e.target.value)}
-                    className="mt-1 flex h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
-                  >
-                    <option value="">{isAr ? 'بدون مركز تكلفة' : 'None'}</option>
-                    {costCenters.map((cc) => (
-                      <option key={cc.id} value={cc.id}>
-                        {cc.code} — {isAr ? cc.name_ar : cc.name_en}
-                      </option>
-                    ))}
-                  </select>
+                    options={costCenters.map((cc) => ({
+                      value: cc.id,
+                      label: `${cc.code} — ${isAr ? cc.name_ar : cc.name_en}`,
+                      sublabel: cc.code,
+                    }))}
+                    onChange={(val) => setCostCenterId(val)}
+                  />
                 </GridItem>
               </Grid>
 
@@ -541,34 +546,37 @@ export function PurchaseBillsPage(): React.JSX.Element {
               {paymentSource === 'treasury' && (
                 <div>
                   <Label>{isAr ? 'حساب الخزينة / البنك' : 'Treasury Account'}</Label>
-                  <select
+                  <SmartCombobox
+                    className="mt-1"
+                    clearable={false}
                     value={treasuryId}
-                    onChange={(e) => setTreasuryId(e.target.value)}
-                    className="mt-1 flex h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
-                  >
-                    {treasuries.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {isAr ? t.name_ar : t.name_en}
-                      </option>
-                    ))}
-                  </select>
+                    options={treasuries.map((t) => ({
+                      value: t.id,
+                      label: isAr ? t.name_ar : t.name_en,
+                      sublabel: t.account?.code,
+                    }))}
+                    onChange={(val) => {
+                      if (val) setTreasuryId(val);
+                    }}
+                  />
                 </div>
               )}
 
               {paymentSource === 'partner' && (
                 <div>
                   <Label>{isAr ? 'الشريك المسدّد' : 'Paying Partner'}</Label>
-                  <select
+                  <SmartCombobox
+                    className="mt-1"
+                    clearable={false}
                     value={partnerId}
-                    onChange={(e) => setPartnerId(e.target.value)}
-                    className="mt-1 flex h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
-                  >
-                    {partners.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {isAr ? p.name_ar : p.name_en}
-                      </option>
-                    ))}
-                  </select>
+                    options={partners.map((p) => ({
+                      value: p.id,
+                      label: isAr ? p.name_ar : p.name_en,
+                    }))}
+                    onChange={(val) => {
+                      if (val) setPartnerId(val);
+                    }}
+                  />
                 </div>
               )}
 
@@ -601,7 +609,9 @@ export function PurchaseBillsPage(): React.JSX.Element {
                       <div className="grid grid-cols-12 items-end gap-2">
                         <div className="col-span-5">
                           <Label className="text-[11px]">{isAr ? 'المنتج' : 'Product'}</Label>
-                          <select
+                          <StyledSelect
+                            size="sm"
+                            wrapperClassName="mt-1"
                             aria-label={`${isAr ? 'المنتج' : 'Product'} ${idx + 1}`}
                             value={line.item_id}
                             onChange={(e) => {
@@ -619,7 +629,6 @@ export function PurchaseBillsPage(): React.JSX.Element {
                                 )
                               );
                             }}
-                            className="mt-1 flex h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2 text-xs text-ink-primary"
                           >
                             <option value="">{isAr ? 'اختر منتجاً...' : 'Select product...'}</option>
                             {items.map((it) => (
@@ -627,7 +636,7 @@ export function PurchaseBillsPage(): React.JSX.Element {
                                 {isAr ? it.name_ar : it.name_en} ({it.sku})
                               </option>
                             ))}
-                          </select>
+                          </StyledSelect>
                         </div>
                         <div className="col-span-2">
                           <Label className="text-[11px]">{isAr ? 'الكمية' : 'Qty'}</Label>
@@ -739,7 +748,7 @@ export function PurchaseBillsPage(): React.JSX.Element {
                 <Label htmlFor="pb-notes">{isAr ? 'ملاحظات' : 'Notes'}</Label>
                 <Textarea id="pb-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className="mt-1" />
               </div>
-            </div>
+            </DialogBody>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
                 {isAr ? 'إلغاء' : 'Cancel'}

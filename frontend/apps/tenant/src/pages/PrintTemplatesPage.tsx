@@ -40,6 +40,9 @@ import {
   Label,
   PageHeader,
   SectionCard,
+  SmartCombobox,
+  StyledSelect,
+  Switch,
   cn,
   notify,
   useAccountingUi,
@@ -652,18 +655,21 @@ export function PrintTemplatesPage(): React.JSX.Element {
           </div>
 
           <div className="flex items-center gap-2">
-            <select
+            <SmartCombobox
+              size="sm"
+              clearable={false}
+              className="min-w-[240px]"
               aria-label={isAr ? 'اختيار القالب' : 'Select Template'}
               value={selectedTemplateId}
-              onChange={(e) => setSelectedTemplateId(e.target.value)}
-              className="flex h-9 min-w-[220px] rounded-brand border border-edge-default bg-surface-card px-3 text-sm"
-            >
-              {filteredTemplates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {isAr ? t.name_ar : t.name_en} {t.is_default ? (isAr ? '★ (افتراضي)' : '★ (Default)') : ''}
-                </option>
-              ))}
-            </select>
+              options={filteredTemplates.map((t) => ({
+                value: t.id,
+                label: `${isAr ? t.name_ar : t.name_en}${t.is_default ? (isAr ? ' ★ (افتراضي)' : ' ★ (Default)') : ''}`,
+                sublabel: t.paper_size,
+              }))}
+              onChange={(val) => {
+                if (val) setSelectedTemplateId(val);
+              }}
+            />
             {draft?.is_default && (
               <Badge variant="success">
                 <CheckCircle2 className="me-1 h-3 w-3" />
@@ -787,18 +793,18 @@ export function PrintTemplatesPage(): React.JSX.Element {
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
                     <Label>{isAr ? 'اللغة' : 'Language'}</Label>
-                    <select
+                    <StyledSelect
+                      size="sm"
                       value={draft.language_mode}
                       disabled={!canManage}
                       onChange={(e) =>
                         setDraft({ ...draft, language_mode: e.target.value as PrintTemplateDto['language_mode'] })
                       }
-                      className="flex h-9 w-full rounded-brand border border-edge-default bg-surface-card px-2 text-xs"
                     >
                       <option value="bilingual">{isAr ? 'ثنائي اللغة' : 'Bilingual'}</option>
                       <option value="ar">{isAr ? 'عربي فقط' : 'Arabic'}</option>
                       <option value="en">{isAr ? 'إنجليزي فقط' : 'English'}</option>
-                    </select>
+                    </StyledSelect>
                   </div>
                   <div className="space-y-1">
                     <Label>{isAr ? 'اللون الأساسي' : 'Primary Color'}</Label>
@@ -867,16 +873,17 @@ export function PrintTemplatesPage(): React.JSX.Element {
                           : [];
                         const checked = cols.includes(col.key);
                         return (
-                          <label key={col.key} className="flex items-center gap-2 cursor-pointer">
-                            <input
-                              type="checkbox"
+                          <div key={col.key} className="flex items-center justify-between gap-2 py-0.5">
+                            <span>{isAr ? col.labelAr : col.labelEn}</span>
+                            <Switch
+                              size="sm"
                               checked={checked}
                               disabled={!canManage}
                               data-testid={`col-toggle-${col.key}`}
-                              onChange={() => toggleTableColumn(col.key)}
+                              aria-label={isAr ? col.labelAr : col.labelEn}
+                              onCheckedChange={() => toggleTableColumn(col.key)}
                             />
-                            <span>{isAr ? col.labelAr : col.labelEn}</span>
-                          </label>
+                          </div>
                         );
                       })}
                     </div>
@@ -884,24 +891,26 @@ export function PrintTemplatesPage(): React.JSX.Element {
 
                   {selectedBlock.type === 'totals_and_qr' && (
                     <div className="space-y-2">
-                      <label className="flex items-center gap-2 cursor-pointer">
-                        <input
-                          type="checkbox"
+                      <div className="flex items-center justify-between gap-2 py-0.5">
+                        <span>{isAr ? 'إظهار رمز الاستجابة الضريبي' : 'Show Tax QR Code'}</span>
+                        <Switch
+                          size="sm"
                           checked={selectedBlock.props.show_qr !== false}
                           disabled={!canManage}
-                          onChange={(e) => updateSelectedBlockProps({ show_qr: e.target.checked })}
+                          aria-label={isAr ? 'إظهار رمز الاستجابة الضريبي' : 'Show Tax QR Code'}
+                          onCheckedChange={(checked) => updateSelectedBlockProps({ show_qr: checked })}
                         />
-                        <span>{isAr ? 'إظهار رمز ZATCA QR' : 'Show ZATCA QR'}</span>
-                      </label>
-                      <label className="flex items-center gap-2 cursor-pointer">
-                        <input
-                          type="checkbox"
+                      </div>
+                      <div className="flex items-center justify-between gap-2 py-0.5">
+                        <span>{isAr ? 'إظهار المدفوع والمتبقي' : 'Show Paid & Balance'}</span>
+                        <Switch
+                          size="sm"
                           checked={selectedBlock.props.show_paid_balance !== false}
                           disabled={!canManage}
-                          onChange={(e) => updateSelectedBlockProps({ show_paid_balance: e.target.checked })}
+                          aria-label={isAr ? 'إظهار المدفوع والمتبقي' : 'Show Paid & Balance'}
+                          onCheckedChange={(checked) => updateSelectedBlockProps({ show_paid_balance: checked })}
                         />
-                        <span>{isAr ? 'إظهار المدفوع والمتبقي' : 'Show Paid & Balance'}</span>
-                      </label>
+                      </div>
                     </div>
                   )}
 
@@ -943,16 +952,24 @@ export function PrintTemplatesPage(): React.JSX.Element {
 
                   {selectedBlock.type === 'company_header' && (
                     <div className="space-y-2">
-                      {(['show_logo', 'show_vat', 'show_cr', 'show_address'] as const).map((flag) => (
-                        <label key={flag} className="flex items-center gap-2 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={selectedBlock.props[flag] !== false}
+                      {(
+                        [
+                          { key: 'show_logo', ar: 'إظهار الشعار', en: 'Show Logo' },
+                          { key: 'show_vat', ar: 'إظهار الرقم الضريبي', en: 'Show VAT Number' },
+                          { key: 'show_cr', ar: 'إظهار السجل التجاري', en: 'Show CR Number' },
+                          { key: 'show_address', ar: 'إظهار العنوان', en: 'Show Address' },
+                        ] as const
+                      ).map((flag) => (
+                        <div key={flag.key} className="flex items-center justify-between gap-2 py-0.5">
+                          <span>{isAr ? flag.ar : flag.en}</span>
+                          <Switch
+                            size="sm"
+                            checked={selectedBlock.props[flag.key] !== false}
                             disabled={!canManage}
-                            onChange={(e) => updateSelectedBlockProps({ [flag]: e.target.checked })}
+                            aria-label={isAr ? flag.ar : flag.en}
+                            onCheckedChange={(checked) => updateSelectedBlockProps({ [flag.key]: checked })}
                           />
-                          <span>{flag}</span>
-                        </label>
+                        </div>
                       ))}
                     </div>
                   )}

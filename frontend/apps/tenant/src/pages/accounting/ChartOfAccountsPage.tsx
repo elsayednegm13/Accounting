@@ -22,6 +22,8 @@ import {
   SheetTitle,
   Skeleton,
   SmartSelect,
+  StyledSelect,
+  SwitchCard,
   cn,
   notify,
   useAccountingUi,
@@ -55,6 +57,8 @@ export function ChartOfAccountsPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const { bootstrap, hasPermission, isReadOnly } = useTenantAuth();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
   const appLocale = normalizeAppLocale(direction);
   const locale = isAr ? 'ar-SA' : 'en-US';
   const currency = asGccCurrency(bootstrap?.tenant.currency);
@@ -93,11 +97,11 @@ export function ChartOfAccountsPage(): React.JSX.Element {
       const res = await tenantApi.listAccounts();
       setAccounts(res.accounts);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل الشجرة' : 'Failed to load COA');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل الشجرة' : 'Failed to load COA');
     } finally {
       setLoading(false);
     }
-  }, [isAr]);
+  }, []);
 
   React.useEffect(() => {
     void loadAccounts();
@@ -401,18 +405,17 @@ export function ChartOfAccountsPage(): React.JSX.Element {
                 <Label htmlFor="acc-type" required>
                   {isAr ? 'نوع الحساب' : 'Account Type'}
                 </Label>
-                <select
+                <StyledSelect
                   id="acc-type"
                   value={type}
                   onChange={(e) => setType(e.target.value as AccountType)}
-                  className="h-10 rounded-brand border border-edge-strong bg-surface-card px-3 text-sm text-ink-primary"
                 >
                   {TYPE_FILTERS.filter((f) => f.value !== 'all').map((f) => (
                     <option key={f.value} value={f.value}>
                       {isAr ? f.ar : f.en}
                     </option>
                   ))}
-                </select>
+                </StyledSelect>
               </div>
 
               <div className="flex flex-col gap-1.5">
@@ -429,19 +432,22 @@ export function ChartOfAccountsPage(): React.JSX.Element {
                 <Input id="acc-en" dir="ltr" value={nameEn} onChange={(e) => setNameEn(e.target.value)} required />
               </div>
 
-              <label className="flex items-center gap-2 text-sm cursor-pointer sm:col-span-2">
-                <input
-                  type="checkbox"
+              <div className="sm:col-span-2">
+                <SwitchCard
                   checked={isGroup}
-                  onChange={(e) => setIsGroup(e.target.checked)}
-                  className="h-4 w-4 accent-brand-primary"
+                  onCheckedChange={setIsGroup}
+                  title={
+                    isAr
+                      ? 'حساب رئيسي تجميعي'
+                      : 'Group / parent header account'
+                  }
+                  description={
+                    isAr
+                      ? 'لا يُسمح بالترحيل المحاسبي المباشر على الحسابات التجميعية'
+                      : 'Non-postable parent header account'
+                  }
                 />
-                <span>
-                  {isAr
-                    ? 'حساب رئيسي تجميعي (لا يُسمح بالترحيل المباشر عليه)'
-                    : 'Group / parent header account (non-postable)'}
-                </span>
-              </label>
+              </div>
             </DialogBody>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>

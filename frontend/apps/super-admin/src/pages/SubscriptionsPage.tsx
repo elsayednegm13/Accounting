@@ -79,6 +79,8 @@ function sessionStatusLabel(status: CheckoutSessionRecord['status'], isAr: boole
 export function SubscriptionsPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
   const locale = isAr ? 'ar' : 'en';
   const amountLocale = isAr ? 'ar-SA' : 'en-US';
   const [searchParams, setSearchParams] = useSearchParams();
@@ -151,11 +153,11 @@ export function SubscriptionsPage(): React.JSX.Element {
       setPlans(planRes.plans);
       setPlanRequests(pcrRes.requests);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل الاشتراكات' : 'Failed to load subscriptions');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل الاشتراكات' : 'Failed to load subscriptions');
     } finally {
       setLoading(false);
     }
-  }, [isAr]);
+  }, []);
 
   React.useEffect(() => {
     void loadAll();

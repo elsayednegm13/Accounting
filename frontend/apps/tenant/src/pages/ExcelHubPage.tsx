@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { formatLocalIsoDate } from '@accounting/shared';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -20,6 +21,8 @@ import {
   Label,
   PageHeader,
   SectionCard,
+  StyledSelect,
+  Switch,
   Tabs,
   TabsContent,
   TabsList,
@@ -73,7 +76,7 @@ export function ExcelHubPage(): React.JSX.Element {
   const canImport = hasPermission('excel.import') && !isReadOnly;
   const canExport = hasPermission('excel.export');
 
-  const today = React.useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const today = React.useMemo(() => formatLocalIsoDate(), []);
   const yearStart = React.useMemo(() => `${new Date().getFullYear()}-01-01`, []);
 
   const [dataset, setDataset] = React.useState<ExcelImportDataset>('items');
@@ -206,18 +209,17 @@ export function ExcelHubPage(): React.JSX.Element {
               <div className="grid grid-cols-1 gap-4 md:grid-cols-12 items-end">
                 <div className="space-y-1.5 md:col-span-4">
                   <Label>{isAr ? 'مجموعة البيانات' : 'Target Dataset'}</Label>
-                  <select
+                  <StyledSelect
                     aria-label={isAr ? 'مجموعة البيانات' : 'Target Dataset'}
                     value={dataset}
                     onChange={(e) => setDataset(e.target.value as ExcelImportDataset)}
-                    className="flex h-10 w-full rounded-brand border border-edge-default bg-surface-card px-3 text-sm"
                   >
                     {IMPORT_DATASETS.map((d) => (
                       <option key={d.value} value={d.value}>
                         {isAr ? d.labelAr : d.labelEn}
                       </option>
                     ))}
-                  </select>
+                  </StyledSelect>
                 </div>
 
                 <div className="space-y-1.5 md:col-span-4">
@@ -324,19 +326,24 @@ export function ExcelHubPage(): React.JSX.Element {
                   {activeJob.status === 'previewed' && (
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-brand border border-edge-subtle bg-surface-muted/40 p-3">
                       {activeJob.error_rows > 0 ? (
-                        <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
-                          <input
-                            type="checkbox"
+                        <div className="flex items-center gap-2.5 text-xs font-medium">
+                          <Switch
+                            size="sm"
                             checked={skipErrors}
                             data-testid="excel-skip-errors-checkbox"
-                            onChange={(e) => setSkipErrors(e.target.checked)}
+                            aria-label={
+                              isAr
+                                ? 'تخطي الصفوف غير الصالحة واعتماد الصفوف السليمة فقط'
+                                : 'Skip invalid rows and import valid rows only'
+                            }
+                            onCheckedChange={setSkipErrors}
                           />
                           <span>
                             {isAr
                               ? `تخطي الصفوف غير الصالحة (${activeJob.error_rows}) واعتماد الصفوف السليمة (${activeJob.valid_rows}) فقط`
                               : `Skip ${activeJob.error_rows} invalid rows and import ${activeJob.valid_rows} valid rows`}
                           </span>
-                        </label>
+                        </div>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
                           <CheckCircle2 className="h-4 w-4" />

@@ -20,6 +20,7 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
+  StyledSelect,
   Textarea,
   notify,
   useAccountingUi,
@@ -48,6 +49,8 @@ export function SupportPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const { hasPermission, isReadOnly } = useTenantAuth();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
   const appLocale = normalizeAppLocale(direction);
 
   const [tickets, setTickets] = React.useState<TenantTicketDto[]>([]);
@@ -70,11 +73,11 @@ export function SupportPage(): React.JSX.Element {
       const res = await tenantApi.listTickets();
       setTickets(res.tickets);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل التذاكر' : 'Failed to load tickets');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل التذاكر' : 'Failed to load tickets');
     } finally {
       setLoading(false);
     }
-  }, [isAr]);
+  }, []);
 
   React.useEffect(() => {
     void loadTickets();
@@ -214,34 +217,32 @@ export function SupportPage(): React.JSX.Element {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="tk-dept">{isAr ? 'القسم المختص' : 'Department'}</Label>
-                  <select
+                  <StyledSelect
                     id="tk-dept"
                     value={department}
                     onChange={(e) => setDepartment(e.target.value as TenantTicketDto['department'])}
-                    className="h-10 rounded-brand border border-edge-strong bg-surface-card px-3 text-sm text-ink-primary"
                   >
                     {DEPARTMENTS.map((d) => (
                       <option key={d.value} value={d.value}>
                         {isAr ? d.ar : d.en}
                       </option>
                     ))}
-                  </select>
+                  </StyledSelect>
                 </div>
 
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="tk-prio">{isAr ? 'الأولوية' : 'Priority'}</Label>
-                  <select
+                  <StyledSelect
                     id="tk-prio"
                     value={priority}
                     onChange={(e) => setPriority(e.target.value as TenantTicketDto['priority'])}
-                    className="h-10 rounded-brand border border-edge-strong bg-surface-card px-3 text-sm text-ink-primary"
                   >
                     {PRIORITIES.map((p) => (
                       <option key={p.value} value={p.value}>
                         {isAr ? p.ar : p.en}
                       </option>
                     ))}
-                  </select>
+                  </StyledSelect>
                 </div>
               </div>
 

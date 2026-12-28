@@ -22,6 +22,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { Toaster, toast } from 'sonner';
+import { StyledSelect } from '@accounting/ui';
 import {
   applySiteBrandingToDocument,
   checkOnboardingSlug,
@@ -497,10 +498,9 @@ export function OnboardingPageClient({
 
                   <label className="flex flex-col gap-1.5 text-sm font-medium text-ink-primary">
                     <span>{isAr ? 'العملة الأساسية' : 'Base Currency'}</span>
-                    <select
+                    <StyledSelect
                       value={currency}
                       onChange={(e) => setCurrency(e.target.value)}
-                      className="h-11 rounded-xl border border-edge-strong bg-surface-canvas px-3.5 text-sm text-ink-primary outline-none focus:border-brand-primary"
                     >
                       <option value="SAR">{isAr ? 'ريال سعودي (ر.س)' : 'Saudi Riyal (SAR)'}</option>
                       <option value="AED">{isAr ? 'درهم إماراتي (د.إ)' : 'UAE Dirham (AED)'}</option>
@@ -508,7 +508,7 @@ export function OnboardingPageClient({
                       <option value="BHD">{isAr ? 'دينار بحريني (د.ب)' : 'Bahraini Dinar (BHD)'}</option>
                       <option value="QAR">{isAr ? 'ريال قطري (ر.ق)' : 'Qatari Riyal (QAR)'}</option>
                       <option value="OMR">{isAr ? 'ريال عماني (ر.ع)' : 'Omani Rial (OMR)'}</option>
-                    </select>
+                    </StyledSelect>
                   </label>
 
                   <label className="flex flex-col gap-1.5 text-sm font-medium text-ink-primary">

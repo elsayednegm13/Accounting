@@ -68,6 +68,8 @@ function transferStatusLabel(status: StockTransferDto['status'], isAr: boolean):
 export function StockTransfersPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
   const locale = isAr ? 'ar' : 'en';
   const amountLocale = isAr ? 'ar-SA' : 'en-US';
   const { bootstrap, activeBranchFilter, lockedBranchId, hasPermission, isReadOnly } = useTenantAuth();
@@ -110,11 +112,11 @@ export function StockTransfersPage(): React.JSX.Element {
       setBranches(brRes.branches);
       setItems(itRes.items.filter((i) => i.track_inventory && i.item_structure !== 'variable_parent'));
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل التحويلات' : 'Failed to load transfers');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل التحويلات' : 'Failed to load transfers');
     } finally {
       setLoading(false);
     }
-  }, [activeBranchFilter, statusFilter, isAr]);
+  }, [activeBranchFilter, statusFilter]);
 
   React.useEffect(() => {
     void loadAll();

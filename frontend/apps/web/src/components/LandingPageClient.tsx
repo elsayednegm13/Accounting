@@ -33,6 +33,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { Toaster, toast } from 'sonner';
+import { StyledSelect } from '@accounting/ui';
 import { PriceDisplay } from './PriceDisplay';
 import {
   applySiteBrandingToDocument,
@@ -1277,7 +1278,7 @@ export function LandingPageClient({
 
                     <label className="flex flex-col gap-1.5 text-sm font-medium text-ink-primary">
                       <span>{isAr ? 'القسم المختص' : 'Department'}</span>
-                      <select
+                      <StyledSelect
                         value={contactForm.department}
                         onChange={(e) =>
                           setContactForm((p) => ({
@@ -1285,14 +1286,13 @@ export function LandingPageClient({
                             department: e.target.value as typeof p.department,
                           }))
                         }
-                        className="h-11 rounded-xl border border-edge-strong bg-surface-canvas px-3.5 text-sm text-ink-primary outline-none transition-colors focus:border-brand-primary"
                       >
                         <option value="sales">{isAr ? 'المبيعات والباقات' : 'Sales & Plans'}</option>
                         <option value="accounting_support">{isAr ? 'الاستشارات المحاسبية والضريبية' : 'Accounting & Tax Advisory'}</option>
                         <option value="technical">{isAr ? 'المساعدة التقنية' : 'Technical Support'}</option>
                         <option value="billing">{isAr ? 'الاشتراكات والفواتير' : 'Billing & Subscriptions'}</option>
                         <option value="general">{isAr ? 'استفسار عام' : 'General Inquiry'}</option>
-                      </select>
+                      </StyledSelect>
                     </label>
 
                     <label className="flex flex-col gap-1.5 text-sm font-medium text-ink-primary">
@@ -1442,33 +1442,31 @@ export function LandingPageClient({
                   {contactConfig.meta.show_employees_field && (
                     <label className="flex flex-col gap-1.5 text-sm font-medium text-ink-primary">
                       <span>{isAr ? 'حجم الفريق' : 'Team Size'}</span>
-                      <select
+                      <StyledSelect
                         value={quoteForm.employees_count}
                         onChange={(e) => setQuoteForm((p) => ({ ...p, employees_count: e.target.value }))}
-                        className="h-11 rounded-xl border border-edge-strong bg-surface-canvas px-3.5 text-sm text-ink-primary outline-none transition-colors focus:border-brand-primary"
                       >
                         <option value="1-10">{isAr ? '1 إلى 10 موظفين' : '1–10 employees'}</option>
                         <option value="10-25">{isAr ? '10 إلى 25 موظفاً' : '10–25 employees'}</option>
                         <option value="25-50">{isAr ? '25 إلى 50 موظفاً' : '25–50 employees'}</option>
                         <option value="50+">{isAr ? 'أكثر من 50 موظفاً' : '50+ employees'}</option>
-                      </select>
+                      </StyledSelect>
                     </label>
                   )}
 
                   {contactConfig.meta.show_plan_selector && (
                     <label className="flex flex-col gap-1.5 text-sm font-medium text-ink-primary md:col-span-2">
                       <span>{isAr ? 'الباقة الأقرب لاحتياجك' : 'Preferred Plan'}</span>
-                      <select
+                      <StyledSelect
                         value={quoteForm.interested_plan_id}
                         onChange={(e) => setQuoteForm((p) => ({ ...p, interested_plan_id: e.target.value }))}
-                        className="h-11 rounded-xl border border-edge-strong bg-surface-canvas px-3.5 text-sm text-ink-primary outline-none transition-colors focus:border-brand-primary"
                       >
                         {initialSite.plans.map((plan) => (
                           <option key={plan.id} value={plan.id}>
                             {isAr ? plan.name_ar : plan.name_en}
                           </option>
                         ))}
-                      </select>
+                      </StyledSelect>
                     </label>
                   )}
 

@@ -16,6 +16,7 @@ import {
   PageHeader,
   SectionCard,
   StyledSelect,
+  Switch,
   SwitchCard,
   Tabs,
   TabsContent,
@@ -39,6 +40,8 @@ export function TeamPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const { bootstrap, hasPermission, isReadOnly, refreshBootstrap } = useTenantAuth();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
 
   const canManageUsers = hasPermission('users.manage') && !isReadOnly;
   const canViewRoles = hasPermission('roles.view');
@@ -93,11 +96,11 @@ export function TeamPage(): React.JSX.Element {
         setPermGroups(permsRes.groups);
       }
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل بيانات الفريق' : 'Failed to load team');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل بيانات الفريق' : 'Failed to load team');
     } finally {
       setLoading(false);
     }
-  }, [canViewRoles, hasPermission, isAr]);
+  }, [canViewRoles, hasPermission]);
 
   React.useEffect(() => {
     void loadAll();
@@ -637,24 +640,24 @@ export function TeamPage(): React.JSX.Element {
                 <Label required>{isAr ? 'الأدوار الوظيفية' : 'Assigned Roles'}</Label>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {roles.map((role) => (
-                    <label
+                    <div
                       key={role.id}
-                      className="flex items-center gap-2 rounded-brand border border-edge-subtle px-3 py-2 text-sm cursor-pointer"
+                      className="flex items-center justify-between gap-2 rounded-xl border border-edge-subtle px-3 py-2 text-sm"
                     >
-                      <input
-                        type="checkbox"
+                      <span>{isAr ? role.name_ar : role.name_en}</span>
+                      <Switch
+                        size="sm"
                         checked={userRoleIds.includes(role.id)}
-                        onChange={() =>
+                        aria-label={isAr ? role.name_ar : role.name_en}
+                        onCheckedChange={() =>
                           setUserRoleIds((prev) =>
                             prev.includes(role.id)
                               ? prev.filter((id) => id !== role.id)
                               : [...prev, role.id]
                           )
                         }
-                        className="h-4 w-4 accent-brand-primary"
                       />
-                      <span>{isAr ? role.name_ar : role.name_en}</span>
-                    </label>
+                    </div>
                   ))}
                 </div>
               </div>
@@ -728,19 +731,19 @@ export function TeamPage(): React.JSX.Element {
                     </h4>
                     <div className="flex flex-col gap-1.5">
                       {group.permissions.map((perm) => (
-                        <label
+                        <div
                           key={perm.code}
-                          className="flex items-start gap-2 text-xs text-ink-primary cursor-pointer"
+                          className="flex items-center justify-between gap-2 text-xs text-ink-primary py-0.5"
                         >
-                          <input
-                            type="checkbox"
+                          <span>{isAr ? perm.label_ar : perm.label_en}</span>
+                          <Switch
+                            size="sm"
                             checked={rolePerms.includes(perm.code)}
                             disabled={editingRole?.code === 'owner'}
-                            onChange={() => togglePerm(perm.code)}
-                            className="mt-0.5 h-3.5 w-3.5 accent-brand-primary"
+                            aria-label={isAr ? perm.label_ar : perm.label_en}
+                            onCheckedChange={() => togglePerm(perm.code)}
                           />
-                          <span>{isAr ? perm.label_ar : perm.label_en}</span>
-                        </label>
+                        </div>
                       ))}
                     </div>
                   </div>

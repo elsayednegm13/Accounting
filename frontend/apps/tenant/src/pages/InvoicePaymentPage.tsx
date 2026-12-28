@@ -56,6 +56,8 @@ export function InvoicePaymentPage(): React.JSX.Element {
   const { invoiceId } = useParams<{ invoiceId: string }>();
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
   const locale = isAr ? 'ar-SA' : 'en-US';
   const { refreshBootstrap } = useTenantAuth();
 
@@ -88,14 +90,14 @@ export function InvoicePaymentPage(): React.JSX.Element {
       setLoadError(
         err instanceof Error
           ? err.message
-          : isAr
+          : isArRef.current
             ? 'تعذر تحميل تفاصيل الفاتورة'
             : 'Unable to load invoice details'
       );
     } finally {
       setLoading(false);
     }
-  }, [invoiceId, isAr]);
+  }, [invoiceId]);
 
   React.useEffect(() => {
     void loadDetail();

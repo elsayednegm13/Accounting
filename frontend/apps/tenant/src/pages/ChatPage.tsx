@@ -340,6 +340,8 @@ export function ChatPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const { bootstrap, echo, hasPermission, isReadOnly } = useTenantAuth();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
 
   const currentUserId = bootstrap?.user.id ?? '';
   const tenantId = bootstrap?.tenant.id ?? '';
@@ -383,11 +385,11 @@ export function ChatPage(): React.JSX.Element {
         return res.channels[0]?.id ?? null;
       });
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل المحادثات' : 'Failed to load channels');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل المحادثات' : 'Failed to load channels');
     } finally {
       setLoadingChannels(false);
     }
-  }, [isAr]);
+  }, []);
 
   React.useEffect(() => {
     void loadChannels();
@@ -601,7 +603,7 @@ export function ChatPage(): React.JSX.Element {
         }
       />
 
-      <div className="grid min-h-[540px] max-h-[72vh] grid-cols-1 overflow-hidden rounded-brand border border-edge-subtle bg-surface-card md:grid-cols-12">
+      <div className="grid h-[calc(100dvh-9.5rem)] min-h-[520px] grid-cols-1 overflow-hidden rounded-2xl border border-edge-subtle bg-surface-card md:grid-cols-12">
         {/* Channels Sidebar */}
         <aside className="flex min-h-0 flex-col border-b border-edge-subtle md:col-span-4 md:border-b-0 md:border-e">
           <div className="flex shrink-0 items-center justify-between border-b border-edge-subtle px-4 py-3">
@@ -688,7 +690,9 @@ export function ChatPage(): React.JSX.Element {
                   <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-ink-muted">
                     <MessageSquare className="h-8 w-8 opacity-40" />
                     <p className="text-sm">
-                      {isAr ? 'ابدأ المحادثة الآن. يمكنك الإشارة بـ #TKT-2026-0001' : 'Start the conversation. Mention #TKT-2026-0001 or #INV-001.'}
+                      {isAr
+                        ? 'ابدأ المحادثة الآن، ويمكنك الإشارة لزملائك أو كتابة رقم أي مستند للربط السريع.'
+                        : 'Start the conversation. Mention teammates or reference a document number.'}
                     </p>
                   </div>
                 ) : (
@@ -780,8 +784,8 @@ export function ChatPage(): React.JSX.Element {
                       onChange={(e) => setDraftBody(e.target.value)}
                       placeholder={
                         isAr
-                          ? 'اكتب رسالتك هنا... (مثال: راجع #TKT-2026-0001)'
-                          : 'Type a message... (e.g. check #TKT-2026-0001)'
+                          ? 'اكتب رسالتك هنا... (يمكنك الإشارة لزملائك أو ربط رقم مستند)'
+                          : 'Type a message... (mention teammates or reference a document)'
                       }
                       aria-label={isAr ? 'رسالة الشات' : 'Chat message input'}
                       className="flex-1"

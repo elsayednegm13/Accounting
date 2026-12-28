@@ -149,6 +149,8 @@ export function SubscriptionBillingPage(): React.JSX.Element {
   const navigate = useNavigate();
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
   const locale = isAr ? 'ar-SA' : 'en-US';
   const { bootstrap } = useTenantAuth();
 
@@ -191,14 +193,14 @@ export function SubscriptionBillingPage(): React.JSX.Element {
       notify.error(
         err instanceof Error
           ? err.message
-          : isAr
+          : isArRef.current
             ? 'تعذر تحميل فواتير الاشتراك'
             : 'Failed to load subscription invoices'
       );
     } finally {
       setLoading(false);
     }
-  }, [isAr]);
+  }, []);
 
   React.useEffect(() => {
     void loadBilling();

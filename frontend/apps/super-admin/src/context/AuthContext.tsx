@@ -15,7 +15,6 @@ interface AuthContextValue {
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
-  refreshAdmin: () => Promise<void>;
   setAdminProfile: (profile: SuperAdminProfile) => void;
 }
 
@@ -82,25 +81,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
     }
   }, []);
 
-  const refreshAdmin = React.useCallback(async (): Promise<void> => {
-    const token = getSuperAdminToken();
-    if (!token) return;
-    try {
-      const res = await superAdminApi.me();
-      setAdmin(res.super_admin);
-      setAuthStatus('authenticated');
-    } catch {
-      // Ignore transient refresh failures
-    }
-  }, []);
-
   const setAdminProfile = React.useCallback((profile: SuperAdminProfile): void => {
     setAdmin(profile);
   }, []);
 
   const value = React.useMemo<AuthContextValue>(
-    () => ({ admin, authStatus, loading, login, logout, refreshAdmin, setAdminProfile }),
-    [admin, authStatus, loading, login, logout, refreshAdmin, setAdminProfile]
+    () => ({ admin, authStatus, loading, login, logout, setAdminProfile }),
+    [admin, authStatus, loading, login, logout, setAdminProfile]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

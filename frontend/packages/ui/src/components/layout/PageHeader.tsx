@@ -26,7 +26,7 @@ export function PageHeader({
   className,
 }: PageHeaderProps): React.JSX.Element {
   return (
-    <div className={cn('mb-6 flex flex-col gap-3', className)}>
+    <div className={cn('flex flex-col gap-3', className)}>
       {breadcrumbs && breadcrumbs.length > 0 && (
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
           {breadcrumbs.map((crumb, idx) => {

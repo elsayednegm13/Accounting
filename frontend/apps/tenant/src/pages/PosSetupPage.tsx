@@ -24,6 +24,8 @@ import {
   Label,
   PageHeader,
   SectionCard,
+  SmartCombobox,
+  StyledSelect,
   Tabs,
   TabsContent,
   TabsList,
@@ -389,15 +391,19 @@ export function PosSetupPage(): React.JSX.Element {
                   >
                     <div className="col-span-4 space-y-1">
                       <Label>{isAr ? 'الصالة' : 'Area'}</Label>
-                      <select
+                      <SmartCombobox
+                        size="sm"
+                        clearable={false}
+                        aria-label={isAr ? 'الصالة' : 'Area'}
                         value={tableAreaId}
-                        onChange={(e) => setTableAreaId(e.target.value)}
-                        className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2 text-xs"
-                      >
-                        {diningAreas.map((a) => (
-                          <option key={a.id} value={a.id}>{isAr ? a.name_ar : a.name_en}</option>
-                        ))}
-                      </select>
+                        options={diningAreas.map((a) => ({
+                          value: a.id,
+                          label: isAr ? a.name_ar : a.name_en,
+                        }))}
+                        onChange={(val) => {
+                          if (val) setTableAreaId(val);
+                        }}
+                      />
                     </div>
                     <div className="col-span-3 space-y-1">
                       <Label>{isAr ? 'الرمز' : 'Code'}</Label>
@@ -510,16 +516,16 @@ export function PosSetupPage(): React.JSX.Element {
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label required>{isAr ? 'الفرع' : 'Branch'}</Label>
-                  <select
+                  <StyledSelect
+                    size="sm"
                     value={regBranchId}
                     onChange={(e) => setRegBranchId(e.target.value)}
                     required
-                    className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm"
                   >
                     {branches.map((b) => (
                       <option key={b.id} value={b.id}>{isAr ? b.name_ar : b.name_en}</option>
                     ))}
-                  </select>
+                  </StyledSelect>
                 </div>
                 <div className="space-y-1.5">
                   <Label required>{isAr ? 'رمز الجهاز' : 'Register Code'}</Label>
@@ -539,26 +545,26 @@ export function PosSetupPage(): React.JSX.Element {
               <div className="grid grid-cols-3 gap-3">
                 <div className="space-y-1.5">
                   <Label>{isAr ? 'الوضع' : 'Mode'}</Label>
-                  <select
+                  <StyledSelect
+                    size="sm"
                     value={regMode}
                     onChange={(e) => setRegMode(e.target.value as 'retail' | 'fnb' | 'hybrid')}
-                    className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2 text-sm"
                   >
                     <option value="retail">{isAr ? 'تجزئة' : 'Retail'}</option>
                     <option value="fnb">{isAr ? 'مطاعم' : 'F&B'}</option>
                     <option value="hybrid">{isAr ? 'مختلط' : 'Hybrid'}</option>
-                  </select>
+                  </StyledSelect>
                 </div>
                 <div className="space-y-1.5">
                   <Label>{isAr ? 'ورق الطابعة' : 'Thermal Paper'}</Label>
-                  <select
+                  <StyledSelect
+                    size="sm"
                     value={regWidth}
                     onChange={(e) => setRegWidth(Number(e.target.value) as 58 | 80)}
-                    className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2 text-sm"
                   >
                     <option value={80}>80mm</option>
                     <option value={58}>58mm</option>
-                  </select>
+                  </StyledSelect>
                 </div>
                 <div className="space-y-1.5">
                   <Label>{isAr ? 'سقف خصم %' : 'Max Disc %'}</Label>
@@ -568,29 +574,36 @@ export function PosSetupPage(): React.JSX.Element {
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label required>{isAr ? 'خزينة النقد' : 'Cash Treasury'}</Label>
-                  <select
+                  <SmartCombobox
+                    size="sm"
+                    clearable={false}
+                    aria-label={isAr ? 'خزينة النقد' : 'Cash Treasury'}
                     value={regCashTreasuryId}
-                    onChange={(e) => setRegCashTreasuryId(e.target.value)}
-                    required
-                    className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2 text-sm"
-                  >
-                    {treasuries.map((t) => (
-                      <option key={t.id} value={t.id}>{isAr ? t.name_ar : t.name_en}</option>
-                    ))}
-                  </select>
+                    options={treasuries.map((t) => ({
+                      value: t.id,
+                      label: isAr ? t.name_ar : t.name_en,
+                      sublabel: t.account?.code,
+                    }))}
+                    onChange={(val) => {
+                      if (val) setRegCashTreasuryId(val);
+                    }}
+                  />
                 </div>
                 <div className="space-y-1.5">
                   <Label>{isAr ? 'حساب مدى (اختياري)' : 'Mada Account'}</Label>
-                  <select
+                  <SmartCombobox
+                    size="sm"
+                    clearable
+                    aria-label={isAr ? 'حساب مدى' : 'Mada Account'}
+                    placeholder={isAr ? 'نفس خزينة النقد' : 'Default Cash'}
                     value={regMadaTreasuryId}
-                    onChange={(e) => setRegMadaTreasuryId(e.target.value)}
-                    className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2 text-sm"
-                  >
-                    <option value="">{isAr ? 'نفس خزينة النقد' : 'Default Cash'}</option>
-                    {treasuries.map((t) => (
-                      <option key={t.id} value={t.id}>{isAr ? t.name_ar : t.name_en}</option>
-                    ))}
-                  </select>
+                    options={treasuries.map((t) => ({
+                      value: t.id,
+                      label: isAr ? t.name_ar : t.name_en,
+                      sublabel: t.account?.code,
+                    }))}
+                    onChange={(val) => setRegMadaTreasuryId(val)}
+                  />
                 </div>
               </div>
             </DialogBody>

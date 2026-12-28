@@ -1,12 +1,14 @@
 import * as React from 'react';
-import { useSearchParams } from 'react-router-dom';
+import {
+  useSearchParams } from 'react-router-dom';
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Plus } from 'lucide-react';
-import { formatHumanDate, normalizeAppLocale } from '@accounting/shared';
+import { formatHumanDate, normalizeAppLocale, formatLocalIsoDate } from '@accounting/shared';
 import {
   Badge,
   Button,
   DataTable,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -21,6 +23,8 @@ import {
   Label,
   PageHeader,
   SectionCard,
+  SmartCombobox,
+  StyledSelect,
   notify,
   useAccountingUi,
   type DataTableColumn,
@@ -67,7 +71,7 @@ export function PaymentsPage(): React.JSX.Element {
   const [contactId, setContactId] = React.useState('');
   const [treasuryId, setTreasuryId] = React.useState('');
   const [method, setMethod] = React.useState<PaymentDto['payment_method']>('bank_transfer');
-  const [payDate, setPayDate] = React.useState(() => new Date().toISOString().slice(0, 10));
+  const [payDate, setPayDate] = React.useState(() => formatLocalIsoDate());
   const [amount, setAmount] = React.useState('');
   const [reference, setReference] = React.useState('');
   const [notes, setNotes] = React.useState('');
@@ -298,11 +302,12 @@ export function PaymentsPage(): React.JSX.Element {
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleRecord} className="flex min-h-0 flex-1 flex-col">
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+            <DialogBody className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label>{isAr ? 'نوع السند' : 'Voucher Type'}</Label>
-                  <select
+                  <StyledSelect
+                    size="sm"
                     value={payDir}
                     onChange={(e) => {
                       setPayDir(e.target.value as 'inbound' | 'outbound');
@@ -310,35 +315,40 @@ export function PaymentsPage(): React.JSX.Element {
                       setExpenseId('');
                       setPurchaseBillId('');
                     }}
-                    className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
                   >
                     <option value="inbound">{isAr ? 'سند قبض (تحصيل من عميل)' : 'Inbound Receipt (Customer)'}</option>
                     <option value="outbound">{isAr ? 'سند صرف (سداد لمورد)' : 'Outbound Payment (Supplier)'}</option>
-                  </select>
+                  </StyledSelect>
                 </div>
                 <div className="space-y-1.5">
                   <Label>{isAr ? 'طريقة الدفع' : 'Method'}</Label>
-                  <select
+                  <StyledSelect
+                    size="sm"
                     value={method}
                     onChange={(e) => setMethod(e.target.value as PaymentDto['payment_method'])}
-                    className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
                   >
                     <option value="bank_transfer">{isAr ? 'تحويل بنكي' : 'Bank Transfer'}</option>
                     <option value="cash">{isAr ? 'نقدي' : 'Cash'}</option>
                     <option value="mada">{isAr ? 'مدى' : 'Mada'}</option>
                     <option value="card">{isAr ? 'بطاقة' : 'Card'}</option>
                     <option value="cheque">{isAr ? 'شيك' : 'Cheque'}</option>
-                  </select>
+                  </StyledSelect>
                 </div>
               </div>
 
               {payDir === 'inbound' ? (
                 <div className="space-y-1.5">
                   <Label>{isAr ? 'ربط بفاتورة عميل مفتوحة (اختياري)' : 'Link Open Invoice (Optional)'}</Label>
-                  <select
+                  <SmartCombobox
+                    size="sm"
+                    placeholder={isAr ? 'تحصيل عام على حساب العميل' : 'General customer receipt'}
                     value={invoiceId}
-                    onChange={(e) => {
-                      const id = e.target.value;
+                    options={openInvoices.map((inv) => ({
+                      value: inv.id,
+                      label: `${inv.invoice_number} — ${inv.contact?.name_ar ?? ''}`,
+                      badge: `${isAr ? 'متبقي' : 'Due'}: ${inv.balance_due}`,
+                    }))}
+                    onChange={(id) => {
                       setInvoiceId(id);
                       const inv = openInvoices.find((i) => i.id === id);
                       if (inv) {
@@ -346,25 +356,23 @@ export function PaymentsPage(): React.JSX.Element {
                         setAmount(inv.balance_due);
                       }
                     }}
-                    className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
-                  >
-                    <option value="">{isAr ? 'تحصيل عام على حساب العميل' : 'General customer receipt'}</option>
-                    {openInvoices.map((inv) => (
-                      <option key={inv.id} value={inv.id}>
-                        {inv.invoice_number} — {inv.contact?.name_ar} ({isAr ? 'متبقي' : 'Due'}: {inv.balance_due})
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
               ) : (
                 <div className="space-y-3">
                   {openPurchaseBills.length > 0 && (
                     <div className="space-y-1.5">
                       <Label>{isAr ? 'ربط بفاتورة مشتريات مخزنية مفتوحة (اختياري)' : 'Link Open Inventory Purchase Bill (Optional)'}</Label>
-                      <select
+                      <SmartCombobox
+                        size="sm"
+                        placeholder={isAr ? 'بدون ربط بفاتورة مشتريات' : 'None'}
                         value={purchaseBillId}
-                        onChange={(e) => {
-                          const id = e.target.value;
+                        options={openPurchaseBills.map((pb) => ({
+                          value: pb.id,
+                          label: `${pb.bill_number} — ${pb.contact?.name_ar ?? ''}`,
+                          badge: `${isAr ? 'متبقي' : 'Due'}: ${pb.balance_due}`,
+                        }))}
+                        onChange={(id) => {
                           setPurchaseBillId(id);
                           if (id) setExpenseId('');
                           const pb = openPurchaseBills.find((b) => b.id === id);
@@ -373,23 +381,21 @@ export function PaymentsPage(): React.JSX.Element {
                             setAmount(pb.balance_due);
                           }
                         }}
-                        className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
-                      >
-                        <option value="">{isAr ? '— بدون ربط بفاتورة مشتريات —' : '— None —'}</option>
-                        {openPurchaseBills.map((pb) => (
-                          <option key={pb.id} value={pb.id}>
-                            {pb.bill_number} — {pb.contact?.name_ar} ({isAr ? 'متبقي' : 'Due'}: {pb.balance_due})
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </div>
                   )}
                   <div className="space-y-1.5">
                     <Label>{isAr ? 'ربط بفاتورة مصروفات مفتوحة (اختياري)' : 'Link Open Expense Bill (Optional)'}</Label>
-                    <select
+                    <SmartCombobox
+                      size="sm"
+                      placeholder={isAr ? 'سداد عام على حساب المورد' : 'General supplier payment'}
                       value={expenseId}
-                      onChange={(e) => {
-                        const id = e.target.value;
+                      options={openBills.map((b) => ({
+                        value: b.id,
+                        label: `${b.expense_number} — ${b.contact?.name_ar ?? ''}`,
+                        badge: `${isAr ? 'متبقي' : 'Due'}: ${b.balance_due}`,
+                      }))}
+                      onChange={(id) => {
                         setExpenseId(id);
                         if (id) setPurchaseBillId('');
                         const bill = openBills.find((b) => b.id === id);
@@ -398,15 +404,7 @@ export function PaymentsPage(): React.JSX.Element {
                           setAmount(bill.balance_due);
                         }
                       }}
-                      className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
-                    >
-                      <option value="">{isAr ? 'سداد عام على حساب المورد' : 'General supplier payment'}</option>
-                      {openBills.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.expense_number} — {b.contact?.name_ar} ({isAr ? 'متبقي' : 'Due'}: {b.balance_due})
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
                 </div>
               )}
@@ -414,37 +412,44 @@ export function PaymentsPage(): React.JSX.Element {
               {!invoiceId && !expenseId && !purchaseBillId && (
                 <div className="space-y-1.5">
                   <Label>{isAr ? 'العميل / المورد *' : 'Contact *'}</Label>
-                  <select
+                  <SmartCombobox
+                    size="sm"
+                    placeholder={isAr ? 'اختر الجهة...' : 'Select contact...'}
                     value={contactId}
-                    onChange={(e) => setContactId(e.target.value)}
-                    required
-                    className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
-                  >
-                    <option value="">{isAr ? 'اختر الجهة...' : 'Select contact...'}</option>
-                    {contacts.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {isAr ? c.name_ar : c.name_en} ({c.code})
-                      </option>
-                    ))}
-                  </select>
+                    options={contacts.map((c) => ({
+                      value: c.id,
+                      label: isAr ? c.name_ar : c.name_en,
+                      sublabel: c.code,
+                    }))}
+                    onSearch={async (q) => {
+                      const res = await tenantApi.listContacts({ search: q, per_page: 25 });
+                      return res.contacts.map((c) => ({
+                        value: c.id,
+                        label: isAr ? c.name_ar : c.name_en,
+                        sublabel: c.code,
+                      }));
+                    }}
+                    onChange={(val) => setContactId(val)}
+                  />
                 </div>
               )}
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label>{isAr ? 'الخزينة / البنك *' : 'Treasury Account *'}</Label>
-                  <select
+                  <SmartCombobox
+                    size="sm"
+                    clearable={false}
                     value={treasuryId}
-                    onChange={(e) => setTreasuryId(e.target.value)}
-                    required
-                    className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
-                  >
-                    {treasuries.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {isAr ? t.name_ar : t.name_en}
-                      </option>
-                    ))}
-                  </select>
+                    options={treasuries.map((t) => ({
+                      value: t.id,
+                      label: isAr ? t.name_ar : t.name_en,
+                      sublabel: t.account?.code,
+                    }))}
+                    onChange={(val) => {
+                      if (val) setTreasuryId(val);
+                    }}
+                  />
                 </div>
                 <div className="space-y-1.5">
                   <Label>{isAr ? 'التاريخ *' : 'Date *'}</Label>
@@ -467,7 +472,7 @@ export function PaymentsPage(): React.JSX.Element {
                 <Label>{isAr ? 'ملاحظات' : 'Notes'}</Label>
                 <Input value={notes} onChange={(e) => setNotes(e.target.value)} />
               </div>
-            </div>
+            </DialogBody>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
                 {isAr ? 'إلغاء' : 'Cancel'}

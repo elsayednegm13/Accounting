@@ -5,6 +5,7 @@ import {
   Button,
   DataTable,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -16,6 +17,8 @@ import {
   Label,
   PageHeader,
   SectionCard,
+  SmartCombobox,
+  StyledSelect,
   Textarea,
   notify,
   useAccountingUi,
@@ -27,6 +30,8 @@ import { tenantApi, type CostCenterDto, type TenantBranch } from '../../lib/api'
 export function CostCentersPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
   const { hasPermission, isReadOnly } = useTenantAuth();
   const canManage = hasPermission('accounting.cost_centers.manage') && !isReadOnly;
 
@@ -54,11 +59,11 @@ export function CostCentersPage(): React.JSX.Element {
       setCostCenters(ccRes.cost_centers);
       setBranches(brRes.branches);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل مراكز التكلفة' : 'Failed to load cost centers');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل مراكز التكلفة' : 'Failed to load cost centers');
     } finally {
       setLoading(false);
     }
-  }, [isAr]);
+  }, []);
 
   React.useEffect(() => {
     void loadAll();
@@ -240,7 +245,7 @@ export function CostCentersPage(): React.JSX.Element {
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={(e) => void handleSave(e)} className="flex min-h-0 flex-1 flex-col">
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+            <DialogBody className="space-y-4">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <Label htmlFor="cc-code" required>{isAr ? 'الرمز' : 'Code'}</Label>
@@ -248,17 +253,17 @@ export function CostCentersPage(): React.JSX.Element {
                 </div>
                 <div>
                   <Label htmlFor="cc-branch">{isAr ? 'الفرع المرتبط (اختياري)' : 'Linked Branch'}</Label>
-                  <select
+                  <StyledSelect
                     id="cc-branch"
+                    wrapperClassName="mt-1"
                     value={branchId}
                     onChange={(e) => setBranchId(e.target.value)}
-                    className="mt-1 flex h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
                   >
                     <option value="">{isAr ? 'عام لكل الفروع' : 'All Branches'}</option>
                     {branches.map((b) => (
                       <option key={b.id} value={b.id}>{isAr ? b.name_ar : b.name_en}</option>
                     ))}
-                  </select>
+                  </StyledSelect>
                 </div>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -273,25 +278,26 @@ export function CostCentersPage(): React.JSX.Element {
               </div>
               <div>
                 <Label htmlFor="cc-parent">{isAr ? 'المركز الأب (اختياري)' : 'Parent Center'}</Label>
-                <select
+                <SmartCombobox
                   id="cc-parent"
+                  className="mt-1"
+                  placeholder={isAr ? 'مركز رئيسي (بدون أب)' : 'Top-level center'}
                   value={parentId}
-                  onChange={(e) => setParentId(e.target.value)}
-                  className="mt-1 flex h-10 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
-                >
-                  <option value="">{isAr ? 'مركز رئيسي (بدون أب)' : 'Top-level center'}</option>
-                  {costCenters
+                  options={costCenters
                     .filter((c) => c.id !== editing?.id)
-                    .map((c) => (
-                      <option key={c.id} value={c.id}>{c.code} — {isAr ? c.name_ar : c.name_en}</option>
-                    ))}
-                </select>
+                    .map((c) => ({
+                      value: c.id,
+                      label: `${c.code} — ${isAr ? c.name_ar : c.name_en}`,
+                      sublabel: c.code,
+                    }))}
+                  onChange={(val) => setParentId(val)}
+                />
               </div>
               <div>
                 <Label htmlFor="cc-desc">{isAr ? 'الوصف' : 'Description'}</Label>
                 <Textarea id="cc-desc" rows={2} value={description} onChange={(e) => setDescription(e.target.value)} className="mt-1" />
               </div>
-            </div>
+            </DialogBody>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
                 {isAr ? 'إلغاء' : 'Cancel'}

@@ -13,6 +13,7 @@ import {
   FinancialAmount,
   Input,
   Label,
+  StyledSelect,
   notify,
   useAccountingUi,
 } from '@accounting/ui';
@@ -161,15 +162,15 @@ export function RefundModal({
                   </div>
                   <div className="space-y-1">
                     <Label>{isAr ? 'طريقة الإرجاع' : 'Refund Method'}</Label>
-                    <select
+                    <StyledSelect
+                      size="sm"
                       value={refundMethod}
                       onChange={(e) => setRefundMethod(e.target.value as 'cash' | 'mada' | 'card')}
-                      className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
                     >
                       <option value="cash">{isAr ? 'نقدي' : 'Cash'}</option>
                       <option value="mada">{isAr ? 'مدى' : 'Mada'}</option>
                       <option value="card">{isAr ? 'بطاقة' : 'Card'}</option>
-                    </select>
+                    </StyledSelect>
                   </div>
                 </div>
                 <div className="space-y-1">

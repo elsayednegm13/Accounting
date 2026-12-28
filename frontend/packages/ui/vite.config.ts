@@ -10,9 +10,12 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: {
     lib: {
-      entry: resolve(__dirname, 'src/index.ts'),
+      entry: {
+        index: resolve(__dirname, 'src/index.ts'),
+        charts: resolve(__dirname, 'src/charts.ts'),
+      },
       formats: ['es'],
-      fileName: () => 'index.js',
+      fileName: (_format, entryName) => `${entryName}.js`,
       cssFileName: 'styles',
     },
     outDir: 'dist',
@@ -27,6 +30,13 @@ export default defineConfig({
         '@accounting/shared/i18n',
         '@accounting/shared/money',
         '@accounting/shared/theme-engine',
+        'recharts',
+        'framer-motion',
+        'lucide-react',
+        'sonner',
+        'clsx',
+        'tailwind-merge',
+        /^@radix-ui\//,
       ],
     },
   },

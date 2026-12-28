@@ -1,10 +1,12 @@
 import * as React from 'react';
+import { formatLocalIsoDate } from '@accounting/shared';
 import { Clock, Eye, Plus, Users } from 'lucide-react';
 import {
   Badge,
   Button,
   DataTable,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -23,6 +25,7 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
+  StyledSelect,
   Tabs,
   TabsContent,
   TabsList,
@@ -45,6 +48,8 @@ import {
 export function ContactsPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
   const locale = isAr ? 'ar-SA' : 'en-US';
   const { bootstrap, hasPermission, isReadOnly } = useTenantAuth();
   const currency = asGccCurrency(bootstrap?.tenant.currency);
@@ -55,7 +60,7 @@ export function ContactsPage(): React.JSX.Element {
   const [page, setPage] = React.useState(1);
   const [perPage, setPerPage] = React.useState(15);
   const [agingType, setAgingType] = React.useState<'customer' | 'supplier'>('customer');
-  const [agingAsOf, setAgingAsOf] = React.useState(() => new Date().toISOString().slice(0, 10));
+  const [agingAsOf, setAgingAsOf] = React.useState(() => formatLocalIsoDate());
   const [agingReport, setAgingReport] = React.useState<AgingReportDto | null>(null);
   const [loading, setLoading] = React.useState(true);
 
@@ -83,20 +88,20 @@ export function ContactsPage(): React.JSX.Element {
       setContacts(res.contacts);
       setMeta(res.meta ?? null);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل الجهات' : 'Failed to load contacts');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل الجهات' : 'Failed to load contacts');
     } finally {
       setLoading(false);
     }
-  }, [page, perPage, isAr]);
+  }, [page, perPage]);
 
   const loadAging = React.useCallback(async () => {
     try {
       const rep = await tenantApi.getAgingReport({ type: agingType, as_of_date: agingAsOf });
       setAgingReport(rep);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل أعمار الديون' : 'Failed to load aging report');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل أعمار الديون' : 'Failed to load aging report');
     }
-  }, [agingType, agingAsOf, isAr]);
+  }, [agingType, agingAsOf]);
 
   React.useEffect(() => {
     void loadContacts();
@@ -309,20 +314,21 @@ export function ContactsPage(): React.JSX.Element {
             title={isAr ? 'تقرير أعمار الديون (0–30 / 31–60 / 61–90 / +90 يوم)' : 'Aging Report (4 Buckets)'}
             headerAction={
               <div className="flex flex-wrap items-center gap-2">
-                <select
+                <StyledSelect
+                  size="sm"
+                  wrapperClassName="w-56"
                   aria-label={isAr ? 'نوع التقرير' : 'Aging Type'}
                   value={agingType}
                   onChange={(e) => setAgingType(e.target.value as 'customer' | 'supplier')}
-                  className="h-8 rounded-brand border border-edge-strong bg-surface-card px-2.5 text-xs text-ink-primary"
                 >
                   <option value="customer">{isAr ? 'أعمار ديون العملاء (ذمم مدينة)' : 'Customer Receivables'}</option>
                   <option value="supplier">{isAr ? 'أعمار ديون الموردين (ذمم دائنة)' : 'Supplier Payables'}</option>
-                </select>
+                </StyledSelect>
                 <Input
                   type="date"
                   value={agingAsOf}
                   onChange={(e) => setAgingAsOf(e.target.value)}
-                  className="h-8 w-36 text-xs"
+                  className="h-9 w-36 text-xs"
                   dir="ltr"
                 />
               </div>
@@ -422,19 +428,19 @@ export function ContactsPage(): React.JSX.Element {
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreate} className="flex min-h-0 flex-1 flex-col">
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+            <DialogBody className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label>{isAr ? 'التصنيف' : 'Type'}</Label>
-                  <select
+                  <StyledSelect
+                    size="sm"
                     value={type}
                     onChange={(e) => setType(e.target.value as 'customer' | 'supplier' | 'both')}
-                    className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
                   >
                     <option value="customer">{isAr ? 'عميل' : 'Customer'}</option>
                     <option value="supplier">{isAr ? 'مورد' : 'Supplier'}</option>
                     <option value="both">{isAr ? 'عميل ومورد' : 'Both'}</option>
-                  </select>
+                  </StyledSelect>
                 </div>
                 <div className="space-y-1.5">
                   <Label>{isAr ? 'أيام الاستحقاق' : 'Payment Terms (Days)'}</Label>
@@ -471,7 +477,7 @@ export function ContactsPage(): React.JSX.Element {
                   <Input value={crNumber} onChange={(e) => setCrNumber(e.target.value)} dir="ltr" />
                 </div>
               </div>
-            </div>
+            </DialogBody>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
                 {isAr ? 'إلغاء' : 'Cancel'}

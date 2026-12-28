@@ -1,22 +1,10 @@
+import { RESERVED_SUBDOMAINS as SHARED_RESERVED_SUBDOMAINS } from '@accounting/shared';
+
 const POS_TOKEN_KEY = 'pos_auth_token';
 const POS_SLUG_KEY = 'pos_tenant_slug';
 const POS_REGISTER_KEY = 'pos_register_id';
 
-export const RESERVED_SUBDOMAINS = new Set([
-  'www',
-  'api',
-  'superadmin',
-  'admin',
-  'pos',
-  'app',
-  'mail',
-  'support',
-  'billing',
-  'cdn',
-  'ws',
-  'status',
-  'static',
-]);
+export const RESERVED_SUBDOMAINS = new Set<string>(SHARED_RESERVED_SUBDOMAINS);
 
 export function getPosTokenStorageKey(slug?: string): string {
   const normalized = (slug ?? getActivePosTenantSlug()).trim().toLowerCase() || 'default';

@@ -9,7 +9,7 @@ import {
   Truck,
   XCircle,
 } from 'lucide-react';
-import { formatHumanDate } from '@accounting/shared';
+import { formatHumanDate, formatLocalIsoDate } from '@accounting/shared';
 import {
   Badge,
   Button,
@@ -56,6 +56,8 @@ type ExpiryRadarTab = 'expired' | '30' | '60' | '90';
 export function InventoryHubPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
   const locale = isAr ? 'ar' : 'en';
   const amountLocale = isAr ? 'ar-SA' : 'en-US';
   const { bootstrap, activeBranchFilter, lockedBranchId, hasPermission, isReadOnly } = useTenantAuth();
@@ -105,11 +107,11 @@ export function InventoryHubPage(): React.JSX.Element {
       setBranches(brRes.branches);
       setItems(itRes.items.filter((i) => i.track_inventory && i.item_structure !== 'variable_parent'));
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل بيانات المخزون' : 'Failed to load inventory');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل بيانات المخزون' : 'Failed to load inventory');
     } finally {
       setLoading(false);
     }
-  }, [branchFilter, isAr]);
+  }, [branchFilter]);
 
   React.useEffect(() => {
     void loadAll();
@@ -155,8 +157,8 @@ export function InventoryHubPage(): React.JSX.Element {
       item_id: firstItem?.id ?? '',
       branch_id: branchFilter || mainBranch?.id || '',
       batch_number: `LOT-${new Date().getFullYear()}-${String(Math.floor(100 + Math.random() * 900))}`,
-      manufacture_date: new Date().toISOString().slice(0, 10),
-      expiry_date: new Date(Date.now() + 180 * 86_400_000).toISOString().slice(0, 10),
+      manufacture_date: formatLocalIsoDate(),
+      expiry_date: formatLocalIsoDate(new Date(Date.now() + 180 * 86_400_000)),
       quantity: '10',
       unit_cost: firstItem ? String(Number(firstItem.cost_price)) : '0',
       notes: '',
@@ -334,11 +336,12 @@ export function InventoryHubPage(): React.JSX.Element {
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <StyledSelect
+              size="sm"
+              wrapperClassName="w-44"
               aria-label={isAr ? 'تصفية حسب الفرع' : 'Filter by branch'}
               value={branchFilter}
               onChange={(e) => setBranchFilter(e.target.value)}
-              className="h-9 rounded-brand border border-edge-strong bg-surface-card px-3 text-xs text-ink-primary"
             >
               <option value="">{isAr ? 'جميع الفروع' : 'All Branches'}</option>
               {branches.map((b) => (
@@ -346,7 +349,7 @@ export function InventoryHubPage(): React.JSX.Element {
                   {isAr ? b.name_ar : b.name_en}
                 </option>
               ))}
-            </select>
+            </StyledSelect>
             <Button variant="outline" size="sm" onClick={() => void loadAll()} loading={loading}>
               <RefreshCw className="h-3.5 w-3.5" />
               {isAr ? 'تحديث' : 'Refresh'}

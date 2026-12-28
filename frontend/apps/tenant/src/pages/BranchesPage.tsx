@@ -19,6 +19,7 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
+  SwitchCard,
   notify,
   useAccountingUi,
   type DataTableColumn,
@@ -57,6 +58,8 @@ export function BranchesPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const { hasPermission, isReadOnly, refreshBootstrap } = useTenantAuth();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
 
   const canManage = hasPermission('branches.manage') && !isReadOnly;
 
@@ -74,11 +77,11 @@ export function BranchesPage(): React.JSX.Element {
       const res = await tenantApi.listBranches();
       setBranches(res.branches);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل الفروع' : 'Failed to load branches');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل الفروع' : 'Failed to load branches');
     } finally {
       setLoading(false);
     }
-  }, [isAr]);
+  }, []);
 
   React.useEffect(() => {
     void fetchBranches();
@@ -351,25 +354,17 @@ export function BranchesPage(): React.JSX.Element {
                 />
               </div>
 
-              <label className="flex items-center gap-2 text-sm cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={form.is_main}
-                  onChange={(e) => setForm((p) => ({ ...p, is_main: e.target.checked }))}
-                  className="h-4 w-4 accent-brand-primary"
-                />
-                <span>{isAr ? 'تعيين كفرع رئيسي' : 'Set as Main Branch'}</span>
-              </label>
+              <SwitchCard
+                checked={form.is_main}
+                onCheckedChange={(checked) => setForm((p) => ({ ...p, is_main: checked }))}
+                title={isAr ? 'تعيين كفرع رئيسي' : 'Set as Main Branch'}
+              />
 
-              <label className="flex items-center gap-2 text-sm cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={form.is_active}
-                  onChange={(e) => setForm((p) => ({ ...p, is_active: e.target.checked }))}
-                  className="h-4 w-4 accent-brand-primary"
-                />
-                <span>{isAr ? 'فرع نشط' : 'Active Branch'}</span>
-              </label>
+              <SwitchCard
+                checked={form.is_active}
+                onCheckedChange={(checked) => setForm((p) => ({ ...p, is_active: checked }))}
+                title={isAr ? 'فرع نشط' : 'Active Branch'}
+              />
             </DialogBody>
 
             <DialogFooter>

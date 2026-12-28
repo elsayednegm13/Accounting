@@ -91,7 +91,7 @@ export function AnimatedCard({
           transition: { duration: prefersReduced ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] },
         },
       }}
-      whileHover={hoverLift && !prefersReduced ? { y: -2 } : undefined}
+      whileHover={hoverLift && !prefersReduced ? { y: -1 } : undefined}
       transition={{ duration: 0.16 }}
       className={cn('min-w-0', className)}
       {...props}

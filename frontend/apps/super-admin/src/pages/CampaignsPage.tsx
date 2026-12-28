@@ -18,6 +18,8 @@ import {
   notify,
   PageHeader,
   SectionCard,
+  SmartCombobox,
+  StyledSelect,
   Textarea,
   useAccountingUi,
   type DataTableColumn,
@@ -225,36 +227,32 @@ export function CampaignsPage(): React.JSX.Element {
                 </GridItem>
                 <GridItem colSpan={12} mdColSpan={6}>
                   <Label required className="mb-1">{isAr ? 'الشريحة المستهدفة' : 'Target Audience'}</Label>
-                  <select
+                  <StyledSelect
                     value={form.audience}
                     onChange={(e) =>
                       setForm((p) => ({ ...p, audience: e.target.value as EmailCampaignRecord['audience'] }))
                     }
-                    className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-3 text-sm"
                   >
                     <option value="all_tenants">{isAr ? 'جميع الشركات' : 'All Tenants'}</option>
                     <option value="active_tenants">{isAr ? 'الشركات النشطة فقط' : 'Active Tenants Only'}</option>
                     <option value="trial_tenants">{isAr ? 'الشركات التجريبية' : 'Trial Tenants'}</option>
                     <option value="plan">{isAr ? 'مشتركو باقة محددة' : 'Specific Plan'}</option>
-                  </select>
+                  </StyledSelect>
                 </GridItem>
 
                 {form.audience === 'plan' && (
                   <GridItem colSpan={12}>
                     <Label required className="mb-1">{isAr ? 'اختر الباقة' : 'Select Plan'}</Label>
-                    <select
-                      required
+                    <SmartCombobox
                       value={form.plan_id}
-                      onChange={(e) => setForm((p) => ({ ...p, plan_id: e.target.value }))}
-                      className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-3 text-sm"
-                    >
-                      <option value="">—</option>
-                      {plans.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {isAr ? p.name_ar : p.name_en}
-                        </option>
-                      ))}
-                    </select>
+                      placeholder={isAr ? 'ابحث واختر الباقة...' : 'Search and select plan...'}
+                      options={plans.map((p) => ({
+                        value: p.id,
+                        label: isAr ? p.name_ar : p.name_en,
+                        sublabel: p.code,
+                      }))}
+                      onChange={(val) => setForm((p) => ({ ...p, plan_id: val }))}
+                    />
                   </GridItem>
                 )}
 

@@ -4,10 +4,12 @@ import { cn } from '../../lib/cn';
 
 export type KpiTrendDirection = 'up' | 'down' | 'neutral';
 export type KpiAccentTone = 'brand' | 'emerald' | 'amber' | 'rose' | 'sky';
+export type KpiValueType = 'numeric' | 'text';
 
 export interface KpiCardProps {
   title: string;
   value: React.ReactNode;
+  valueType?: KpiValueType;
   subtitle?: string;
   icon?: React.ReactNode;
   accentTone?: KpiAccentTone;
@@ -59,9 +61,9 @@ function MiniSparkline({
     return null;
   }
 
-  const width = 92;
+  const width = 88;
   const height = 32;
-  const pad = 3;
+  const pad = 4;
   const min = Math.min(...data);
   const max = Math.max(...data);
   const range = max - min || 1;
@@ -83,7 +85,7 @@ function MiniSparkline({
       height={height}
       viewBox={`0 0 ${width} ${height}`}
       aria-hidden="true"
-      className="shrink-0 overflow-visible"
+      className="block max-w-full shrink-0 overflow-hidden"
     >
       <defs>
         <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
@@ -108,6 +110,7 @@ function MiniSparkline({
 export function KpiCard({
   title,
   value,
+  valueType,
   subtitle,
   icon,
   accentTone = 'brand',
@@ -116,9 +119,24 @@ export function KpiCard({
   trend,
   className,
 }: KpiCardProps): React.JSX.Element {
-  const isNumericOrRatioString =
-    typeof value === 'number' ||
-    (typeof value === 'string' && /^[\d,.\s/%+-]+$/.test(value.trim()));
+  const trimmedString = typeof value === 'string' ? value.trim() : null;
+  const isPureNumericString =
+    trimmedString !== null && /^[\d,.\s/%+-]+$/.test(trimmedString);
+  const containsLetters =
+    trimmedString !== null && /[A-Za-z\u0600-\u06FF]/.test(trimmedString);
+
+  const resolvedValueType: KpiValueType =
+    valueType ??
+    (trimmedString !== null && containsLetters && trimmedString.length > 12
+      ? 'text'
+      : 'numeric');
+
+  const isTextValue = resolvedValueType === 'text';
+  const shouldUseLtrDir =
+    !isTextValue && (typeof value === 'number' || isPureNumericString);
+  const hasSparkline = Boolean(sparklineData && sparklineData.length >= 2);
+  const hasFooter =
+    progress !== undefined || trend !== undefined || subtitle !== undefined;
 
   const progressPct =
     progress && progress.max > 0
@@ -128,12 +146,12 @@ export function KpiCard({
   return (
     <div
       className={cn(
-        'group flex h-full flex-col justify-between gap-3.5 rounded-2xl border border-slate-200/80 bg-[var(--ui-surface)] p-5 shadow-[var(--ui-shadow-card)] transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-300/90 hover:shadow-[var(--ui-shadow-card-hover)] dark:border-slate-800 dark:hover:border-slate-700',
+        'group flex h-full flex-col justify-between gap-3.5 overflow-hidden rounded-2xl border border-slate-200/80 bg-[var(--ui-surface)] p-5 shadow-[var(--ui-shadow-card)] transition-colors transition-shadow duration-200 hover:border-slate-300/90 hover:shadow-[var(--ui-shadow-card-hover)] dark:border-slate-800 dark:hover:border-slate-700',
         className
       )}
     >
       <div className="flex items-start justify-between gap-3">
-        <span className="text-xs font-semibold text-ink-secondary text-start leading-snug">
+        <span className="min-w-0 text-xs font-semibold text-ink-secondary text-start leading-snug">
           {title}
         </span>
         {icon !== undefined && (
@@ -148,62 +166,68 @@ export function KpiCard({
         )}
       </div>
 
-      <div className="flex items-end justify-between gap-4">
+      <div className="flex min-w-0 items-end justify-between gap-3">
         <div
-          dir={isNumericOrRatioString ? 'ltr' : undefined}
+          dir={shouldUseLtrDir ? 'ltr' : undefined}
           className={cn(
-            'min-w-0 flex-1 font-extrabold tracking-tight text-ink-primary whitespace-nowrap tabular-nums text-start leading-tight',
-            sparklineData && sparklineData.length >= 2
-              ? 'text-lg sm:text-xl xl:text-2xl'
-              : 'text-xl sm:text-2xl',
-            isNumericOrRatioString && 'inline-block'
+            'min-w-0 flex-1 text-ink-primary text-start',
+            isTextValue
+              ? 'text-base sm:text-lg font-bold leading-snug line-clamp-2 break-words'
+              : cn(
+                  'overflow-hidden truncate whitespace-nowrap font-extrabold tracking-tight tabular-nums leading-tight',
+                  hasSparkline
+                    ? 'text-lg sm:text-xl xl:text-[1.35rem]'
+                    : 'text-xl sm:text-2xl'
+                )
           )}
         >
           {value}
         </div>
-        {sparklineData && sparklineData.length >= 2 && (
-          <div className="flex w-24 shrink-0 justify-end">
+        {hasSparkline && sparklineData && (
+          <div className="flex w-[88px] shrink-0 justify-end overflow-hidden">
             <MiniSparkline data={sparklineData} stroke={SPARKLINE_STROKE[accentTone]} />
           </div>
         )}
       </div>
 
-      <div className="space-y-2.5">
-        {progress !== undefined && (
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-            <div
-              className={cn(
-                'h-full rounded-full transition-all duration-500',
-                PROGRESS_TONE_CLASSES[accentTone]
-              )}
-              style={{ width: `${progressPct}%` }}
-            />
-          </div>
-        )}
-
-        {(trend || subtitle) && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs dark:border-slate-800/80">
-            {trend && (
-              <span
+      {hasFooter && (
+        <div className="space-y-2.5">
+          {progress !== undefined && (
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+              <div
                 className={cn(
-                  'inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 font-semibold whitespace-nowrap tabular-nums',
-                  trend.direction === 'up' &&
-                    'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
-                  trend.direction === 'down' &&
-                    'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300',
-                  trend.direction === 'neutral' && 'bg-surface-muted text-ink-secondary'
+                  'h-full rounded-full transition-all duration-500',
+                  PROGRESS_TONE_CLASSES[accentTone]
                 )}
-              >
-                {trend.direction === 'up' && <ArrowUpRight className="h-3.5 w-3.5" />}
-                {trend.direction === 'down' && <ArrowDownRight className="h-3.5 w-3.5" />}
-                {trend.direction === 'neutral' && <Minus className="h-3.5 w-3.5" />}
-                {trend.label}
-              </span>
-            )}
-            {subtitle && <span className="truncate text-ink-muted">{subtitle}</span>}
-          </div>
-        )}
-      </div>
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+          )}
+
+          {(trend || subtitle) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs dark:border-slate-800/80">
+              {trend && (
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 font-semibold whitespace-nowrap tabular-nums',
+                    trend.direction === 'up' &&
+                      'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
+                    trend.direction === 'down' &&
+                      'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300',
+                    trend.direction === 'neutral' && 'bg-surface-muted text-ink-secondary'
+                  )}
+                >
+                  {trend.direction === 'up' && <ArrowUpRight className="h-3.5 w-3.5" />}
+                  {trend.direction === 'down' && <ArrowDownRight className="h-3.5 w-3.5" />}
+                  {trend.direction === 'neutral' && <Minus className="h-3.5 w-3.5" />}
+                  {trend.label}
+                </span>
+              )}
+              {subtitle && <span className="truncate text-ink-muted">{subtitle}</span>}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

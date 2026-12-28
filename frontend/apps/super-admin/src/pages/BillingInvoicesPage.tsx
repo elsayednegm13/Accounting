@@ -19,6 +19,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  formatLocalIsoDate,
   calculateDocumentTotals,
   formatHumanDate,
   formatHumanDateTime,
@@ -92,6 +93,8 @@ interface DraftLine {
 export function BillingInvoicesPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
   const locale = isAr ? 'ar' : 'en';
   const amountLocale = isAr ? 'ar-SA' : 'en-US';
 
@@ -114,7 +117,7 @@ export function BillingInvoicesPage(): React.JSX.Element {
   const [formDueDate, setFormDueDate] = React.useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 14);
-    return d.toISOString().slice(0, 10);
+    return formatLocalIsoDate(d);
   });
   const [formSendEmail, setFormSendEmail] = React.useState(true);
   const [formNotesAr, setFormNotesAr] = React.useState('شكراً لاشتراككم في منصتنا السحابية.');
@@ -166,11 +169,11 @@ export function BillingInvoicesPage(): React.JSX.Element {
       setTenants(tenRes.tenants);
       setPlans(planRes.plans);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل فواتير الشركات' : 'Failed to load invoices');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل فواتير الشركات' : 'Failed to load invoices');
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, page, perPage, isAr]);
+  }, [statusFilter, page, perPage]);
 
   React.useEffect(() => {
     void loadAll();

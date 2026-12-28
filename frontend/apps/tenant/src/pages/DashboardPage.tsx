@@ -35,8 +35,6 @@ import {
   Badge,
   Button,
   FinancialAmount,
-  FinancialAreaChart,
-  FinancialDonutChart,
   Grid,
   GridItem,
   KpiCard,
@@ -44,6 +42,7 @@ import {
   StaggerGrid,
   useAccountingUi,
 } from '@accounting/ui';
+import { FinancialAreaChart, FinancialDonutChart } from '@accounting/ui/charts';
 import { useTenantAuth } from '../context/TenantAuthContext';
 import {
   asGccCurrency,

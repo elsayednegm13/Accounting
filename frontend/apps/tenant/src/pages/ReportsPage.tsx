@@ -12,7 +12,7 @@ import {
   ShieldAlert,
   TrendingUp,
 } from 'lucide-react';
-import { formatHumanDate, normalizeAppLocale, tBusiness } from '@accounting/shared';
+import { formatHumanDate, formatLocalIsoDate, normalizeAppLocale, tBusiness } from '@accounting/shared';
 import {
   Badge,
   Button,
@@ -25,6 +25,8 @@ import {
   Label,
   PageHeader,
   SectionCard,
+  SmartCombobox,
+  StyledSelect,
   Tabs,
   TabsContent,
   TabsList,
@@ -59,8 +61,10 @@ export function ReportsPage(): React.JSX.Element {
   const canExportPdf = hasPermission('reports.export');
   const canExportExcel = hasFeature('excel_io') && hasPermission('excel.export');
 
-  const today = React.useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const today = React.useMemo(() => formatLocalIsoDate(), []);
   const yearStart = React.useMemo(() => `${new Date().getFullYear()}-01-01`, []);
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
 
   const [activeTab, setActiveTab] = React.useState<ReportTab>(isPosOnly ? 'branches_pos' : 'income_statement');
   const [fromDate, setFromDate] = React.useState(yearStart);
@@ -100,36 +104,46 @@ export function ReportsPage(): React.JSX.Element {
     }
   }, [hasFeature, hasPermission]);
 
-  const loadReports = React.useCallback(async () => {
+  const loadActiveReport = React.useCallback(async (tabToLoad: ReportTab) => {
     setLoading(true);
     try {
-      const [isData, bsData, cfData, vatData, bpData] = await Promise.all([
-        tenantApi.getIncomeStatement({
-          from_date: fromDate,
-          to_date: toDate,
-          branch_id: branchId || undefined,
+      const commonRange = {
+        from_date: fromDate,
+        to_date: toDate,
+        branch_id: branchId || undefined,
+      };
+      if (tabToLoad === 'income_statement') {
+        const isData = await tenantApi.getIncomeStatement({
+          ...commonRange,
           cost_center_id: costCenterId || undefined,
-        }),
-        tenantApi.getBalanceSheet({ as_of_date: asOfDate, branch_id: branchId || undefined }),
-        tenantApi.getCashFlow({ from_date: fromDate, to_date: toDate, branch_id: branchId || undefined }),
-        tenantApi.getVatReturn({ from_date: fromDate, to_date: toDate, branch_id: branchId || undefined }),
-        tenantApi.getBranchesPosReport({ from_date: fromDate, to_date: toDate, branch_id: branchId || undefined }),
-      ]);
-      setIncomeStatement(isData);
-      setBalanceSheet(bsData);
-      setCashFlow(cfData);
-      setVatReturn(vatData);
-      setBranchesPos(bpData);
+        });
+        setIncomeStatement(isData);
+      } else if (tabToLoad === 'balance_sheet') {
+        const bsData = await tenantApi.getBalanceSheet({
+          as_of_date: asOfDate,
+          branch_id: branchId || undefined,
+        });
+        setBalanceSheet(bsData);
+      } else if (tabToLoad === 'cash_flow') {
+        const cfData = await tenantApi.getCashFlow(commonRange);
+        setCashFlow(cfData);
+      } else if (tabToLoad === 'vat_return') {
+        const vatData = await tenantApi.getVatReturn(commonRange);
+        setVatReturn(vatData);
+      } else {
+        const bpData = await tenantApi.getBranchesPosReport(commonRange);
+        setBranchesPos(bpData);
+      }
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل التقارير' : 'Failed to load reports');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل التقرير' : 'Failed to load report');
     } finally {
       setLoading(false);
     }
-  }, [asOfDate, branchId, costCenterId, fromDate, isAr, toDate]);
+  }, [asOfDate, branchId, costCenterId, fromDate, toDate]);
 
   React.useEffect(() => {
-    void loadReports();
-  }, [loadReports]);
+    void loadActiveReport(activeTab);
+  }, [activeTab, loadActiveReport]);
 
   const handleDownloadPdf = async (): Promise<void> => {
     setDownloadingPdf(true);
@@ -237,10 +251,9 @@ export function ReportsPage(): React.JSX.Element {
 
           <div className="space-y-1.5">
             <Label>{isAr ? 'الفرع' : 'Branch'}</Label>
-            <select
+            <StyledSelect
               value={branchId}
               onChange={(e) => setBranchId(e.target.value)}
-              className="flex h-10 w-full rounded-brand border border-edge-default bg-surface-card px-3 text-sm text-ink-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
             >
               <option value="">{isAr ? 'جميع الفروع (الشركة بالكامل)' : 'All Branches (Consolidated)'}</option>
               {branches.map((b) => (
@@ -248,27 +261,25 @@ export function ReportsPage(): React.JSX.Element {
                   {b.code} — {isAr ? b.name_ar : b.name_en}
                 </option>
               ))}
-            </select>
+            </StyledSelect>
           </div>
 
           <div className="space-y-1.5">
             <Label>{isAr ? 'مركز التكلفة (لقائمة الدخل)' : 'Cost Center (Income Statement)'}</Label>
-            <select
+            <SmartCombobox
               aria-label={isAr ? 'تصفية بمركز التكلفة' : 'Filter by Cost Center'}
+              placeholder={isAr ? 'جميع مراكز التكلفة' : 'All Cost Centers'}
               value={costCenterId}
-              onChange={(e) => setCostCenterId(e.target.value)}
-              className="flex h-10 w-full rounded-brand border border-edge-default bg-surface-card px-3 text-sm text-ink-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
-            >
-              <option value="">{isAr ? 'جميع مراكز التكلفة' : 'All Cost Centers'}</option>
-              {costCenters.map((cc) => (
-                <option key={cc.id} value={cc.id}>
-                  {cc.code} — {isAr ? cc.name_ar : cc.name_en}
-                </option>
-              ))}
-            </select>
+              options={costCenters.map((cc) => ({
+                value: cc.id,
+                label: `${cc.code} — ${isAr ? cc.name_ar : cc.name_en}`,
+                sublabel: cc.code,
+              }))}
+              onChange={(val) => setCostCenterId(val)}
+            />
           </div>
 
-          <Button type="button" variant="secondary" loading={loading} onClick={() => void loadReports()}>
+          <Button type="button" variant="secondary" loading={loading} onClick={() => void loadActiveReport(activeTab)}>
             <RefreshCw className="h-4 w-4" />
             <span>{isAr ? 'تحديث التقارير' : 'Refresh'}</span>
           </Button>
@@ -343,45 +354,55 @@ export function ReportsPage(): React.JSX.Element {
               </Grid>
 
               <SectionCard title={isAr ? 'تفصيل قائمة الدخل (الأرباح والخسائر)' : 'Income Statement Breakdown'}>
-                <div className="overflow-x-auto">
+                <div className="mx-auto max-w-5xl overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
-                      <tr className="border-b border-edge-subtle text-start text-xs text-ink-secondary">
-                        <th className="py-2 text-start">{isAr ? 'الكود' : 'Code'}</th>
-                        <th className="py-2 text-start">{isAr ? 'الحساب' : 'Account'}</th>
-                        <th className="py-2 text-end">{isAr ? 'المبلغ' : 'Amount'}</th>
+                      <tr className="border-b border-edge-subtle bg-slate-50/70 text-start text-xs font-semibold text-ink-secondary dark:bg-slate-900/50">
+                        <th className="w-28 px-3 py-2.5 text-start">{isAr ? 'الكود' : 'Code'}</th>
+                        <th className="px-3 py-2.5 text-start">{isAr ? 'الحساب' : 'Account'}</th>
+                        <th className="w-48 px-3 py-2.5 text-end">{isAr ? 'المبلغ' : 'Amount'}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-edge-subtle/60">
-                      <tr className="bg-surface-muted/40 font-semibold">
-                        <td colSpan={3} className="px-2 py-2">{isAr ? 'الإيرادات' : 'Revenues'}</td>
+                      <tr className="bg-surface-muted/50 font-semibold">
+                        <td colSpan={3} className="px-3 py-2 text-start">{isAr ? 'الإيرادات' : 'Revenues'}</td>
                       </tr>
                       {incomeStatement.revenues.map((r) => (
-                        <tr key={r.account_id}>
-                          <td className="py-2 font-mono text-xs">{r.code}</td>
-                          <td className="py-2">{isAr ? r.name_ar : r.name_en}</td>
-                          <td className="py-2 text-end">
+                        <tr key={r.account_id} className="transition-colors odd:bg-slate-50/40 hover:bg-slate-50 dark:odd:bg-slate-900/20 dark:hover:bg-slate-800/40">
+                          <td className="px-3 py-2.5 font-mono text-xs text-ink-muted">{r.code}</td>
+                          <td className="px-3 py-2.5">
+                            <div className="flex items-center gap-2">
+                              <span className="font-medium text-ink-primary">{isAr ? r.name_ar : r.name_en}</span>
+                              <span aria-hidden="true" className="hidden flex-1 border-b border-dotted border-slate-300/80 dark:border-slate-700 sm:block" />
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 text-end tabular-nums">
                             <FinancialAmount amount={r.amount ?? '0'} currency={currency} locale={locale} />
                           </td>
                         </tr>
                       ))}
-                      <tr className="font-semibold">
-                        <td colSpan={2} className="py-2">{isAr ? 'إجمالي الإيرادات' : 'Total Revenue'}</td>
-                        <td className="py-2 text-end">
+                      <tr className="bg-slate-50/70 font-semibold dark:bg-slate-900/40">
+                        <td colSpan={2} className="px-3 py-2.5">{isAr ? 'إجمالي الإيرادات' : 'Total Revenue'}</td>
+                        <td className="px-3 py-2.5 text-end tabular-nums">
                           <FinancialAmount amount={incomeStatement.total_revenue} currency={currency} locale={locale} />
                         </td>
                       </tr>
 
                       {incomeStatement.cogs_lines.length > 0 && (
                         <>
-                          <tr className="bg-surface-muted/40 font-semibold">
-                            <td colSpan={3} className="px-2 py-2">{isAr ? 'تكلفة البضاعة المباعة' : 'Cost of Goods Sold'}</td>
+                          <tr className="bg-surface-muted/50 font-semibold">
+                            <td colSpan={3} className="px-3 py-2 text-start">{isAr ? 'تكلفة البضاعة المباعة' : 'Cost of Goods Sold'}</td>
                           </tr>
                           {incomeStatement.cogs_lines.map((r) => (
-                            <tr key={r.account_id}>
-                              <td className="py-2 font-mono text-xs">{r.code}</td>
-                              <td className="py-2">{isAr ? r.name_ar : r.name_en}</td>
-                              <td className="py-2 text-end">
+                            <tr key={r.account_id} className="transition-colors odd:bg-slate-50/40 hover:bg-slate-50 dark:odd:bg-slate-900/20 dark:hover:bg-slate-800/40">
+                              <td className="px-3 py-2.5 font-mono text-xs text-ink-muted">{r.code}</td>
+                              <td className="px-3 py-2.5">
+                                <div className="flex items-center gap-2">
+                                  <span className="font-medium text-ink-primary">{isAr ? r.name_ar : r.name_en}</span>
+                                  <span aria-hidden="true" className="hidden flex-1 border-b border-dotted border-slate-300/80 dark:border-slate-700 sm:block" />
+                                </div>
+                              </td>
+                              <td className="px-3 py-2.5 text-end tabular-nums">
                                 <FinancialAmount amount={r.amount ?? '0'} currency={currency} locale={locale} />
                               </td>
                             </tr>
@@ -389,21 +410,26 @@ export function ReportsPage(): React.JSX.Element {
                         </>
                       )}
 
-                      <tr className="bg-surface-muted/40 font-semibold">
-                        <td colSpan={3} className="px-2 py-2">{isAr ? 'المصروفات التشغيلية' : 'Operating Expenses'}</td>
+                      <tr className="bg-surface-muted/50 font-semibold">
+                        <td colSpan={3} className="px-3 py-2 text-start">{isAr ? 'المصروفات التشغيلية' : 'Operating Expenses'}</td>
                       </tr>
                       {incomeStatement.operating_expenses.map((r) => (
-                        <tr key={r.account_id}>
-                          <td className="py-2 font-mono text-xs">{r.code}</td>
-                          <td className="py-2">{isAr ? r.name_ar : r.name_en}</td>
-                          <td className="py-2 text-end">
+                        <tr key={r.account_id} className="transition-colors odd:bg-slate-50/40 hover:bg-slate-50 dark:odd:bg-slate-900/20 dark:hover:bg-slate-800/40">
+                          <td className="px-3 py-2.5 font-mono text-xs text-ink-muted">{r.code}</td>
+                          <td className="px-3 py-2.5">
+                            <div className="flex items-center gap-2">
+                              <span className="font-medium text-ink-primary">{isAr ? r.name_ar : r.name_en}</span>
+                              <span aria-hidden="true" className="hidden flex-1 border-b border-dotted border-slate-300/80 dark:border-slate-700 sm:block" />
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 text-end tabular-nums">
                             <FinancialAmount amount={r.amount ?? '0'} currency={currency} locale={locale} />
                           </td>
                         </tr>
                       ))}
-                      <tr className="border-t-2 border-brand-primary bg-brand-primary-soft/20 text-base font-bold">
-                        <td colSpan={2} className="px-2 py-3">{isAr ? 'صافي الربح / الخسارة' : 'Net Income'}</td>
-                        <td className="px-2 py-3 text-end">
+                      <tr className="border-t-2 border-brand-primary bg-brand-primary-soft/25 text-base font-bold">
+                        <td colSpan={2} className="px-3 py-3">{isAr ? 'صافي الربح / الخسارة' : 'Net Income'}</td>
+                        <td className="px-3 py-3 text-end tabular-nums">
                           <FinancialAmount amount={incomeStatement.net_income} currency={currency} locale={locale} highlightSign />
                         </td>
                       </tr>

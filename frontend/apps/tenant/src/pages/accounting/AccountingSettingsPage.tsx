@@ -15,6 +15,8 @@ import {
   Label,
   PageHeader,
   SectionCard,
+  SmartCombobox,
+  StyledSelect,
   Tabs,
   TabsContent,
   TabsList,
@@ -36,6 +38,8 @@ export function AccountingSettingsPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const { hasPermission, isReadOnly } = useTenantAuth();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
 
   const canManageCoa = hasPermission('accounting.coa.manage') && !isReadOnly;
   const canLockPeriods = hasPermission('accounting.periods.lock') && !isReadOnly;
@@ -73,11 +77,11 @@ export function AccountingSettingsPage(): React.JSX.Element {
       setFiscalYears(pRes.fiscal_years);
       setAccounts(aRes.accounts);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر التحميل' : 'Load failed');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر التحميل' : 'Load failed');
     } finally {
       setLoading(false);
     }
-  }, [isAr]);
+  }, []);
 
   React.useEffect(() => {
     void loadAll();
@@ -320,63 +324,57 @@ export function AccountingSettingsPage(): React.JSX.Element {
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="tx-cat">{isAr ? 'الفئة الضريبية' : 'Category'}</Label>
-                <select
+                <StyledSelect
                   id="tx-cat"
                   value={taxCategory}
                   onChange={(e) => setTaxCategory(e.target.value as TaxRateDto['category'])}
-                  className="h-10 rounded-brand border border-edge-strong bg-surface-card px-3 text-sm"
                 >
                   <option value="standard">{isAr ? 'خاضع للنسبة القياسية' : 'Standard'}</option>
                   <option value="zero_rated">{isAr ? 'خاضع للنسبة الصفرية' : 'Zero Rated'}</option>
                   <option value="exempt">{isAr ? 'معفى من الضريبة' : 'Exempt'}</option>
                   <option value="out_of_scope">{isAr ? 'خارج نطاق الضريبة' : 'Out of Scope'}</option>
-                </select>
+                </StyledSelect>
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="tx-zatca">{isAr ? 'رمز التصنيف الضريبي' : 'Tax Category Code'}</Label>
-                <select
+                <StyledSelect
                   id="tx-zatca"
                   value={zatcaCode}
                   onChange={(e) => setZatcaCode(e.target.value as TaxRateDto['zatca_code'])}
-                  className="h-10 rounded-brand border border-edge-strong bg-surface-card px-3 text-sm"
                 >
                   <option value="S">{isAr ? 'S — قياسي' : 'S — Standard'}</option>
                   <option value="Z">{isAr ? 'Z — نسبة صفرية' : 'Z — Zero-Rated'}</option>
                   <option value="E">{isAr ? 'E — معفى' : 'E — Exempt'}</option>
                   <option value="O">{isAr ? 'O — خارج النطاق' : 'O — Out of Scope'}</option>
-                </select>
+                </StyledSelect>
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="tx-out">{isAr ? 'حساب ضريبة المخرجات' : 'Output VAT Account'}</Label>
-                <select
+                <SmartCombobox
                   id="tx-out"
                   value={outputAccId}
-                  onChange={(e) => setOutputAccId(e.target.value)}
-                  className="h-10 rounded-brand border border-edge-strong bg-surface-card px-3 text-sm"
-                >
-                  <option value="">—</option>
-                  {accounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.code} — {isAr ? a.name_ar : a.name_en}
-                    </option>
-                  ))}
-                </select>
+                  placeholder={isAr ? 'اختر الحساب...' : 'Select account...'}
+                  options={accounts.map((a) => ({
+                    value: a.id,
+                    label: `${a.code} — ${isAr ? a.name_ar : a.name_en}`,
+                    sublabel: a.code,
+                  }))}
+                  onChange={(val) => setOutputAccId(val)}
+                />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="tx-in">{isAr ? 'حساب ضريبة المدخلات' : 'Input VAT Account'}</Label>
-                <select
+                <SmartCombobox
                   id="tx-in"
                   value={inputAccId}
-                  onChange={(e) => setInputAccId(e.target.value)}
-                  className="h-10 rounded-brand border border-edge-strong bg-surface-card px-3 text-sm"
-                >
-                  <option value="">—</option>
-                  {accounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.code} — {isAr ? a.name_ar : a.name_en}
-                    </option>
-                  ))}
-                </select>
+                  placeholder={isAr ? 'اختر الحساب...' : 'Select account...'}
+                  options={accounts.map((a) => ({
+                    value: a.id,
+                    label: `${a.code} — ${isAr ? a.name_ar : a.name_en}`,
+                    sublabel: a.code,
+                  }))}
+                  onChange={(val) => setInputAccId(val)}
+                />
               </div>
             </DialogBody>
             <DialogFooter>

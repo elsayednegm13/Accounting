@@ -161,51 +161,66 @@ export function SuperAdminLayout(): React.JSX.Element {
           </div>
         </div>
       }
-      sidebar={
-        <nav className="flex flex-col gap-5 py-1" aria-label={isAr ? 'التنقل الرئيسي' : 'Main Navigation'}>
+      sidebar={({ isCollapsed }) => (
+        <div className={`flex flex-col ${isCollapsed ? 'gap-3' : 'gap-5'} py-1`}>
           {navGroups.map((group) => (
             <div key={group.titleEn} className="space-y-1">
-              <div className="px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                {isAr ? group.titleAr : group.titleEn}
-              </div>
+              {!isCollapsed ? (
+                <div className="px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  {isAr ? group.titleAr : group.titleEn}
+                </div>
+              ) : (
+                <div className="mx-auto my-1 h-px w-6 bg-white/10" aria-hidden="true" />
+              )}
               <div className="flex flex-col gap-0.5">
-                {group.items.map((item) => (
-                  <NavLink
-                    key={item.to}
-                    to={item.to}
-                    end={item.end}
-                    className={({ isActive }) =>
-                      `group relative flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-start text-[13px] font-medium transition-all ${
-                        isActive
-                          ? 'bg-emerald-500/15 text-emerald-300 font-semibold ring-1 ring-emerald-400/25 shadow-sm'
-                          : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
-                      }`
-                    }
-                  >
-                    {({ isActive }) => (
-                      <>
-                        {isActive && (
-                          <span className="absolute inset-y-1.5 start-0 w-1 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]" />
-                        )}
-                        <item.icon
-                          className={`h-4 w-4 shrink-0 ${isActive ? 'text-emerald-300' : 'text-slate-400'}`}
-                        />
-                        <span className="truncate">{isAr ? item.labelAr : item.labelEn}</span>
-                      </>
-                    )}
-                  </NavLink>
-                ))}
+                {group.items.map((item) => {
+                  const label = isAr ? item.labelAr : item.labelEn;
+                  return (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      end={item.end}
+                      title={isCollapsed ? label : undefined}
+                      aria-label={label}
+                      className={({ isActive }) =>
+                        `group relative flex w-full items-center rounded-xl py-2 text-start text-[13px] font-medium transition-all ${
+                          isCollapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
+                        } ${
+                          isActive
+                            ? 'bg-emerald-500/15 text-emerald-300 font-semibold ring-1 ring-emerald-400/25 shadow-sm'
+                            : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
+                        }`
+                      }
+                    >
+                      {({ isActive }) => (
+                        <>
+                          {isActive && !isCollapsed && (
+                            <span className="absolute inset-y-1.5 start-0 w-1 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]" />
+                          )}
+                          <item.icon
+                            className={`h-4 w-4 shrink-0 ${isActive ? 'text-emerald-300' : 'text-slate-400'}`}
+                          />
+                          {!isCollapsed && <span className="truncate">{label}</span>}
+                        </>
+                      )}
+                    </NavLink>
+                  );
+                })}
               </div>
             </div>
           ))}
-        </nav>
-      }
-      sidebarFooter={
-        <div className="flex items-center justify-between gap-2">
+        </div>
+      )}
+      sidebarFooter={({ isCollapsed }) => (
+        <div className={isCollapsed ? 'flex flex-col items-center gap-2' : 'flex items-center justify-between gap-2'}>
           <button
             type="button"
             onClick={() => navigate('/profile')}
-            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.04] p-2 text-start transition-colors hover:bg-white/[0.09] cursor-pointer"
+            title={isCollapsed ? admin?.name ?? '' : undefined}
+            aria-label={isAr ? 'الملف الشخصي' : 'Profile'}
+            className={`flex items-center rounded-xl border border-white/[0.08] bg-white/[0.04] transition-colors hover:bg-white/[0.09] cursor-pointer ${
+              isCollapsed ? 'justify-center p-1.5' : 'min-w-0 flex-1 gap-2.5 p-2 text-start'
+            }`}
           >
             {admin?.avatar_url ? (
               <img
@@ -221,23 +236,26 @@ export function SuperAdminLayout(): React.JSX.Element {
                 {(admin?.name ?? 'A').trim().charAt(0).toUpperCase()}
               </div>
             )}
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-xs font-semibold text-white">{admin?.name}</div>
-              <div className="truncate text-[11px] text-slate-400" dir="ltr">
-                {admin?.email}
+            {!isCollapsed && (
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-xs font-semibold text-white">{admin?.name}</div>
+                <div className="truncate text-[11px] text-slate-400" dir="ltr">
+                  {admin?.email}
+                </div>
               </div>
-            </div>
+            )}
           </button>
           <button
             type="button"
             onClick={() => void handleLogout()}
+            title={isAr ? 'تسجيل الخروج' : 'Sign out'}
             aria-label={isAr ? 'تسجيل الخروج' : 'Sign out'}
             className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-rose-300 transition-colors hover:bg-rose-500/15 hover:text-rose-200 cursor-pointer"
           >
             <LogOut className="h-4 w-4" />
           </button>
         </div>
-      }
+      )}
       topbar={
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">

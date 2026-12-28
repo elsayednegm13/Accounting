@@ -12,6 +12,7 @@ import {
   Receipt,
 } from 'lucide-react';
 import {
+  formatLocalIsoDate,
   calculateDocumentTotals,
   formatHumanDate,
   getExpenseStatusLabel,
@@ -42,7 +43,9 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
+  SmartCombobox,
   StatusRibbon,
+  StyledSelect,
   cn,
   notify,
   useAccountingUi,
@@ -74,6 +77,8 @@ interface ExpenseDraftLine {
 export function ExpensesPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
   const appLocale = normalizeAppLocale(direction);
   const locale = isAr ? 'ar-SA' : 'en-US';
   const { bootstrap, activeBranchFilter, hasPermission, hasFeature, isReadOnly } = useTenantAuth();
@@ -103,7 +108,7 @@ export function ExpensesPage(): React.JSX.Element {
   const [treasuryId, setTreasuryId] = React.useState('');
   const [partnerId, setPartnerId] = React.useState('');
   const [vendorInvNo, setVendorInvNo] = React.useState('');
-  const [expenseDate, setExpenseDate] = React.useState(() => new Date().toISOString().slice(0, 10));
+  const [expenseDate, setExpenseDate] = React.useState(() => formatLocalIsoDate());
   const [notes, setNotes] = React.useState('');
   const [receiptFile, setReceiptFile] = React.useState<TenantFileDto | null>(null);
   const [uploading, setUploading] = React.useState(false);
@@ -151,11 +156,11 @@ export function ExpensesPage(): React.JSX.Element {
         }
       }
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل المصروفات' : 'Failed to load expenses');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل المصروفات' : 'Failed to load expenses');
     } finally {
       setLoading(false);
     }
-  }, [activeBranchFilter, page, perPage, hasFeature, hasPermission, isAr]);
+  }, [activeBranchFilter, page, perPage, hasFeature, hasPermission]);
 
   React.useEffect(() => {
     void loadAll();
@@ -422,56 +427,66 @@ export function ExpensesPage(): React.JSX.Element {
                 {paymentSource === 'treasury' && (
                   <div className="space-y-1.5">
                     <Label required>{isAr ? 'حساب الخزينة / البنك' : 'Treasury Account'}</Label>
-                    <select
+                    <SmartCombobox
+                      size="sm"
+                      clearable={false}
                       aria-label={isAr ? 'حساب الخزينة' : 'Treasury Account'}
                       value={treasuryId}
-                      onChange={(e) => setTreasuryId(e.target.value)}
-                      className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
-                    >
-                      {treasuries.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {isAr ? t.name_ar : t.name_en}
-                        </option>
-                      ))}
-                    </select>
+                      options={treasuries.map((t) => ({
+                        value: t.id,
+                        label: isAr ? t.name_ar : t.name_en,
+                        sublabel: t.account?.code,
+                      }))}
+                      onChange={(val) => {
+                        if (val) setTreasuryId(val);
+                      }}
+                    />
                   </div>
                 )}
 
                 {paymentSource === 'partner' && (
                   <div className="space-y-1.5">
                     <Label required>{isAr ? 'الشريك الدافع (جاري الشريك)' : 'Paying Partner'}</Label>
-                    <select
+                    <StyledSelect
+                      size="sm"
                       aria-label={isAr ? 'الشريك الدافع' : 'Paying Partner'}
                       data-testid="expense-partner-select"
                       value={partnerId}
                       onChange={(e) => setPartnerId(e.target.value)}
-                      className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
+                      required
                     >
                       {partners.map((p) => (
                         <option key={p.id} value={p.id}>
                           {isAr ? p.name_ar : p.name_en}
                         </option>
                       ))}
-                    </select>
+                    </StyledSelect>
                   </div>
                 )}
 
                 {paymentSource === 'payable' && (
                   <div className="space-y-1.5">
                     <Label required>{isAr ? 'المورد' : 'Supplier'}</Label>
-                    <select
+                    <SmartCombobox
+                      size="sm"
                       aria-label={isAr ? 'المورد' : 'Supplier'}
+                      placeholder={isAr ? 'اختر المورد...' : 'Select supplier...'}
                       value={contactId}
-                      onChange={(e) => setContactId(e.target.value)}
-                      className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
-                    >
-                      <option value="">{isAr ? 'اختر المورد...' : 'Select supplier...'}</option>
-                      {suppliers.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {isAr ? s.name_ar : s.name_en}
-                        </option>
-                      ))}
-                    </select>
+                      options={suppliers.map((s) => ({
+                        value: s.id,
+                        label: isAr ? s.name_ar : s.name_en,
+                        sublabel: s.vat_number ?? s.code,
+                      }))}
+                      onSearch={async (q) => {
+                        const res = await tenantApi.listContacts({ type: 'supplier', search: q, per_page: 25 });
+                        return res.contacts.map((s) => ({
+                          value: s.id,
+                          label: isAr ? s.name_ar : s.name_en,
+                          sublabel: s.vat_number ?? s.code,
+                        }));
+                      }}
+                      onChange={(val) => setContactId(val)}
+                    />
                   </div>
                 )}
 
@@ -516,20 +531,24 @@ export function ExpensesPage(): React.JSX.Element {
                 <Label>{isAr ? 'بند المصروف وحساب الشجرة' : 'Expense Line & Account'}</Label>
                 {lines.map((line, idx) => (
                   <div key={idx} className="grid grid-cols-1 gap-2 sm:grid-cols-12">
-                    <select
-                      aria-label={isAr ? 'حساب المصروف' : 'Expense Account'}
-                      value={line.account_id}
-                      onChange={(e) =>
-                        setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, account_id: e.target.value } : l)))
-                      }
-                      className="h-9 sm:col-span-4 rounded-brand border border-edge-strong bg-surface-card px-2 text-xs text-ink-primary"
-                    >
-                      {accounts.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.code} — {isAr ? a.name_ar : a.name_en}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="sm:col-span-4">
+                      <SmartCombobox
+                        size="sm"
+                        clearable={false}
+                        aria-label={isAr ? 'حساب المصروف' : 'Expense Account'}
+                        value={line.account_id}
+                        options={accounts.map((a) => ({
+                          value: a.id,
+                          label: `${a.code} — ${isAr ? a.name_ar : a.name_en}`,
+                          sublabel: a.code,
+                        }))}
+                        onChange={(val) => {
+                          if (val) {
+                            setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, account_id: val } : l)));
+                          }
+                        }}
+                      />
+                    </div>
                     <Input
                       className="sm:col-span-4"
                       placeholder={isAr ? 'وصف المصروف' : 'Description'}
@@ -551,18 +570,19 @@ export function ExpensesPage(): React.JSX.Element {
                         setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, unit_price: e.target.value } : l)))
                       }
                     />
-                    <select
+                    <StyledSelect
+                      size="sm"
+                      wrapperClassName="sm:col-span-2"
                       aria-label={isAr ? 'نسبة الضريبة' : 'Tax Rate'}
                       value={line.tax_rate}
                       onChange={(e) =>
                         setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, tax_rate: e.target.value } : l)))
                       }
-                      className="h-9 sm:col-span-2 rounded-brand border border-edge-strong bg-surface-card px-2 text-xs text-ink-primary"
                     >
                       <option value="15">15%</option>
                       <option value="5">5%</option>
                       <option value="0">0%</option>
-                    </select>
+                    </StyledSelect>
                   </div>
                 ))}
                 <div className="flex items-center justify-between pt-2 text-sm font-bold">
@@ -574,18 +594,17 @@ export function ExpensesPage(): React.JSX.Element {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label>{isAr ? 'مركز التكلفة (اختياري)' : 'Cost Center (Optional)'}</Label>
-                  <select
+                  <SmartCombobox
+                    size="sm"
+                    placeholder={isAr ? 'بدون مركز تكلفة' : 'None'}
                     value={costCenterId}
-                    onChange={(e) => setCostCenterId(e.target.value)}
-                    className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-sm text-ink-primary"
-                  >
-                    <option value="">{isAr ? 'بدون مركز تكلفة' : 'None'}</option>
-                    {costCenters.map((cc) => (
-                      <option key={cc.id} value={cc.id}>
-                        {cc.code} — {isAr ? cc.name_ar : cc.name_en}
-                      </option>
-                    ))}
-                  </select>
+                    options={costCenters.map((cc) => ({
+                      value: cc.id,
+                      label: `${cc.code} — ${isAr ? cc.name_ar : cc.name_en}`,
+                      sublabel: cc.code,
+                    }))}
+                    onChange={(val) => setCostCenterId(val)}
+                  />
                 </div>
                 <div className="space-y-1.5">
                   <Label>{isAr ? 'ملاحظات' : 'Notes'}</Label>

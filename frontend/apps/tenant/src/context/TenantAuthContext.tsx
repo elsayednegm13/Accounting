@@ -3,6 +3,7 @@ import { notify, useAccountingUi } from '@accounting/ui';
 import {
   clearTenantApiCache,
   fetchSignedFileBlobUrl,
+  invalidateBranchScopedTenantApiCache,
   tenantApi,
   TenantApiError,
   type TenantBootstrap,
@@ -76,7 +77,6 @@ export interface TenantAuthContextValue {
   echo: TenantEchoInstance | null;
   workspaceMode: WorkspaceMode;
   setWorkspaceMode: (mode: WorkspaceMode) => void;
-  toggleWorkspaceMode: () => void;
   allowedBranches: TenantBranchRef[];
   activeBranchId: string;
   activeBranchFilter: string | undefined;
@@ -182,7 +182,7 @@ export function TenantAuthProvider({
       const normalized = nextBranchId && nextBranchId !== 'all' ? nextBranchId : 'all';
       setRawActiveBranchId(normalized);
       writeStoredActiveBranch(slug, normalized);
-      clearTenantApiCache();
+      invalidateBranchScopedTenantApiCache();
     },
     [bootstrap?.tenant.slug, lockedBranchId, tenantSlug]
   );
@@ -205,10 +205,6 @@ export function TenantAuthProvider({
       // Ignore storage write issues
     }
   }, []);
-
-  const toggleWorkspaceMode = React.useCallback((): void => {
-    setWorkspaceMode(workspaceMode === 'founder' ? 'accountant' : 'founder');
-  }, [workspaceMode, setWorkspaceMode]);
 
   const applyCompanyBranding = React.useCallback(
     (data: TenantBootstrap): void => {
@@ -569,7 +565,6 @@ export function TenantAuthProvider({
       echo,
       workspaceMode,
       setWorkspaceMode,
-      toggleWorkspaceMode,
       allowedBranches,
       activeBranchId,
       activeBranchFilter,
@@ -600,7 +595,6 @@ export function TenantAuthProvider({
       echo,
       workspaceMode,
       setWorkspaceMode,
-      toggleWorkspaceMode,
       allowedBranches,
       activeBranchId,
       activeBranchFilter,

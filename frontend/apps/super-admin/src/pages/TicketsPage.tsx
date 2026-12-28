@@ -18,6 +18,8 @@ import {
   notify,
   PageHeader,
   SectionCard,
+  StyledSelect,
+  SwitchCard,
   Textarea,
   useAccountingUi,
   type DataTableColumn,
@@ -207,55 +209,55 @@ export function TicketsPage(): React.JSX.Element {
       <SectionCard>
         <Grid cols={12} gap="sm" className="mb-4">
           <GridItem colSpan={6} smColSpan={3}>
-            <select
+            <StyledSelect
+              size="sm"
               value={filters.source}
               onChange={(e) => setFilters((p) => ({ ...p, source: e.target.value }))}
               aria-label="Filter by source"
-              className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-xs"
             >
               <option value="">{isAr ? 'المصدر: الكل' : 'Source: All'}</option>
               <option value="website">{isAr ? 'الموقع التعريفي' : 'Website'}</option>
               <option value="tenant">{isAr ? 'الشركات' : 'Tenants'}</option>
-            </select>
+            </StyledSelect>
           </GridItem>
           <GridItem colSpan={6} smColSpan={3}>
-            <select
+            <StyledSelect
+              size="sm"
               value={filters.department}
               onChange={(e) => setFilters((p) => ({ ...p, department: e.target.value }))}
               aria-label="Filter by department"
-              className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-xs"
             >
               <option value="">{isAr ? 'القسم: الكل' : 'Department: All'}</option>
               {DEPARTMENTS.map((d) => (
                 <option key={d} value={d}>{deptLabel(d, isAr)}</option>
               ))}
-            </select>
+            </StyledSelect>
           </GridItem>
           <GridItem colSpan={6} smColSpan={3}>
-            <select
+            <StyledSelect
+              size="sm"
               value={filters.priority}
               onChange={(e) => setFilters((p) => ({ ...p, priority: e.target.value }))}
               aria-label="Filter by priority"
-              className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-xs"
             >
               <option value="">{isAr ? 'الأولوية: الكل' : 'Priority: All'}</option>
               {PRIORITIES.map((p) => (
                 <option key={p} value={p}>{getTicketPriorityLabel(p, isAr ? 'ar' : 'en')}</option>
               ))}
-            </select>
+            </StyledSelect>
           </GridItem>
           <GridItem colSpan={6} smColSpan={3}>
-            <select
+            <StyledSelect
+              size="sm"
               value={filters.status}
               onChange={(e) => setFilters((p) => ({ ...p, status: e.target.value }))}
               aria-label="Filter by status"
-              className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-xs"
             >
               <option value="">{isAr ? 'الحالة: الكل' : 'Status: All'}</option>
               {STATUSES.map((s) => (
                 <option key={s} value={s}>{getTicketStatusLabel(s, isAr ? 'ar' : 'en')}</option>
               ))}
-            </select>
+            </StyledSelect>
           </GridItem>
         </Grid>
 
@@ -289,39 +291,39 @@ export function TicketsPage(): React.JSX.Element {
               <Grid cols={12} gap="sm">
                 <GridItem colSpan={12} smColSpan={4}>
                   <Label className="mb-1">{isAr ? 'الحالة' : 'Status'}</Label>
-                  <select
+                  <StyledSelect
+                    size="sm"
                     value={selectedTicket.status}
                     onChange={(e) => void handleMetaUpdate({ status: e.target.value })}
-                    className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-xs"
                   >
                     {STATUSES.map((s) => (
                       <option key={s} value={s}>{getTicketStatusLabel(s, isAr ? 'ar' : 'en')}</option>
                     ))}
-                  </select>
+                  </StyledSelect>
                 </GridItem>
                 <GridItem colSpan={12} smColSpan={4}>
                   <Label className="mb-1">{isAr ? 'القسم' : 'Department'}</Label>
-                  <select
+                  <StyledSelect
+                    size="sm"
                     value={selectedTicket.department}
                     onChange={(e) => void handleMetaUpdate({ department: e.target.value })}
-                    className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-xs"
                   >
                     {DEPARTMENTS.map((d) => (
                       <option key={d} value={d}>{deptLabel(d, isAr)}</option>
                     ))}
-                  </select>
+                  </StyledSelect>
                 </GridItem>
                 <GridItem colSpan={12} smColSpan={4}>
                   <Label className="mb-1">{isAr ? 'الأولوية' : 'Priority'}</Label>
-                  <select
+                  <StyledSelect
+                    size="sm"
                     value={selectedTicket.priority}
                     onChange={(e) => void handleMetaUpdate({ priority: e.target.value })}
-                    className="h-9 w-full rounded-brand border border-edge-strong bg-surface-card px-2.5 text-xs"
                   >
                     {PRIORITIES.map((p) => (
                       <option key={p} value={p}>{getTicketPriorityLabel(p, isAr ? 'ar' : 'en')}</option>
                     ))}
-                  </select>
+                  </StyledSelect>
                 </GridItem>
               </Grid>
             )}
@@ -367,18 +369,20 @@ export function TicketsPage(): React.JSX.Element {
                 onChange={(e) => setReplyBody(e.target.value)}
                 placeholder={isAr ? 'اكتب ردك هنا...' : 'Write your response here...'}
               />
-              <label className="inline-flex items-center gap-2 text-xs text-ink-secondary cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isInternalNote}
-                  onChange={(e) => setIsInternalNote(e.target.checked)}
-                />
-                <span>
-                  {isAr
-                    ? 'ملاحظة داخلية لفريق المنصة فقط (مخفية تماماً عن الشركة ولا تُرسل بالبريد)'
-                    : 'Internal staff note (hidden from the company and not emailed)'}
-                </span>
-              </label>
+              <SwitchCard
+                checked={isInternalNote}
+                onCheckedChange={setIsInternalNote}
+                title={
+                  isAr
+                    ? 'ملاحظة داخلية لفريق المنصة فقط'
+                    : 'Internal staff note'
+                }
+                description={
+                  isAr
+                    ? 'مخفية تماماً عن الشركة ولا تُرسل بالبريد الإلكتروني'
+                    : 'Hidden from the company and not emailed'
+                }
+              />
             </form>
           </DialogBody>
 

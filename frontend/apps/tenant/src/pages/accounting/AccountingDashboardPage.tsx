@@ -20,8 +20,6 @@ import {
   Badge,
   Button,
   FinancialAmount,
-  FinancialBarChart,
-  FinancialDonutChart,
   Grid,
   GridItem,
   KpiCard,
@@ -32,6 +30,7 @@ import {
   notify,
   useAccountingUi,
 } from '@accounting/ui';
+import { FinancialBarChart, FinancialDonutChart } from '@accounting/ui/charts';
 import { useTenantAuth } from '../../context/TenantAuthContext';
 import { asGccCurrency, tenantApi, type AccountingOverviewDto } from '../../lib/api';
 
@@ -39,6 +38,8 @@ export function AccountingDashboardPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const { workspaceMode, setWorkspaceMode, hasPermission } = useTenantAuth();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
   const appLocale = normalizeAppLocale(direction);
 
   const [overview, setOverview] = React.useState<AccountingOverviewDto | null>(null);
@@ -51,12 +52,12 @@ export function AccountingDashboardPage(): React.JSX.Element {
       setOverview(data);
     } catch (err) {
       notify.error(
-        err instanceof Error ? err.message : isAr ? 'تعذر تحميل مؤشرات السيولة' : 'Failed to load metrics'
+        err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل مؤشرات السيولة' : 'Failed to load metrics'
       );
     } finally {
       setLoading(false);
     }
-  }, [isAr]);
+  }, []);
 
   React.useEffect(() => {
     void loadOverview();

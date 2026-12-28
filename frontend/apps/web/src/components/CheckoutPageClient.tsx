@@ -20,6 +20,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { Toaster, toast } from 'sonner';
+import { StyledSelect } from '@accounting/ui';
 import { PriceDisplay } from './PriceDisplay';
 import {
   applySiteBrandingToDocument,
@@ -354,19 +355,19 @@ export function CheckoutPageClient({
                 >
                   {isAr ? 'الباقة المختارة' : 'Selected Plan'}
                 </label>
-                <select
+                <StyledSelect
                   id="checkout-plan-select"
                   data-testid="checkout-plan-select"
                   value={selectedPlan?.id ?? ''}
                   onChange={(e) => setSelectedPlanId(e.target.value)}
-                  className="h-11 w-full rounded-xl border border-edge-strong bg-surface-canvas px-3.5 text-sm font-semibold text-ink-primary outline-none focus:border-brand-primary"
+                  className="font-semibold"
                 >
                   {plans.map((plan) => (
                     <option key={plan.id} value={plan.id}>
                       {isAr ? plan.name_ar : plan.name_en}
                     </option>
                   ))}
-                </select>
+                </StyledSelect>
                 {selectedPlan && (
                   <p className="text-xs leading-relaxed text-ink-secondary">
                     {isAr ? selectedPlan.description_ar : selectedPlan.description_en}

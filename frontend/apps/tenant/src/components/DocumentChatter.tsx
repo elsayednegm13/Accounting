@@ -50,6 +50,8 @@ export function DocumentChatter({
 }: DocumentChatterProps): React.JSX.Element {
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
   const appLocale = normalizeAppLocale(direction);
 
   const [entries, setEntries] = React.useState<ChatterEntryDto[]>([]);
@@ -66,11 +68,11 @@ export function DocumentChatter({
       const res = await tenantApi.listChatter(entityType, entityId);
       setEntries(res.entries);
     } catch {
-      notify.error(isAr ? 'تعذر تحميل سجل المتابعة' : 'Failed to load activity log');
+      notify.error(isArRef.current ? 'تعذر تحميل سجل المتابعة' : 'Failed to load activity log');
     } finally {
       setLoading(false);
     }
-  }, [entityType, entityId, isAr]);
+  }, [entityType, entityId]);
 
   React.useEffect(() => {
     void loadEntries();

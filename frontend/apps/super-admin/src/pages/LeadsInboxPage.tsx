@@ -79,6 +79,8 @@ function leadStatusLabel(status: ContactLeadStatus, isAr: boolean): string {
 export function LeadsInboxPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const isArRef = React.useRef(isAr);
+  isArRef.current = isAr;
   const locale = isAr ? 'ar' : 'en';
 
   const [loading, setLoading] = React.useState(true);
@@ -141,11 +143,11 @@ export function LeadsInboxPage(): React.JSX.Element {
       setFormConfig(cfgRes.config);
       setPlans(plansRes.plans);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : isAr ? 'تعذر تحميل رسائل التواصل' : 'Failed to load leads');
+      notify.error(err instanceof Error ? err.message : isArRef.current ? 'تعذر تحميل رسائل التواصل' : 'Failed to load leads');
     } finally {
       setLoading(false);
     }
-  }, [typeFilter, statusFilter, page, perPage, isAr]);
+  }, [typeFilter, statusFilter, page, perPage]);
 
   React.useEffect(() => {
     void loadAll();
