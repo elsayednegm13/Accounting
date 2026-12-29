@@ -19,9 +19,9 @@ import {
   ShieldCheck,
   Sun,
 } from 'lucide-react';
-import { Badge, BrandMark, Button, Input, Label, notify, useAccountingUi } from '@accounting/ui';
+import { Badge, BrandMark, Button, Input, Label, notify, useAccountingUi, usePlatformBranding } from '@accounting/ui';
 import { useTenantAuth, type TenantLoginOutcome } from '../context/TenantAuthContext';
-import type { UnifiedWorkspaceSummaryDto } from '../lib/api';
+import { API_BASE_URL, type UnifiedWorkspaceSummaryDto } from '../lib/api';
 import { sanitizeInternalRedirect } from '../lib/safeRedirect';
 import { extractSubdomainSlug, isSubdomainTenant } from '../lib/tenant';
 
@@ -47,6 +47,25 @@ export function LoginPage(): React.JSX.Element {
   const { direction, toggleDirection, resolvedTheme, setThemeMode } = useAccountingUi();
   const { login, unifiedLogin, selectWorkspace } = useTenantAuth();
   const isAr = direction === 'rtl';
+
+  const { branding: platformBranding } = usePlatformBranding({
+    apiBaseUrl: API_BASE_URL,
+  });
+  const platformName = isAr ? platformBranding.name_ar : platformBranding.name_en;
+  const platformTagline = isAr ? platformBranding.tagline_ar : platformBranding.tagline_en;
+  const darkLogoUrl = platformBranding.logo_dark_url || platformBranding.logo_light_url;
+  const lightLogoUrl =
+    resolvedTheme === 'dark'
+      ? platformBranding.logo_dark_url || platformBranding.logo_light_url
+      : platformBranding.logo_light_url;
+
+  React.useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.title = isAr
+        ? `${platformBranding.name_ar} — بوابة الشركات`
+        : `${platformBranding.name_en} — Company Portal`;
+    }
+  }, [isAr, platformBranding.name_ar, platformBranding.name_en]);
 
   const safeRedirect = sanitizeInternalRedirect(searchParams.get('redirect'), '/');
   const isBillingPayRedirect = safeRedirect.startsWith('/billing/pay/');
@@ -213,11 +232,13 @@ export function LoginPage(): React.JSX.Element {
         />
 
         <div className="relative z-10 flex items-center gap-3.5">
-          <BrandMark size="xl" name={isAr ? 'بوابة الشركات السحابية' : 'Company Cloud Portal'} />
+          <BrandMark size="xl" name={platformName} logoUrl={darkLogoUrl} />
           <div className="text-start">
-            <p className="text-lg font-extrabold tracking-tight text-white">Accounting</p>
+            <p className="text-lg font-extrabold tracking-tight text-white" data-testid="tenant-login-brand-name">
+              {platformName}
+            </p>
             <p className="text-xs text-teal-200/80">
-              {isAr ? 'منظومة الأعمال والمحاسبة والمخزون' : 'Unified Business, Inventory & Finance'}
+              {platformTagline}
             </p>
           </div>
         </div>
@@ -263,8 +284,8 @@ export function LoginPage(): React.JSX.Element {
 
         <p className="relative z-10 text-xs text-slate-400 text-start">
           {isAr
-            ? '© 2026 منظومة Accounting — مصمّمة وفق معايير الأعمال في المملكة والخليج'
-            : '© 2026 Accounting Platform — Engineered for Saudi & GCC Enterprises'}
+            ? `© 2026 ${platformBranding.name_ar} — مصمّمة وفق معايير الأعمال في المملكة والخليج`
+            : `© 2026 ${platformBranding.name_en} — Engineered for Saudi & GCC Enterprises`}
         </p>
       </section>
 
@@ -272,8 +293,8 @@ export function LoginPage(): React.JSX.Element {
       <section className="flex flex-col justify-between px-5 py-6 sm:px-10 lg:col-span-6 lg:px-14">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 lg:hidden">
-            <BrandMark size="sm" name="Accounting" />
-            <span className="text-sm font-extrabold text-ink-primary">Accounting</span>
+            <BrandMark size="sm" name={platformName} logoUrl={lightLogoUrl} />
+            <span className="text-sm font-extrabold text-ink-primary">{platformName}</span>
           </div>
           <div className="ms-auto flex items-center gap-2">
             <Button variant="outline" size="sm" onClick={toggleDirection}>
@@ -295,7 +316,7 @@ export function LoginPage(): React.JSX.Element {
           <div className="rounded-3xl border border-slate-200/80 bg-[var(--ui-surface)] p-7 shadow-[var(--ui-shadow-card)] dark:border-slate-800 sm:p-8">
             <div className="mb-6 space-y-2 text-start">
               <div className="mb-3 flex items-center gap-3">
-                <BrandMark size="lg" name={isAr ? 'بوابة الشركة السحابية' : 'Company Portal'} />
+                <BrandMark size="lg" name={platformName} logoUrl={lightLogoUrl} />
                 <div>
                   <h2 className="text-xl font-extrabold tracking-tight text-ink-primary">
                     {isSelectingWorkspace
@@ -497,10 +518,10 @@ export function LoginPage(): React.JSX.Element {
           </div>
         </div>
 
-        <p className="text-center text-xs text-ink-muted lg:text-start">
+        <p className="text-center text-xs text-ink-muted lg:text-start" data-testid="tenant-powered-by">
           {isAr
-            ? 'تسجيل دخول موحّد وآمن — يتم التعرف على منشأتك تلقائياً بضمان العزل الكامل'
-            : 'Secure unified sign-in with automatic workspace resolution and strict isolation'}
+            ? `مدعوم من ${platformBranding.name_ar} — تسجيل دخول موحّد وآمن بضمان العزل الكامل`
+            : `Powered by ${platformBranding.name_en} — Secure unified sign-in with strict isolation`}
         </p>
       </section>
     </div>

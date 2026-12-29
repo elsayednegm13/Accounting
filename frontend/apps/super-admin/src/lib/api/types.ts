@@ -142,6 +142,7 @@ export type CmsMediaSlot =
   | 'logo_light'
   | 'logo_dark'
   | 'favicon'
+  | 'og_image'
   | 'hero_image'
   | 'sector_retail'
   | 'sector_pharmacy'

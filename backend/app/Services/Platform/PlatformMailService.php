@@ -29,10 +29,10 @@ class PlatformMailService
         return PlatformMailConfig::query()->create([
             'driver' => PlatformMailConfig::DRIVER_RESEND,
             'is_active' => false,
-            'from_name' => (string) config('mail.from.name', 'Accounting Platform'),
-            'from_email' => (string) config('mail.from.address', 'no-reply@accounting.local'),
-            'reply_to_email' => (string) config('mail.from.address', 'support@accounting.local'),
-            'domain_name' => (string) config('tenancy.base_domain', 'accounting.local'),
+            'from_name' => (string) config('mail.from.name', PlatformCacheService::DEFAULT_BRAND_NAME_EN),
+            'from_email' => (string) config('mail.from.address', 'noreply@store-accura.com'),
+            'reply_to_email' => PlatformCacheService::DEFAULT_SUPPORT_EMAIL,
+            'domain_name' => (string) config('tenancy.base_domain', 'store-accura.com'),
             'domain_verified' => false,
         ]);
     }

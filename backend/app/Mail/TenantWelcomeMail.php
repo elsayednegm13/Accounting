@@ -2,6 +2,7 @@
 
 namespace App\Mail;
 
+use App\Services\Platform\PlatformCacheService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
@@ -32,8 +33,10 @@ class TenantWelcomeMail extends Mailable implements ShouldQueue
 
     public function envelope(): Envelope
     {
+        $brand = app(PlatformCacheService::class)->getPublicBrandingPayload();
+
         return new Envelope(
-            subject: "مرحباً بك في منصتك المحاسبية | Welcome to {$this->tenantName}",
+            subject: "مرحباً بك في {$brand['name_ar']} | Welcome to {$this->tenantName} ({$brand['name_en']})",
         );
     }
 
@@ -41,6 +44,9 @@ class TenantWelcomeMail extends Mailable implements ShouldQueue
     {
         return new Content(
             view: 'emails.tenant-welcome',
+            with: [
+                'brand' => app(PlatformCacheService::class)->getPublicBrandingPayload(),
+            ],
         );
     }
 }

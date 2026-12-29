@@ -9,14 +9,18 @@ export interface BilingualSection<T> {
 
 export interface BrandingMeta {
   primary_color?: string;
+  secondary_color?: string;
   accent_color?: string;
   logo_url?: string | null;
   logo_light_url?: string | null;
   logo_dark_url?: string | null;
   favicon_url?: string | null;
+  og_image_url?: string | null;
   radius?: string;
   vat_number?: string;
   cr_number?: string;
+  website_url?: string;
+  support_email?: string;
   [key: string]: unknown;
 }
 
@@ -77,6 +81,20 @@ export interface SeoContent {
   description?: string;
 }
 
+export interface PublicSeoConfig {
+  meta_title_ar: string;
+  meta_title_en: string;
+  meta_description_ar: string;
+  meta_description_en: string;
+  keywords_ar: string;
+  keywords_en: string;
+  canonical_base_url: string;
+  og_image_url: string | null;
+  twitter_handle: string;
+  google_site_verification: string;
+  robots_index: boolean;
+}
+
 export interface ContactFormContent {
   auto_reply?: string;
 }
@@ -109,6 +127,7 @@ export interface CmsMediaMap {
   sector_pharmacy: string | null;
   sector_fnb: string | null;
   sector_services: string | null;
+  og_image: string | null;
 }
 
 export interface PublicBrandingSection extends BilingualSection<BrandingContent> {
@@ -116,10 +135,12 @@ export interface PublicBrandingSection extends BilingualSection<BrandingContent>
   logo_light_url?: string | null;
   logo_dark_url?: string | null;
   favicon_url?: string | null;
+  og_image_url?: string | null;
 }
 
 export interface PublicSitePayload {
   branding: PublicBrandingSection;
+  seo?: Partial<PublicSeoConfig>;
   cms: {
     hero: BilingualSection<HeroContent>;
     features: BilingualSection<FeatureListContent>;

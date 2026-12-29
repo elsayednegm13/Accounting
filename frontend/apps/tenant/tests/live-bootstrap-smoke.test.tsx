@@ -281,7 +281,7 @@ describe('Live BootstrapController Post-Login Smoke Regression', () => {
     expect(screen.getByRole('link', { name: 'عرض الشات' })).toHaveAttribute('href', '/chat');
     expect(screen.getByTestId('financial-area-chart')).toBeInTheDocument();
     expect(screen.getByTestId('financial-donut-chart')).toBeInTheDocument();
-    expect(document.title).toBe('شركة أفق للتجارة | Ofoq Trading Co. — Accounting');
+    expect(document.title).toBe('شركة أفق للتجارة | Ofoq Trading Co. — أكيورا ستور');
   });
 
   it('renders TenantLayout + DashboardPage cleanly with verbatim live najd-cafe trial bootstrap payload', async () => {

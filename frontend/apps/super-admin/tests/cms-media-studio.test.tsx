@@ -232,4 +232,130 @@ describe('Phase 22 — Super Admin CMS Media Studio', () => {
     expect((savedLayout?.meta?.visibility as Record<string, boolean>)?.pricing).toBe(false);
     expect(savedHero?.value_ar?.highlights).toEqual(['ميزة محفوظة 1', 'ميزة محفوظة 2']);
   });
+
+  it('Phase 23: exposes og_image dropzone, 5th SEO tab with live Google Search Preview, robots_index switch, and saves SEO payload intact', async () => {
+    const user = userEvent.setup();
+    let capturedSavePayload: {
+      settings: Array<{
+        key: string;
+        group?: string;
+        meta?: Record<string, unknown>;
+        value_ar?: Record<string, unknown>;
+        value_en?: Record<string, unknown>;
+      }>;
+    } | null = null;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+
+      if (url.includes('/super-admin/cms') && method === 'GET') {
+        return new Response(
+          JSON.stringify({
+            ...MOCK_CMS_RESPONSE,
+            data: {
+              ...MOCK_CMS_RESPONSE.data,
+              settings: {
+                ...MOCK_CMS_RESPONSE.data.settings,
+                seo: {
+                  id: 'set-seo',
+                  key: 'seo',
+                  group: 'seo',
+                  value_ar: {
+                    meta_title: 'أكيورا ستور | منظومة المحاسبة والمخزون',
+                    meta_description: 'منظومة سحابية متكاملة لإدارة الأعمال.',
+                    keywords: 'أكيورا ستور, محاسبة',
+                  },
+                  value_en: {
+                    meta_title: 'Accura Store | Cloud Accounting',
+                    meta_description: 'Unified cloud business platform.',
+                    keywords: 'Accura Store, accounting',
+                  },
+                  meta: {
+                    canonical_base_url: 'https://store-accura.com',
+                    twitter_handle: '@accurastore',
+                    google_site_verification: '',
+                    robots_index: true,
+                  },
+                },
+              },
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      if (url.includes('/super-admin/cms') && method === 'PUT') {
+        capturedSavePayload = JSON.parse(String(init?.body ?? '{}')) as typeof capturedSavePayload;
+        return new Response(
+          JSON.stringify({
+            success: true,
+            message: 'Updated',
+            data: {
+              updated_keys: ['branding', 'seo'],
+              settings: MOCK_CMS_RESPONSE.data.settings,
+              public_preview: {},
+            },
+            errors: null,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      return new Response(JSON.stringify({ success: false }), { status: 404 });
+    });
+
+    render(
+      <AccountingUiProvider defaultDirection="rtl" defaultThemeMode="light" disableToaster>
+        <CmsPage />
+      </AccountingUiProvider>
+    );
+
+    // 1. og_image dropzone appears inside Brand & Media tab
+    expect(await screen.findByTestId('dropzone-og_image')).toBeInTheDocument();
+
+    // 2. Switch to 5th SEO Settings tab
+    await user.click(screen.getByTestId('cms-tab-seo'));
+    expect(await screen.findByTestId('cms-seo-tab-panel')).toBeInTheDocument();
+
+    // 3. Edit AR Meta Title & Description and verify Live Google Search Preview updates immediately
+    const titleInput = screen.getByTestId('seo-meta-title-ar');
+    await user.clear(titleInput);
+    await user.type(titleInput, 'أكيورا ستور | إدارة المحاسبة والمخزون');
+    expect(screen.getByTestId('seo-google-preview-title')).toHaveTextContent(
+      'أكيورا ستور | إدارة المحاسبة والمخزون'
+    );
+
+    const descInput = screen.getByTestId('seo-meta-description-ar');
+    await user.clear(descInput);
+    await user.type(descInput, 'وصف مباشر لمعاينة نتيجة البحث في جوجل');
+    expect(screen.getByTestId('seo-google-preview-description')).toHaveTextContent(
+      'وصف مباشر لمعاينة نتيجة البحث في جوجل'
+    );
+
+    // 4. Toggle robots_index off
+    const robotsCard = screen.getByTestId('seo-robots-index-switch');
+    const robotsSwitch = robotsCard.querySelector('[role="switch"]') as HTMLElement;
+    expect(robotsSwitch).toHaveAttribute('aria-checked', 'true');
+    await user.click(robotsSwitch);
+    expect(robotsSwitch).toHaveAttribute('aria-checked', 'false');
+
+    // 5. Save and verify SEO payload + preserved VAT/highlights
+    await user.click(screen.getByTestId('cms-save-all-btn'));
+    await waitFor(() => {
+      expect(capturedSavePayload).not.toBeNull();
+    });
+
+    const settingsList = capturedSavePayload!.settings;
+    const savedSeo = settingsList.find((x) => x.key === 'seo');
+    const savedBranding = settingsList.find((x) => x.key === 'branding');
+    const savedHero = settingsList.find((x) => x.key === 'cms_hero');
+
+    expect(savedSeo?.group).toBe('seo');
+    expect(savedSeo?.value_ar?.meta_title).toBe('أكيورا ستور | إدارة المحاسبة والمخزون');
+    expect(savedSeo?.value_ar?.meta_description).toBe('وصف مباشر لمعاينة نتيجة البحث في جوجل');
+    expect(savedSeo?.meta?.robots_index).toBe(false);
+    expect(savedBranding?.meta?.vat_number).toBe('310555666700003');
+    expect(savedHero?.value_ar?.highlights).toEqual(['ميزة محفوظة 1', 'ميزة محفوظة 2']);
+  });
 });

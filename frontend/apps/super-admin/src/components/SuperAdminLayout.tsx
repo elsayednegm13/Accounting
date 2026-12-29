@@ -20,9 +20,9 @@ import {
   UserCircle2,
 } from 'lucide-react';
 import { formatHumanDateTime } from '@accounting/shared';
-import { AppShell, Badge, BrandMark, Button, notify, PageTransition, useAccountingUi } from '@accounting/ui';
+import { AppShell, Badge, BrandMark, Button, notify, PageTransition, useAccountingUi, usePlatformBranding } from '@accounting/ui';
 import { useAuth } from '../context/AuthContext';
-import { superAdminApi, type SuperAdminNotificationRecord } from '../lib/api';
+import { getApiBaseUrl, superAdminApi, type SuperAdminNotificationRecord } from '../lib/api';
 
 interface NavGroup {
   titleAr: string;
@@ -43,6 +43,20 @@ export function SuperAdminLayout(): React.JSX.Element {
   const { direction, toggleDirection, resolvedTheme, setThemeMode } = useAccountingUi();
   const isAr = direction === 'rtl';
   const locale = isAr ? 'ar' : 'en';
+
+  const { branding: platformBranding } = usePlatformBranding({
+    apiBaseUrl: getApiBaseUrl(),
+  });
+  const platformName = isAr ? platformBranding.name_ar : platformBranding.name_en;
+  const sidebarLogoUrl = platformBranding.logo_dark_url || platformBranding.logo_light_url;
+
+  React.useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.title = isAr
+        ? `${platformBranding.name_ar} — لوحة إدارة المنصة`
+        : `${platformBranding.name_en} — Platform Admin`;
+    }
+  }, [isAr, platformBranding.name_ar, platformBranding.name_en]);
 
   const [notifications, setNotifications] = React.useState<SuperAdminNotificationRecord[]>([]);
   const [unreadCount, setUnreadCount] = React.useState(0);
@@ -150,13 +164,13 @@ export function SuperAdminLayout(): React.JSX.Element {
     <AppShell
       sidebarHeader={
         <div className="flex items-center gap-3">
-          <BrandMark variant="admin" size="md" name={isAr ? 'بوابة إدارة المنصة' : 'Platform Admin'} />
+          <BrandMark variant="admin" size="md" name={platformName} logoUrl={sidebarLogoUrl} />
           <div className="min-w-0 text-start">
-            <div className="truncate text-sm font-bold text-white">
-              {isAr ? 'بوابة إدارة المنصة' : 'Platform Admin'}
+            <div className="truncate text-sm font-bold text-white" data-testid="sa-brand-name">
+              {platformName}
             </div>
             <div className="truncate text-[11px] font-normal text-slate-400">
-              {isAr ? 'التحكم التجاري والمالي' : 'Commercial Control'}
+              {isAr ? 'لوحة إدارة المنصة' : 'Platform Admin'}
             </div>
           </div>
         </div>
@@ -260,7 +274,7 @@ export function SuperAdminLayout(): React.JSX.Element {
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Badge variant="brand" dot>
-              {isAr ? 'بوابة المشرف العام' : 'Super Admin Portal'}
+              {isAr ? `${platformBranding.name_ar} · المشرف العام` : `${platformBranding.name_en} · Super Admin`}
             </Badge>
           </div>
           <div className="flex items-center gap-2">

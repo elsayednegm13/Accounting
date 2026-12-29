@@ -20,4 +20,12 @@ class SiteController extends Controller
             'Public site payload fetched.'
         );
     }
+
+    public function branding(): JsonResponse
+    {
+        return ApiResponse::success(
+            $this->cacheService->getPublicBrandingPayload(),
+            'Public platform branding fetched.'
+        );
+    }
 }

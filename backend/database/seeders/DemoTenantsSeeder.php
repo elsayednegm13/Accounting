@@ -141,21 +141,26 @@ class DemoTenantsSeeder extends Seeder
                     $mainCash = TreasuryAccount::query()->where('type', 'cash')->first()
                         ?? TreasuryAccount::query()->first();
 
-                    if ($mainBranch !== null && $mainCash !== null && ! PosRegister::query()->exists()) {
-                        PosRegister::query()->create([
-                            'branch_id' => $mainBranch->id,
-                            'code' => 'POS-01',
-                            'name_ar' => 'كاشير الفرع الرئيسي 1',
-                            'name_en' => 'Main Branch Register 1',
-                            'mode' => $tenant->hasFeature('pos_fnb') ? 'fnb' : 'retail',
-                            'cash_treasury_account_id' => $mainCash->id,
-                            'thermal_width_mm' => 80,
-                            'receipt_header_ar' => data_get($tenant->settings, 'name_ar') ?: $tenant->name,
-                            'receipt_header_en' => data_get($tenant->settings, 'name_en') ?: $tenant->name,
-                            'receipt_footer_ar' => 'شكراً لتسوقكم معنا — الفاتورة الضريبية المبسطة',
-                            'receipt_footer_en' => 'Thank you for your business — Simplified Tax Invoice',
-                            'max_cashier_discount_percent' => '5.00',
-                        ]);
+                    if ($mainBranch !== null && $mainCash !== null) {
+                        $existingRegister = PosRegister::withTrashed()->where('code', 'POS-01')->first();
+                        if ($existingRegister === null) {
+                            PosRegister::query()->create([
+                                'branch_id' => $mainBranch->id,
+                                'code' => 'POS-01',
+                                'name_ar' => 'كاشير الفرع الرئيسي 1',
+                                'name_en' => 'Main Branch Register 1',
+                                'mode' => $tenant->hasFeature('pos_fnb') ? 'fnb' : 'retail',
+                                'cash_treasury_account_id' => $mainCash->id,
+                                'thermal_width_mm' => 80,
+                                'receipt_header_ar' => data_get($tenant->settings, 'name_ar') ?: $tenant->name,
+                                'receipt_header_en' => data_get($tenant->settings, 'name_en') ?: $tenant->name,
+                                'receipt_footer_ar' => 'شكراً لتسوقكم معنا — الفاتورة الضريبية المبسطة',
+                                'receipt_footer_en' => 'Thank you for your business — Simplified Tax Invoice',
+                                'max_cashier_discount_percent' => '5.00',
+                            ]);
+                        } elseif ($existingRegister->trashed()) {
+                            $existingRegister->restore();
+                        }
                     }
 
                     if ($tenant->hasFeature('pos_fnb') && $mainBranch !== null && ! PosDiningArea::query()->exists()) {

@@ -118,17 +118,33 @@ export interface CmsBrandingDraft {
   radius: string;
   vat_number: string;
   cr_number: string;
+  website_url: string;
+  support_email: string;
   logo_light_url: string | null;
   logo_dark_url: string | null;
   favicon_url: string | null;
 }
 
 export interface CmsMediaDraft {
+  og_image: string | null;
   hero_image: string | null;
   sector_retail: string | null;
   sector_pharmacy: string | null;
   sector_fnb: string | null;
   sector_services: string | null;
+}
+
+export interface CmsSeoDraft {
+  meta_title_ar: string;
+  meta_title_en: string;
+  meta_description_ar: string;
+  meta_description_en: string;
+  keywords_ar: string;
+  keywords_en: string;
+  canonical_base_url: string;
+  twitter_handle: string;
+  google_site_verification: string;
+  robots_index: boolean;
 }
 
 export interface CmsHeroDraft {

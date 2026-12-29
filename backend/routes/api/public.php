@@ -29,6 +29,7 @@ Route::prefix('auth')
 // Public Marketing Website, CMS, Self-Serve Checkout & Onboarding Endpoints
 Route::prefix('public')->name('public.')->group(function (): void {
     Route::get('/site', [PublicSiteController::class, 'show'])->name('site');
+    Route::get('/branding', [PublicSiteController::class, 'branding'])->name('branding');
     Route::get('/cms-media/{filename}', [SuperAdminCmsMediaController::class, 'servePublic'])
         ->name('cms-media.show');
     Route::post('/contact', [PublicContactController::class, 'store'])

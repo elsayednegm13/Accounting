@@ -1,7 +1,7 @@
-# Accounting — منظومة المبيعات والمخزون ونقاط البيع والمحاسبة السحابية (`v2.9-cms-media-studio`)
+# Accura Store (أكيورا ستور) — منظومة المحاسبة والمخزون ونقاط البيع السحابية (`v2.10-accura-brand-seo`)
 
-> **الإصدار المستقر الحالي:** **`v2.9-cms-media-studio`** (جميع المراحل 0–22 مكتملة ومختبرة ومُدقّقة أمنياً ومعمارياً بنسبة 100% — تقييم صحة النظام العام **`9.4 / 10`**، إغلاق **`14/14` `P0` + `23/23` `P1` + `11/11` `P2`**)
-> **الاسم المؤقت للمشروع:** `Accounting` (قابل للتخصيص بالكامل من لوحة السوبر أدمن بما في ذلك الاسم والشعار والألوان والمحتوى التسويقي).
+> **الإصدار المستقر الحالي:** **`v2.10-accura-brand-seo`** (جميع المراحل 0–23 مكتملة ومختبرة ومُدقّقة أمنياً ومعمارياً بنسبة 100% — الهوية الافتراضية **أكيورا ستور / `Accura Store`** على النطاق `store-accura.com` مع نشر حي ومباشر لأي تغيير في الاسم أو الشعار أو `Favicon` أو إعدادات محركات البحث SEO عبر جميع التطبيقات الأربعة ورسائل البريد ومطبوعات PDF)
+> **قابلية تخصيص الهوية البيضاء (White-Label):** يمكن تعديل اسم المنصة والشعار النهاري والليلي وأيقونة التبويب (`Favicon`) وصورة المشاركة الاجتماعية (`og_image`) والألوان وإعدادات محركات البحث في أي لحظة من لوحة السوبر أدمن فتنعكس تلقائياً في كامل المنظومة.
 
 منظومة سحابية متعددة الشركات (Multi-Tenant SaaS) مصمّمة بمعيار **Calm Retail-FinTech** (`docs/DESIGN_SYSTEM.md`) لخدمة **متاجر التجزئة والسوبرماركت، الصيدليات والأغذية، المطاعم والكافيهات، والشركات الناشئة والخدمات** في المملكة العربية السعودية والخليج، وتجمع بين المحاسبة المتوافقة مع الفوترة الإلكترونية السعودية (ZATCA Phase 1 & 2 Ready)، ومحرك المخزون المتقدم متعدد الفروع، ودورة المشتريات الكاملة، ونظام نقاط البيع المزدوج (Offline-First PWA + KDS)، والمحرك التجاري للاشتراك الذاتي المباشر.
 
@@ -22,24 +22,25 @@
 - **أتمتة الفوترة وتغيير الباقات الهجين والتدقيق الأمني الآلي (`v2.4`):** محرك هجين لتغيير الباقات (ترقية ذاتية فورية ← فاتورة ودفع مباشر، مقابل مراجعة السوبر أدمن للتخفيض والتسعير الخاص وفحص تعارض الحدود ومفتاح تحكم عام)، أمر جدولة يومي (`platform:process-billing-reminders`) للتذكير والتجديد التلقائي مع منع التكرار خلال 24 ساعة، روابط سداد مباشرة في البريد مع إعادة توجيه آمن بعد تسجيل الدخول (`/billing/pay/:invoiceId`)، وتفعيل/ترقية ذرية مقفلة (`lockForUpdate()`) فور الدفع أو اعتماد التحويل البنكي.
 - **التحصين الإنتاجي، الأداء الفائق، الدخول الموحّد، واستوديو وسائط CMS (`v2.5` – `v2.9`):**
   - **الدخول الموحّد بالبريد فقط واسترداد الشركات المعلّقة (`v2.8`):** تسجيل الدخول بالبريد وكلمة المرور فقط في `apps/tenant` و`apps/pos` مع منتقي المنشآت المتعددة عبر دالة PostgreSQL `SECURITY DEFINER` محدودة (`auth_resolve_tenants_by_email`) دون إضعاف `FORCE RLS`، وتوكن استرداد مقيّد (`billing-recovery`) للشركات `suspended`/`readonly` يتيح سداد الفاتورة والعودة التلقائية للحالة النشطة.
-  - **استوديو وسائط CMS بالسحب والإفلات والتحكم الكامل بالموقع (`v2.9`):** رفع وإدارة 8 مواضع بصرية (الشعار النهاري والليلي، `Favicon` الحي، الغلاف، وصور القطاعات) عبر `MediaDropzone` بفحص `finfo`/`getimagesize` ورفض `SVG` وترويسة `X-Content-Type-Options: nosniff`، مع 10 مفاتيح إظهار/إخفاء للأقسام متزامنة مع شريط التنقل، ومعاينة حية تفاعلية (سطح مكتب/جوال + عربي/إنجليزي + نهاري/ليلي).
-  - **الأداء والهيكلة المعيارية (`v2.6` – `v2.9`):** `33` فهرساً مركّباً في PostgreSQL، تقارير SQL `GROUP BY/SUM`، `React.lazy` و`manualChunks` وفصل `@accounting/ui/charts` (حزمة دخول `tenant` `262 KB` بدل `1,972 KB` و`0` أثر لـ `recharts` في `apps/pos`)، `SmartCombobox`، **`0` `<select>` خام و`0` `checkbox` خام** عبر كل التطبيقات، ووثائق تأهيل المطورين الكاملة.
+  - **استوديو وسائط CMS بالسحب والإفلات والتحكم الكامل بالموقع (`v2.9`):** رفع وإدارة مواضع بصرية متعددة (الشعار النهاري والليلي، `Favicon` الحي، صورة المشاركة الاجتماعية `og_image`، الغلاف، وصور القطاعات) عبر `MediaDropzone` بفحص `finfo`/`getimagesize` ورفض `SVG` وترويسة `X-Content-Type-Options: nosniff`، مع 10 مفاتيح إظهار/إخفاء للأقسام متزامنة مع شريط التنقل، ومعاينة حية تفاعلية (سطح مكتب/جوال + عربي/إنجليزي + نهاري/ليلي).
+  - **تعميم الهوية الديناميكية `Accura Store` ومنظومة SEO الكاملة (`v2.10`):** نقطة `GET /api/v1/public/branding` خفيفة مخبأة في Redis تتجدد تلقائياً عند أي تحديث في CMS وتُغذّي التطبيقات الأربعة (`web`, `super-admin`, `tenant`, `pos`) وكل قوالب البريد (14 قالباً) وفواتير PDF (مع تضمين الشعار كـ `data:` URI لـ Gotenberg) دون أي نصوص صلبة؛ ومنظومة Next.js 15 SEO كاملة تشمل `generateMetadata` (OpenGraph 1200×630، Twitter Cards، Canonical، Verification)، `robots.txt` و`sitemap.xml` ديناميكيين يحترمان `robots_index`، بيانات منظمة `Schema.org JSON-LD` محصّنة ضد XSS (`Organization`, `SoftwareApplication`, `FAQPage`)، `noindex/nofollow` لصفحات `/checkout` و`/onboarding`، وتبويب **إعدادات محركات البحث** في السوبر أدمن مع عدّاد الأحرف المثالي ومعاينة نتيجة بحث جوجل الحية.
+  - **الأداء والهيكلة المعيارية (`v2.6` – `v2.10`):** `33` فهرساً مركّباً في PostgreSQL، تقارير SQL `GROUP BY/SUM`، `React.lazy` و`manualChunks` وفصل `@accounting/ui/charts` (حزمة دخول `tenant` خفيفة و`0` أثر لـ `recharts` في `apps/pos`)، `SmartCombobox`، **`0` `<select>` خام و`0` `checkbox` خام** عبر كل التطبيقات، ووثائق تأهيل المطورين الكاملة.
 
 ---
 
-## سجل الإصدارات وبوابات الجودة (Final Verification Gate — `v2.9-cms-media-studio`)
+## سجل الإصدارات وبوابات الجودة (Final Verification Gate — `v2.10-accura-brand-seo`)
 
 | البوابة (Verification Gate) | النتيجة الموثّقة |
 | :--- | :--- |
-| **اختبارات الباك-إند (`php artisan test` — Pest PHP)** | **103/103 اختباراً ناجحاً** — المراحل 1–22 كاملة دون أي فشل |
-| **اختبارات الفرونت-إند (`pnpm -r test` — Vitest)** | **109/109 اختباراً ناجحاً (33 ملف اختبار)** عبر الـ 6 حزم وتطبيقات (`15` shared · `19` ui · `8` web · `14` super-admin · `46` tenant · `7` pos) |
-| **فحص الأنواع والبناء (`pnpm -r typecheck` & `pnpm -r build`)** | **6/6 حزم وتطبيقات بدون أي أخطاء** (`shared`, `ui`, `web` مع `/`, `/checkout`, `/onboarding`, `super-admin`, `tenant`, `pos`) |
+| **اختبارات الباك-إند (`php artisan test` — Pest PHP)** | **106/106 اختباراً ناجحاً** — المراحل 1–23 كاملة دون أي فشل |
+| **اختبارات الفرونت-إند (`pnpm -r test` — Vitest)** | **116/116 اختباراً ناجحاً (36 ملف اختبار)** عبر الـ 6 حزم وتطبيقات (`15` shared · `19` ui · `12` web · `15` super-admin · `47` tenant · `8` pos) |
+| **فحص الأنواع والبناء (`pnpm -r typecheck` & `pnpm -r build`)** | **6/6 حزم وتطبيقات بدون أي أخطاء** (`shared`, `ui`, `web` مع `/`, `/checkout`, `/onboarding`, `/robots.txt`, `/sitemap.xml`, `super-admin`, `tenant`, `pos`) |
 | **التدقيق الأمني والتركيبي الآلي (`SYSTEM_HEALTH_AUDIT.md`)** | **63/63 جدول شركة بـ FORCE RLS · `0` أعمدة FLOAT · `21` Trigger · `33` فهرساً مركّباً · `0` عناصر HTML خام · `route:cache` و`config:cache` ناجحة** |
 | **التطهير اللغوي الصارم (`100% AR / 100% EN`)** | **100% ناجح آلياً** في اختبارات الموقع التسويقي وبوابة الشركات والسوبر أدمن والكاشير |
-| **تقييم صحة النظام وتأهيل المطورين (`v2.4` ← `v2.9`)** | **ارتفع من `5.8 / 10` ← `9.4 / 10`** (وتأهيل المطورين من `6.0` ← **`9.5 / 10`**) |
+| **تقييم صحة النظام وتأهيل المطورين (`v2.4` ← `v2.10`)** | **ارتفع من `5.8 / 10` ← `9.5 / 10`** (هوية ديناميكية شاملة + SEO إنتاجي كامل) |
 
 **خريطة وسوم Git الكاملة:**
-`v0.0-init` → `v0.1-core` → `v0.2-ui-kit` → `v0.3-platform` → `v0.4-tenant-hub` → `v0.5-accounting-core` → `v0.6-operations` → `v0.7-pos-offline` → `v0.8-reports-io` → `v1.0-launch` → `v1.1-design-i18n` → `v1.2-superadmin-commerce` → `v1.3a-inventory-engine` → `v1.3b-purchasing-retail` → `v1.4-profiles-polish` → `v2.0-flagship-launch` → `v2.1-visual-overhaul` → `v2.2-ui-forms-sar-perf` → `v2.3-branches-modular-pos` → `v2.4-billing-automation-audit` → `v2.5-p0-launch-blockers` → `v2.6-security-perf-refactor` → `v2.7-ui-polish-modular` → `v2.8-unified-auth-recovery` → **`v2.9-cms-media-studio`**.
+`v0.0-init` → `v0.1-core` → `v0.2-ui-kit` → `v0.3-platform` → `v0.4-tenant-hub` → `v0.5-accounting-core` → `v0.6-operations` → `v0.7-pos-offline` → `v0.8-reports-io` → `v1.0-launch` → `v1.1-design-i18n` → `v1.2-superadmin-commerce` → `v1.3a-inventory-engine` → `v1.3b-purchasing-retail` → `v1.4-profiles-polish` → `v2.0-flagship-launch` → `v2.1-visual-overhaul` → `v2.2-ui-forms-sar-perf` → `v2.3-branches-modular-pos` → `v2.4-billing-automation-audit` → `v2.5-p0-launch-blockers` → `v2.6-security-perf-refactor` → `v2.7-ui-polish-modular` → `v2.8-unified-auth-recovery` → `v2.9-cms-media-studio` → **`v2.10-accura-brand-seo`**.
 
 ---
 
@@ -98,13 +99,13 @@ Accounting/
 # 1. تشغيل البنية التحتية المحلية (PostgreSQL 16, Redis 7, Gotenberg 8, Mailpit)
 docker compose -f docker/docker-compose.yml up -d
 
-# 2. ترحيل وبذر قاعدة البيانات وتشغيل اختبارات الباك-إند (81 اختباراً)
+# 2. ترحيل وبذر قاعدة البيانات وتشغيل اختبارات الباك-إند (106 اختبارات)
 cd backend
 php artisan migrate --database=pgsql_migrator --force
 php artisan db:seed --force
 php artisan test
 
-# 3. فحص واختبار وبناء الفرونت-إند بالكامل (91 اختباراً + 6 تطبيقات وحزم)
+# 3. فحص واختبار وبناء الفرونت-إند بالكامل (116 اختباراً + 6 تطبيقات وحزم)
 cd ../frontend
 pnpm -r typecheck && pnpm -r test && pnpm -r build
 ```

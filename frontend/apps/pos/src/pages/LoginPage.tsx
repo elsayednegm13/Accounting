@@ -18,9 +18,9 @@ import {
   Sun,
   WifiOff,
 } from 'lucide-react';
-import { Badge, BrandMark, Button, Input, Label, notify, useAccountingUi } from '@accounting/ui';
+import { Badge, BrandMark, Button, Input, Label, notify, useAccountingUi, usePlatformBranding } from '@accounting/ui';
 import { usePosAuth } from '../context/PosAuthContext';
-import type { PosUnifiedWorkspaceDto } from '../lib/api';
+import { API_BASE_URL, type PosUnifiedWorkspaceDto } from '../lib/api';
 import { getPosSubdomainSlug, isSubdomainPosTenant } from '../lib/tenant';
 
 export function LoginPage(): React.JSX.Element {
@@ -29,6 +29,24 @@ export function LoginPage(): React.JSX.Element {
   const { direction, toggleDirection, resolvedTheme, setThemeMode } = useAccountingUi();
   const isAr = direction === 'rtl';
   const { login, unifiedLogin, selectWorkspace } = usePosAuth();
+
+  const { branding: platformBranding } = usePlatformBranding({
+    apiBaseUrl: API_BASE_URL,
+  });
+  const platformName = isAr ? platformBranding.name_ar : platformBranding.name_en;
+  const darkLogoUrl = platformBranding.logo_dark_url || platformBranding.logo_light_url;
+  const lightLogoUrl =
+    resolvedTheme === 'dark'
+      ? platformBranding.logo_dark_url || platformBranding.logo_light_url
+      : platformBranding.logo_light_url;
+
+  React.useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.title = isAr
+        ? `${platformBranding.name_ar} — نقطة البيع`
+        : `${platformBranding.name_en} — Point of Sale`;
+    }
+  }, [isAr, platformBranding.name_ar, platformBranding.name_en]);
 
   // Subdomain is strictly authoritative (P1-09) — never render workspace slug input on subdomain or unified flow
   const subdomainSlug = getPosSubdomainSlug();
@@ -169,13 +187,13 @@ export function LoginPage(): React.JSX.Element {
         />
 
         <div className="relative z-10 flex items-center gap-3.5">
-          <BrandMark variant="pos" size="xl" name={isAr ? 'نقطة البيع الذكية' : 'Smart Point of Sale'} />
+          <BrandMark variant="pos" size="xl" name={platformName} logoUrl={darkLogoUrl} />
           <div className="text-start">
-            <p className="text-lg font-extrabold tracking-tight text-white">
-              {isAr ? 'نقطة البيع الذكية' : 'Smart Point of Sale'}
+            <p className="text-lg font-extrabold tracking-tight text-white" data-testid="pos-login-brand-name">
+              {platformName}
             </p>
             <p className="text-xs text-emerald-200/80">
-              {isAr ? 'كاشير التجزئة والمطاعم — العمل دون اتصال' : 'Retail & Hospitality Terminal'}
+              {isAr ? 'نقطة البيع للتجزئة والمطاعم — العمل دون اتصال' : 'Retail & Hospitality POS Terminal'}
             </p>
           </div>
         </div>
@@ -210,8 +228,8 @@ export function LoginPage(): React.JSX.Element {
 
         <p className="relative z-10 text-xs text-slate-400 text-start">
           {isAr
-            ? '© 2026 منظومة نقاط البيع — جاهزة للعمل المتواصل في جميع الفروع'
-            : '© 2026 Smart Point of Sale — Built for uninterrupted branch operations'}
+            ? `© 2026 ${platformBranding.name_ar} — جاهزة للعمل المتواصل في جميع الفروع`
+            : `© 2026 ${platformBranding.name_en} POS — Built for uninterrupted branch operations`}
         </p>
       </section>
 
@@ -219,9 +237,9 @@ export function LoginPage(): React.JSX.Element {
       <section className="flex flex-col justify-between px-5 py-6 sm:px-10 lg:col-span-6 lg:px-14">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 lg:hidden">
-            <BrandMark variant="pos" size="sm" name={isAr ? 'نقطة البيع' : 'POS'} />
+            <BrandMark variant="pos" size="sm" name={platformName} logoUrl={lightLogoUrl} />
             <span className="text-sm font-extrabold text-ink-primary">
-              {isAr ? 'نقطة البيع الذكية' : 'Smart POS'}
+              {platformName}
             </span>
           </div>
           <div className="ms-auto flex items-center gap-2">
@@ -244,7 +262,7 @@ export function LoginPage(): React.JSX.Element {
           <div className="rounded-3xl border border-slate-200/80 bg-[var(--ui-surface)] p-7 shadow-[var(--ui-shadow-card)] dark:border-slate-800 sm:p-8">
             <div className="mb-6 space-y-2 text-start">
               <div className="flex items-center gap-3">
-                <BrandMark variant="pos" size="lg" name={isAr ? 'نقطة البيع الذكية' : 'Smart POS'} />
+                <BrandMark variant="pos" size="lg" name={platformName} logoUrl={lightLogoUrl} />
                 <div>
                   <h2 className="text-xl font-extrabold tracking-tight text-ink-primary">
                     {isSelectingWorkspace
@@ -409,10 +427,10 @@ export function LoginPage(): React.JSX.Element {
           </div>
         </div>
 
-        <p className="text-center text-xs text-ink-muted lg:text-start">
+        <p className="text-center text-xs text-ink-muted lg:text-start" data-testid="pos-powered-by">
           {isAr
-            ? 'تسجيل دخول موحّد لنقطة البيع — يعمل دون اتصال بعد المزامنة الأولى'
-            : 'Unified Point of Sale sign-in — works offline after initial sync'}
+            ? `مدعوم من ${platformBranding.name_ar} — يعمل دون اتصال بعد المزامنة الأولى`
+            : `Powered by ${platformBranding.name_en} — works offline after initial sync`}
         </p>
       </section>
     </div>

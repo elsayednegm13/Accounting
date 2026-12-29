@@ -41,6 +41,7 @@
                 </a>
             </p>
         </div>
+        @include('emails.partials.brand-footer')
     </div>
 </body>
 </html>

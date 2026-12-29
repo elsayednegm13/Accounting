@@ -107,6 +107,13 @@ class CmsController extends Controller
                     $mergedVis[(string) $secKey] = (bool) $val;
                 }
                 $finalMeta = array_merge($existingMeta, $incomingMeta, ['visibility' => $mergedVis]);
+            } elseif ($key === 'seo' || $key === 'cms_seo') {
+                $finalAr = array_merge($existingAr, $incomingAr);
+                $finalEn = array_merge($existingEn, $incomingEn);
+                $finalMeta = array_merge($existingMeta, $incomingMeta);
+                if (array_key_exists('robots_index', $finalMeta)) {
+                    $finalMeta['robots_index'] = (bool) $finalMeta['robots_index'];
+                }
             } elseif ($key === 'cms_media') {
                 $finalAr = $incomingAr !== [] ? array_merge($existingAr, $incomingAr) : $existingAr;
                 $finalEn = $incomingEn !== [] ? array_merge($existingEn, $incomingEn) : $existingEn;

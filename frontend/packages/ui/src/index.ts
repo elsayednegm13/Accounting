@@ -191,3 +191,8 @@ export {
   MediaDropzone,
   type MediaDropzoneProps,
 } from './components/smart/MediaDropzone';
+export {
+  usePlatformBranding,
+  type UsePlatformBrandingOptions,
+  type UsePlatformBrandingResult,
+} from './hooks/usePlatformBranding';

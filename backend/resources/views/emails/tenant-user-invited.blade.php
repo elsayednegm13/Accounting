@@ -29,6 +29,7 @@
                 Open Company Portal
             </a>
         </div>
+        @include('emails.partials.brand-footer')
     </div>
 </body>
 </html>

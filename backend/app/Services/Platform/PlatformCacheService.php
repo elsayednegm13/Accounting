@@ -10,7 +10,19 @@ class PlatformCacheService
 {
     public const PUBLIC_SITE_CACHE_KEY = 'platform:public_site';
 
+    public const PUBLIC_BRANDING_CACHE_KEY = 'platform:public_branding';
+
     public const DEFAULT_TTL_SECONDS = 600;
+
+    public const DEFAULT_BRAND_NAME_AR = 'أكيورا ستور';
+
+    public const DEFAULT_BRAND_NAME_EN = 'Accura Store';
+
+    public const DEFAULT_WEBSITE_URL = 'https://store-accura.com';
+
+    public const DEFAULT_SUPPORT_EMAIL = 'support@store-accura.com';
+
+    public const DEFAULT_OG_IMAGE_PATH = '/images/accura-og-banner.jpg';
 
     /**
      * Canonical bilingual Saudi commercial marketing defaults (100% pure business language).
@@ -23,15 +35,16 @@ class PlatformCacheService
             'branding' => [
                 'group' => 'branding',
                 'ar' => [
-                    'platform_name' => 'Accounting',
-                    'tagline' => 'منظومة سحابية متكاملة لإدارة المبيعات والمخزون ونقاط البيع والمحاسبة والفوترة الإلكترونية للأنشطة التجارية في المملكة والخليج',
+                    'platform_name' => self::DEFAULT_BRAND_NAME_AR,
+                    'tagline' => 'منظومة المحاسبة والمخزون ونقاط البيع السحابية المتكاملة',
                 ],
                 'en' => [
-                    'platform_name' => 'Accounting',
-                    'tagline' => 'Unified Cloud Platform for Retail Sales, Multi-Branch Inventory, Point of Sale, Accounting, and E-Invoicing in Saudi Arabia & GCC',
+                    'platform_name' => self::DEFAULT_BRAND_NAME_EN,
+                    'tagline' => 'Cloud Accounting, Inventory & POS Platform',
                 ],
                 'meta' => [
                     'primary_color' => '#0F766E',
+                    'secondary_color' => '#0284C7',
                     'accent_color' => '#0284C7',
                     'logo_url' => null,
                     'logo_light_url' => null,
@@ -40,6 +53,8 @@ class PlatformCacheService
                     'radius' => '0.75rem',
                     'vat_number' => '310000000000003',
                     'cr_number' => '',
+                    'website_url' => self::DEFAULT_WEBSITE_URL,
+                    'support_email' => self::DEFAULT_SUPPORT_EMAIL,
                 ],
             ],
             'cms_hero' => [
@@ -219,15 +234,15 @@ class PlatformCacheService
             'cms_footer' => [
                 'group' => 'cms_footer',
                 'ar' => [
-                    'copyright' => 'جميع الحقوق محفوظة © 2026 منظومة Accounting لإدارة الأعمال والمحاسبة ونقاط البيع.',
+                    'copyright' => 'جميع الحقوق محفوظة © 2026 '.self::DEFAULT_BRAND_NAME_AR.' — منظومة المحاسبة والمخزون ونقاط البيع السحابية.',
                     'address' => 'الرياض، المملكة العربية السعودية',
-                    'email' => 'sales@accounting.local',
+                    'email' => self::DEFAULT_SUPPORT_EMAIL,
                     'phone' => '+966 11 000 0000',
                 ],
                 'en' => [
-                    'copyright' => '© 2026 Accounting Business, Inventory & Point of Sale Platform. All rights reserved.',
+                    'copyright' => '© 2026 '.self::DEFAULT_BRAND_NAME_EN.' — Cloud Accounting, Inventory & POS Platform. All rights reserved.',
                     'address' => 'Riyadh, Kingdom of Saudi Arabia',
-                    'email' => 'sales@accounting.local',
+                    'email' => self::DEFAULT_SUPPORT_EMAIL,
                     'phone' => '+966 11 000 0000',
                 ],
                 'meta' => [],
@@ -235,14 +250,33 @@ class PlatformCacheService
             'cms_seo' => [
                 'group' => 'cms_seo',
                 'ar' => [
-                    'title' => 'Accounting | منظومة المبيعات والمخزون ونقاط البيع والمحاسبة السحابية',
+                    'title' => self::DEFAULT_BRAND_NAME_AR.' | منظومة المحاسبة والمخزون ونقاط البيع السحابية',
                     'description' => 'منظومة سحابية متكاملة لإدارة المبيعات والمخزون ونقاط البيع والمحاسبة والفوترة الإلكترونية للأنشطة التجارية في المملكة والخليج.',
                 ],
                 'en' => [
-                    'title' => 'Accounting | Unified Retail, Inventory, Point of Sale & Cloud Accounting',
-                    'description' => 'All-in-one cloud platform for sales, multi-branch inventory, point of sale, accounting, and e-invoicing built for Saudi Arabia and the GCC.',
+                    'title' => self::DEFAULT_BRAND_NAME_EN.' | Cloud Accounting, Inventory & POS Platform',
+                    'description' => 'All-in-one cloud platform for retail sales, multi-branch inventory, point of sale, accounting, and e-invoicing built for Saudi Arabia and the GCC.',
                 ],
                 'meta' => [],
+            ],
+            'seo' => [
+                'group' => 'seo',
+                'ar' => [
+                    'meta_title' => self::DEFAULT_BRAND_NAME_AR.' | منظومة المحاسبة والمخزون ونقاط البيع السحابية',
+                    'meta_description' => 'منظومة سحابية متكاملة لإدارة المبيعات والمخزون ونقاط البيع والمحاسبة والفوترة الإلكترونية للأنشطة التجارية في المملكة والخليج.',
+                    'keywords' => 'أكيورا ستور, برنامج محاسبة سحابي, نقاط بيع, كاشير, الفوترة الإلكترونية, إدارة المخزون, السعودية',
+                ],
+                'en' => [
+                    'meta_title' => self::DEFAULT_BRAND_NAME_EN.' | Cloud Accounting, Inventory & POS Platform',
+                    'meta_description' => 'All-in-one cloud platform for retail sales, multi-branch inventory, point of sale, accounting, and e-invoicing built for Saudi Arabia and the GCC.',
+                    'keywords' => 'Accura Store, cloud accounting, point of sale, POS, inventory management, e-invoicing, Saudi Arabia, GCC',
+                ],
+                'meta' => [
+                    'canonical_base_url' => self::DEFAULT_WEBSITE_URL,
+                    'twitter_handle' => '',
+                    'google_site_verification' => '',
+                    'robots_index' => true,
+                ],
             ],
             'cms_layout' => [
                 'group' => 'cms_layout',
@@ -276,6 +310,7 @@ class PlatformCacheService
                     'title' => 'Marketing Website Media Assets',
                 ],
                 'meta' => [
+                    'og_image' => null,
                     'hero_image' => null,
                     'sector_retail' => null,
                     'sector_pharmacy' => null,
@@ -297,7 +332,7 @@ class PlatformCacheService
                     'show_branches_field' => true,
                     'show_employees_field' => true,
                     'show_plan_selector' => true,
-                    'notification_email' => 'sales@accounting.local',
+                    'notification_email' => self::DEFAULT_SUPPORT_EMAIL,
                 ],
             ],
             'billing_automation_config' => [
@@ -339,6 +374,122 @@ class PlatformCacheService
     public function forgetPublicSite(): void
     {
         Cache::forget(self::PUBLIC_SITE_CACHE_KEY);
+        Cache::forget(self::PUBLIC_BRANDING_CACHE_KEY);
+    }
+
+    /**
+     * Lightweight Redis-cached public branding payload consumed by all 4 apps, emails, and PDFs.
+     *
+     * @return array{
+     *   name_ar: string,
+     *   name_en: string,
+     *   tagline_ar: string,
+     *   tagline_en: string,
+     *   primary_color: string,
+     *   secondary_color: string,
+     *   accent_color: string,
+     *   radius: string,
+     *   logo_light_url: string|null,
+     *   logo_dark_url: string|null,
+     *   favicon_url: string|null,
+     *   og_image_url: string,
+     *   website_url: string,
+     *   support_email: string
+     * }
+     */
+    public function getPublicBrandingPayload(): array
+    {
+        /** @var array{name_ar: string, name_en: string, tagline_ar: string, tagline_en: string, primary_color: string, secondary_color: string, accent_color: string, radius: string, logo_light_url: string|null, logo_dark_url: string|null, favicon_url: string|null, og_image_url: string, website_url: string, support_email: string} $payload */
+        $payload = Cache::remember(
+            self::PUBLIC_BRANDING_CACHE_KEY,
+            self::DEFAULT_TTL_SECONDS,
+            fn (): array => $this->buildPublicBrandingPayload()
+        );
+
+        return $payload;
+    }
+
+    /**
+     * @return array{
+     *   name_ar: string,
+     *   name_en: string,
+     *   tagline_ar: string,
+     *   tagline_en: string,
+     *   primary_color: string,
+     *   secondary_color: string,
+     *   accent_color: string,
+     *   radius: string,
+     *   logo_light_url: string|null,
+     *   logo_dark_url: string|null,
+     *   favicon_url: string|null,
+     *   og_image_url: string,
+     *   website_url: string,
+     *   support_email: string
+     * }
+     */
+    public function buildPublicBrandingPayload(): array
+    {
+        $defaults = self::defaultPlatformSettings();
+        $rows = PlatformSetting::query()
+            ->whereIn('key', ['branding', 'cms_media', 'cms_footer', 'seo'])
+            ->get()
+            ->keyBy('key');
+
+        /** @var PlatformSetting|null $brandingRow */
+        $brandingRow = $rows->get('branding');
+        /** @var PlatformSetting|null $mediaRow */
+        $mediaRow = $rows->get('cms_media');
+        /** @var PlatformSetting|null $footerRow */
+        $footerRow = $rows->get('cms_footer');
+        /** @var PlatformSetting|null $seoRow */
+        $seoRow = $rows->get('seo');
+
+        $bAr = array_merge($defaults['branding']['ar'], is_array($brandingRow?->value_ar) ? $brandingRow->value_ar : []);
+        $bEn = array_merge($defaults['branding']['en'], is_array($brandingRow?->value_en) ? $brandingRow->value_en : []);
+        $bMeta = array_merge($defaults['branding']['meta'], is_array($brandingRow?->meta) ? $brandingRow->meta : []);
+        $mediaMeta = array_merge($defaults['cms_media']['meta'], is_array($mediaRow?->meta) ? $mediaRow->meta : []);
+        $seoMeta = array_merge($defaults['seo']['meta'], is_array($seoRow?->meta) ? $seoRow->meta : []);
+
+        $primaryRaw = (string) ($bMeta['primary_color'] ?? '#0F766E');
+        $primaryColor = preg_match('/^#[0-9A-Fa-f]{6}$/', $primaryRaw) === 1 ? $primaryRaw : '#0F766E';
+        $accentRaw = (string) ($bMeta['accent_color'] ?? $bMeta['secondary_color'] ?? '#0284C7');
+        $accentColor = preg_match('/^#[0-9A-Fa-f]{6}$/', $accentRaw) === 1 ? $accentRaw : '#0284C7';
+        $secondaryRaw = (string) ($bMeta['secondary_color'] ?? $accentColor);
+        $secondaryColor = preg_match('/^#[0-9A-Fa-f]{6}$/', $secondaryRaw) === 1 ? $secondaryRaw : $accentColor;
+
+        $logoLight = $bMeta['logo_light_url'] ?? $bMeta['logo_url'] ?? null;
+        $logoDark = $bMeta['logo_dark_url'] ?? null;
+        $favicon = $bMeta['favicon_url'] ?? null;
+        $customOg = is_string($mediaMeta['og_image'] ?? null) && trim($mediaMeta['og_image']) !== ''
+            ? trim($mediaMeta['og_image'])
+            : null;
+
+        $websiteUrl = trim((string) ($bMeta['website_url'] ?? $seoMeta['canonical_base_url'] ?? self::DEFAULT_WEBSITE_URL));
+        if ($websiteUrl === '') {
+            $websiteUrl = self::DEFAULT_WEBSITE_URL;
+        }
+
+        $supportEmail = trim((string) ($bMeta['support_email'] ?? data_get($footerRow?->value_ar, 'email') ?? self::DEFAULT_SUPPORT_EMAIL));
+        if ($supportEmail === '') {
+            $supportEmail = self::DEFAULT_SUPPORT_EMAIL;
+        }
+
+        return [
+            'name_ar' => trim((string) ($bAr['platform_name'] ?? self::DEFAULT_BRAND_NAME_AR)) ?: self::DEFAULT_BRAND_NAME_AR,
+            'name_en' => trim((string) ($bEn['platform_name'] ?? self::DEFAULT_BRAND_NAME_EN)) ?: self::DEFAULT_BRAND_NAME_EN,
+            'tagline_ar' => (string) ($bAr['tagline'] ?? $defaults['branding']['ar']['tagline']),
+            'tagline_en' => (string) ($bEn['tagline'] ?? $defaults['branding']['en']['tagline']),
+            'primary_color' => $primaryColor,
+            'secondary_color' => $secondaryColor,
+            'accent_color' => $accentColor,
+            'radius' => (string) ($bMeta['radius'] ?? '0.75rem'),
+            'logo_light_url' => is_string($logoLight) && trim($logoLight) !== '' ? trim($logoLight) : null,
+            'logo_dark_url' => is_string($logoDark) && trim($logoDark) !== '' ? trim($logoDark) : null,
+            'favicon_url' => is_string($favicon) && trim($favicon) !== '' ? trim($favicon) : null,
+            'og_image_url' => $customOg ?? self::DEFAULT_OG_IMAGE_PATH,
+            'website_url' => rtrim($websiteUrl, '/'),
+            'support_email' => $supportEmail,
+        ];
     }
 
     /**
@@ -474,10 +625,16 @@ class PlatformCacheService
         $brandingMeta['logo_url'] = $logoLightUrl;
         $brandingMeta['logo_dark_url'] = $logoDarkUrl;
         $brandingMeta['favicon_url'] = $faviconUrl;
+        $brandingMeta['secondary_color'] = $brandingMeta['secondary_color'] ?? $brandingMeta['accent_color'] ?? '#0284C7';
+        $brandingMeta['website_url'] = $brandingMeta['website_url'] ?? self::DEFAULT_WEBSITE_URL;
+        $brandingMeta['support_email'] = $brandingMeta['support_email'] ?? self::DEFAULT_SUPPORT_EMAIL;
         $branding['meta'] = $brandingMeta;
         $branding['logo_light_url'] = $logoLightUrl;
         $branding['logo_dark_url'] = $logoDarkUrl;
         $branding['favicon_url'] = $faviconUrl;
+
+        $brandNameAr = trim((string) ($branding['ar']['platform_name'] ?? self::DEFAULT_BRAND_NAME_AR)) ?: self::DEFAULT_BRAND_NAME_AR;
+        $brandNameEn = trim((string) ($branding['en']['platform_name'] ?? self::DEFAULT_BRAND_NAME_EN)) ?: self::DEFAULT_BRAND_NAME_EN;
 
         $layoutSetting = $extract('cms_layout');
         $defaultVisibility = $defaults['cms_layout']['meta']['visibility'];
@@ -494,11 +651,69 @@ class PlatformCacheService
         $mediaSetting = $extract('cms_media');
         $mediaMeta = is_array($mediaSetting['meta']) ? $mediaSetting['meta'] : [];
         $publicMedia = [
+            'og_image' => $mediaMeta['og_image'] ?? null,
             'hero_image' => $mediaMeta['hero_image'] ?? null,
             'sector_retail' => $mediaMeta['sector_retail'] ?? null,
             'sector_pharmacy' => $mediaMeta['sector_pharmacy'] ?? null,
             'sector_fnb' => $mediaMeta['sector_fnb'] ?? null,
             'sector_services' => $mediaMeta['sector_services'] ?? null,
+        ];
+
+        // Dynamic footer copyright follows branding name automatically unless explicitly customized
+        $footer = $extract('cms_footer');
+        $defaultFooterAr = $defaults['cms_footer']['ar']['copyright'];
+        $defaultFooterEn = $defaults['cms_footer']['en']['copyright'];
+        $currCopyAr = (string) ($footer['ar']['copyright'] ?? '');
+        $currCopyEn = (string) ($footer['en']['copyright'] ?? '');
+        if ($currCopyAr === '' || $currCopyAr === $defaultFooterAr || str_contains($currCopyAr, '{platform_name}')) {
+            $footer['ar']['copyright'] = str_contains($currCopyAr, '{platform_name}')
+                ? str_replace('{platform_name}', $brandNameAr, $currCopyAr)
+                : "جميع الحقوق محفوظة © 2026 {$brandNameAr} — منظومة المحاسبة والمخزون ونقاط البيع السحابية.";
+        }
+        if ($currCopyEn === '' || $currCopyEn === $defaultFooterEn || str_contains($currCopyEn, '{platform_name}')) {
+            $footer['en']['copyright'] = str_contains($currCopyEn, '{platform_name}')
+                ? str_replace('{platform_name}', $brandNameEn, $currCopyEn)
+                : "© 2026 {$brandNameEn} — Cloud Accounting, Inventory & POS Platform. All rights reserved.";
+        }
+
+        // Resolve canonical SEO configuration (`seo` setting + fallback to `cms_seo`)
+        $seoSetting = $extract('seo');
+        $legacySeo = $extract('cms_seo');
+        $seoMeta = is_array($seoSetting['meta']) ? $seoSetting['meta'] : [];
+        $canonicalBaseUrl = rtrim(
+            trim((string) ($seoMeta['canonical_base_url'] ?? $brandingMeta['website_url'] ?? self::DEFAULT_WEBSITE_URL)),
+            '/'
+        ) ?: self::DEFAULT_WEBSITE_URL;
+
+        $metaTitleAr = trim((string) ($seoSetting['ar']['meta_title'] ?? $legacySeo['ar']['title'] ?? ''))
+            ?: "{$brandNameAr} | منظومة المحاسبة والمخزون ونقاط البيع السحابية";
+        $metaTitleEn = trim((string) ($seoSetting['en']['meta_title'] ?? $legacySeo['en']['title'] ?? ''))
+            ?: "{$brandNameEn} | Cloud Accounting, Inventory & POS Platform";
+        $metaDescAr = trim((string) ($seoSetting['ar']['meta_description'] ?? $legacySeo['ar']['description'] ?? ''))
+            ?: (string) $defaults['seo']['ar']['meta_description'];
+        $metaDescEn = trim((string) ($seoSetting['en']['meta_description'] ?? $legacySeo['en']['description'] ?? ''))
+            ?: (string) $defaults['seo']['en']['meta_description'];
+
+        $seoPayload = [
+            'meta_title_ar' => $metaTitleAr,
+            'meta_title_en' => $metaTitleEn,
+            'meta_description_ar' => $metaDescAr,
+            'meta_description_en' => $metaDescEn,
+            'keywords_ar' => (string) ($seoSetting['ar']['keywords'] ?? $defaults['seo']['ar']['keywords']),
+            'keywords_en' => (string) ($seoSetting['en']['keywords'] ?? $defaults['seo']['en']['keywords']),
+            'canonical_base_url' => $canonicalBaseUrl,
+            'og_image_url' => is_string($publicMedia['og_image']) && trim($publicMedia['og_image']) !== ''
+                ? trim($publicMedia['og_image'])
+                : self::DEFAULT_OG_IMAGE_PATH,
+            'twitter_handle' => trim((string) ($seoMeta['twitter_handle'] ?? '')),
+            'google_site_verification' => trim((string) ($seoMeta['google_site_verification'] ?? '')),
+            'robots_index' => array_key_exists('robots_index', $seoMeta) ? (bool) $seoMeta['robots_index'] : true,
+        ];
+
+        $syncedCmsSeo = [
+            'ar' => ['title' => $metaTitleAr, 'description' => $metaDescAr],
+            'en' => ['title' => $metaTitleEn, 'description' => $metaDescEn],
+            'meta' => $seoMeta,
         ];
 
         $plans = Plan::query()
@@ -529,13 +744,14 @@ class PlatformCacheService
 
         return [
             'branding' => $branding,
+            'seo' => $seoPayload,
             'cms' => [
                 'hero' => $extract('cms_hero'),
                 'features' => $extract('cms_features'),
                 'modules' => $extract('cms_modules'),
                 'faq' => $extract('cms_faq'),
-                'footer' => $extract('cms_footer'),
-                'seo' => $extract('cms_seo'),
+                'footer' => $footer,
+                'seo' => $syncedCmsSeo,
                 'visibility' => $visibility,
                 'media' => $publicMedia,
             ],

@@ -1,12 +1,17 @@
+@php
+    $brand = $brand ?? app(\App\Services\Platform\PlatformCacheService::class)->getPublicBrandingPayload();
+    $primaryColor = $brand['primary_color'] ?? '#0F766E';
+@endphp
 <!DOCTYPE html>
 <html lang="ar">
 <head>
     <meta charset="UTF-8">
-    <title>{{ $invoiceNumber }}</title>
+    <title>{{ $invoiceNumber }} — {{ $brand['name_en'] ?? 'Accura Store' }}</title>
 </head>
 <body style="font-family: 'Segoe UI', Tahoma, Arial, sans-serif; background-color: #f8fafc; margin: 0; padding: 24px; color: #0f172a;">
     <div style="max-width: 660px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden;">
-        <div style="background: {{ $isOverdue ? '#b91c1c' : '#0f766e' }}; color: #ffffff; padding: 22px 26px;">
+        <div style="background: {{ $isOverdue ? '#b91c1c' : $primaryColor }}; color: #ffffff; padding: 22px 26px;">
+            @include('emails.partials.brand-header', ['brand' => $brand])
             <h1 style="margin: 0; font-size: 18px;">
                 {{ $isOverdue ? 'تذكير بسداد فاتورة متأخرة' : 'تذكير بموعد سداد فاتورة الاشتراك' }} — {{ $invoiceNumber }}
             </h1>
@@ -41,11 +46,12 @@
                 @endif
             </p>
             <div style="margin: 16px 0;">
-                <a href="{{ $paymentUrl }}" style="display: inline-block; background: #0f766e; color: #ffffff; text-decoration: none; font-weight: 700; padding: 11px 24px; border-radius: 10px; font-size: 14px;">
+                <a href="{{ $paymentUrl }}" style="display: inline-block; background: {{ $primaryColor }}; color: #ffffff; text-decoration: none; font-weight: 700; padding: 11px 24px; border-radius: 10px; font-size: 14px;">
                     Pay Invoice Now
                 </a>
             </div>
         </div>
+        @include('emails.partials.brand-footer', ['brand' => $brand])
     </div>
 </body>
 </html>

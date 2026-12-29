@@ -43,6 +43,7 @@
                 If you did not create an account, no further action is required.
             </p>
         </div>
+        @include('emails.partials.brand-footer')
     </div>
 </body>
 </html>

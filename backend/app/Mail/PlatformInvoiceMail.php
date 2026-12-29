@@ -2,6 +2,7 @@
 
 namespace App\Mail;
 
+use App\Services\Platform\PlatformCacheService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
@@ -45,8 +46,10 @@ class PlatformInvoiceMail extends Mailable implements ShouldQueue
 
     public function envelope(): Envelope
     {
+        $brand = app(PlatformCacheService::class)->getPublicBrandingPayload();
+
         return new Envelope(
-            subject: "فاتورة اشتراك المنصة {$this->invoiceNumber} | Platform Subscription Invoice {$this->invoiceNumber}",
+            subject: "فاتورة اشتراك {$brand['name_ar']} {$this->invoiceNumber} | {$brand['name_en']} Subscription Invoice {$this->invoiceNumber}",
         );
     }
 
@@ -54,6 +57,9 @@ class PlatformInvoiceMail extends Mailable implements ShouldQueue
     {
         return new Content(
             view: 'emails.platform-invoice',
+            with: [
+                'brand' => app(PlatformCacheService::class)->getPublicBrandingPayload(),
+            ],
         );
     }
 

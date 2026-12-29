@@ -1,13 +1,18 @@
+@php
+    $brand = $brand ?? app(\App\Services\Platform\PlatformCacheService::class)->getPublicBrandingPayload();
+    $primaryColor = $brand['primary_color'] ?? '#0F766E';
+@endphp
 <!DOCTYPE html>
 <html lang="ar">
 <head>
     <meta charset="UTF-8">
-    <title>{{ $invoiceNumber }}</title>
+    <title>{{ $invoiceNumber }} — {{ $brand['name_en'] ?? 'Accura Store' }}</title>
 </head>
 <body style="font-family: 'Segoe UI', Tahoma, Arial, sans-serif; background-color: #f8fafc; margin: 0; padding: 24px; color: #0f172a;">
     <div style="max-width: 660px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden;">
-        <div style="background: #0f766e; color: #ffffff; padding: 22px 26px;">
-            <h1 style="margin: 0; font-size: 18px;">فاتورة اشتراك المنصة | Platform Subscription Invoice — {{ $invoiceNumber }}</h1>
+        <div style="background: {{ $primaryColor }}; color: #ffffff; padding: 22px 26px;">
+            @include('emails.partials.brand-header', ['brand' => $brand])
+            <h1 style="margin: 0; font-size: 18px;">فاتورة اشتراك {{ $brand['name_ar'] ?? 'أكيورا ستور' }} | {{ $brand['name_en'] ?? 'Accura Store' }} Invoice — {{ $invoiceNumber }}</h1>
         </div>
 
         <div dir="rtl" style="padding: 24px 26px; border-bottom: 1px solid #e2e8f0; text-align: right;">
@@ -63,6 +68,7 @@
                 <p style="margin: 0; font-size: 13px; color: #475569;">{{ $notesEn }}</p>
             @endif
         </div>
+        @include('emails.partials.brand-footer', ['brand' => $brand])
     </div>
 </body>
 </html>

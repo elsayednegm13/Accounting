@@ -2,6 +2,7 @@
 
 namespace App\Mail;
 
+use App\Services\Platform\PlatformCacheService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
@@ -33,8 +34,10 @@ class OnboardingReadyMail extends Mailable implements ShouldQueue
 
     public function envelope(): Envelope
     {
+        $brand = app(PlatformCacheService::class)->getPublicBrandingPayload();
+
         return new Envelope(
-            subject: 'تم اعتماد الدفع — أكمل إنشاء حساب شركتك الآن | Payment Approved — Complete Your Setup',
+            subject: "تم اعتماد الدفع في {$brand['name_ar']} — أكمل إنشاء حساب منشأتك الآن | {$brand['name_en']} Payment Approved — Complete Your Setup",
         );
     }
 
@@ -42,6 +45,9 @@ class OnboardingReadyMail extends Mailable implements ShouldQueue
     {
         return new Content(
             view: 'emails.onboarding-ready',
+            with: [
+                'brand' => app(PlatformCacheService::class)->getPublicBrandingPayload(),
+            ],
         );
     }
 }

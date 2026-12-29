@@ -2,6 +2,7 @@ import { buildThemeCssVariables, calculateLineItem, toDecimal } from '@accountin
 import {
   DEFAULT_CHECKOUT_OPTIONS,
   DEFAULT_CMS_MEDIA,
+  DEFAULT_CMS_SEO,
   DEFAULT_CMS_VISIBILITY,
   DEFAULT_CONTACT_FORM_META,
   DEFAULT_PUBLIC_SITE_PAYLOAD,
@@ -19,6 +20,7 @@ import type {
   CreatedContactLead,
   CreatedWebsiteTicket,
   PublicCheckoutOptions,
+  PublicSeoConfig,
   PublicSitePayload,
   QuoteRequestSubmissionPayload,
   SlugAvailabilityResult,
@@ -52,7 +54,7 @@ export function getTenantBaseDomain(): string {
   return (
     process.env.NEXT_PUBLIC_TENANT_BASE_DOMAIN ||
     process.env.NEXT_PUBLIC_BASE_DOMAIN ||
-    'accounting.sa'
+    'store-accura.com'
   );
 }
 
@@ -80,7 +82,87 @@ export function resolveSiteMedia(site: PublicSitePayload): CmsMediaMap {
     sector_pharmacy: raw.sector_pharmacy ?? DEFAULT_CMS_MEDIA.sector_pharmacy,
     sector_fnb: raw.sector_fnb ?? DEFAULT_CMS_MEDIA.sector_fnb,
     sector_services: raw.sector_services ?? DEFAULT_CMS_MEDIA.sector_services,
+    og_image: raw.og_image ?? site.seo?.og_image_url ?? site.branding.og_image_url ?? DEFAULT_CMS_MEDIA.og_image,
   };
+}
+
+export function resolveSiteSeo(site: PublicSitePayload): PublicSeoConfig {
+  const raw = site.seo ?? {};
+  const legacyAr = site.cms?.seo?.ar ?? {};
+  const legacyEn = site.cms?.seo?.en ?? {};
+  const mediaOg = site.cms?.media?.og_image ?? site.branding?.og_image_url ?? site.branding?.meta?.og_image_url ?? null;
+
+  const canonicalCandidate =
+    (typeof raw.canonical_base_url === 'string' && raw.canonical_base_url.trim()) ||
+    (typeof site.branding?.meta?.website_url === 'string' && site.branding.meta.website_url.trim()) ||
+    DEFAULT_CMS_SEO.canonical_base_url;
+
+  return {
+    meta_title_ar:
+      (typeof raw.meta_title_ar === 'string' && raw.meta_title_ar.trim()) ||
+      (typeof legacyAr.title === 'string' && legacyAr.title.trim()) ||
+      `${site.branding.ar.platform_name || 'أكيورا ستور'} | ${site.branding.ar.tagline || DEFAULT_CMS_SEO.meta_title_ar}`,
+    meta_title_en:
+      (typeof raw.meta_title_en === 'string' && raw.meta_title_en.trim()) ||
+      (typeof legacyEn.title === 'string' && legacyEn.title.trim()) ||
+      `${site.branding.en.platform_name || 'Accura Store'} | ${site.branding.en.tagline || DEFAULT_CMS_SEO.meta_title_en}`,
+    meta_description_ar:
+      (typeof raw.meta_description_ar === 'string' && raw.meta_description_ar.trim()) ||
+      (typeof legacyAr.description === 'string' && legacyAr.description.trim()) ||
+      site.branding.ar.tagline ||
+      DEFAULT_CMS_SEO.meta_description_ar,
+    meta_description_en:
+      (typeof raw.meta_description_en === 'string' && raw.meta_description_en.trim()) ||
+      (typeof legacyEn.description === 'string' && legacyEn.description.trim()) ||
+      site.branding.en.tagline ||
+      DEFAULT_CMS_SEO.meta_description_en,
+    keywords_ar:
+      typeof raw.keywords_ar === 'string' ? raw.keywords_ar : DEFAULT_CMS_SEO.keywords_ar,
+    keywords_en:
+      typeof raw.keywords_en === 'string' ? raw.keywords_en : DEFAULT_CMS_SEO.keywords_en,
+    canonical_base_url: canonicalCandidate.replace(/\/+$/, ''),
+    og_image_url:
+      (typeof raw.og_image_url === 'string' && raw.og_image_url.trim()) || mediaOg || null,
+    twitter_handle:
+      typeof raw.twitter_handle === 'string' ? raw.twitter_handle.trim() : DEFAULT_CMS_SEO.twitter_handle,
+    google_site_verification:
+      typeof raw.google_site_verification === 'string' ? raw.google_site_verification.trim() : '',
+    robots_index: raw.robots_index !== false,
+  };
+}
+
+export function resolveCanonicalBaseUrl(site: PublicSitePayload): string {
+  const candidate = resolveSiteSeo(site).canonical_base_url;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.origin;
+    }
+  } catch {
+    // fall back to default
+  }
+  return DEFAULT_CMS_SEO.canonical_base_url;
+}
+
+export function resolveMetadataBase(site: PublicSitePayload): URL {
+  return new URL(resolveCanonicalBaseUrl(site));
+}
+
+export function resolveOgImageUrl(site: PublicSitePayload): string {
+  const seo = resolveSiteSeo(site);
+  if (seo.og_image_url) {
+    return seo.og_image_url;
+  }
+  return '/images/accura-og-banner.jpg';
+}
+
+export function toAbsoluteSiteUrl(urlOrPath: string, canonicalBaseUrl: string): string {
+  if (/^https?:\/\//i.test(urlOrPath)) {
+    return urlOrPath;
+  }
+  const base = canonicalBaseUrl.replace(/\/+$/, '');
+  const path = urlOrPath.startsWith('/') ? urlOrPath : `/${urlOrPath}`;
+  return `${base}${path}`;
 }
 
 export function resolveBrandLogo(site: PublicSitePayload, dark: boolean): string | null {
@@ -167,6 +249,23 @@ export function applySiteBrandingToDocument(
       document.head.appendChild(iconLink);
     }
     iconLink.href = faviconUrl;
+
+    let appleLink = document.head.querySelector<HTMLLinkElement>(
+      'link[data-cms-apple-icon="true"]'
+    );
+    if (!appleLink) {
+      appleLink = document.createElement('link');
+      appleLink.rel = 'apple-touch-icon';
+      appleLink.setAttribute('data-cms-apple-icon', 'true');
+      document.head.appendChild(appleLink);
+    }
+    appleLink.href = faviconUrl;
+  }
+
+  const seo = resolveSiteSeo(site);
+  const activeTitle = locale === 'ar' ? seo.meta_title_ar : seo.meta_title_en;
+  if (activeTitle) {
+    document.title = activeTitle;
   }
 }
 
@@ -230,6 +329,34 @@ export async function fetchPublicSite(): Promise<PublicSitePayload> {
       json.data.branding?.logo_light_url ?? mergedMeta.logo_light_url ?? mergedMeta.logo_url ?? null;
     const logoDarkUrl = json.data.branding?.logo_dark_url ?? mergedMeta.logo_dark_url ?? null;
     const faviconUrl = json.data.branding?.favicon_url ?? mergedMeta.favicon_url ?? null;
+    const ogImageUrl =
+      json.data.seo?.og_image_url ??
+      json.data.cms?.media?.og_image ??
+      json.data.branding?.og_image_url ??
+      mergedMeta.og_image_url ??
+      null;
+
+    const mergedSeo: PublicSeoConfig = {
+      ...DEFAULT_CMS_SEO,
+      ...(json.data.seo ?? {}),
+      meta_title_ar:
+        json.data.seo?.meta_title_ar ||
+        json.data.cms?.seo?.ar?.title ||
+        DEFAULT_CMS_SEO.meta_title_ar,
+      meta_title_en:
+        json.data.seo?.meta_title_en ||
+        json.data.cms?.seo?.en?.title ||
+        DEFAULT_CMS_SEO.meta_title_en,
+      meta_description_ar:
+        json.data.seo?.meta_description_ar ||
+        json.data.cms?.seo?.ar?.description ||
+        DEFAULT_CMS_SEO.meta_description_ar,
+      meta_description_en:
+        json.data.seo?.meta_description_en ||
+        json.data.cms?.seo?.en?.description ||
+        DEFAULT_CMS_SEO.meta_description_en,
+      og_image_url: ogImageUrl,
+    };
 
     return {
       branding: {
@@ -241,11 +368,14 @@ export async function fetchPublicSite(): Promise<PublicSitePayload> {
           logo_url: logoLightUrl,
           logo_dark_url: logoDarkUrl,
           favicon_url: faviconUrl,
+          og_image_url: ogImageUrl,
         },
         logo_light_url: logoLightUrl,
         logo_dark_url: logoDarkUrl,
         favicon_url: faviconUrl,
+        og_image_url: ogImageUrl,
       },
+      seo: mergedSeo,
       cms: {
         hero: {
           ar: { ...DEFAULT_PUBLIC_SITE_PAYLOAD.cms.hero.ar, ...(json.data.cms?.hero?.ar ?? {}) },
@@ -296,6 +426,7 @@ export async function fetchPublicSite(): Promise<PublicSitePayload> {
         media: {
           ...DEFAULT_CMS_MEDIA,
           ...(json.data.cms?.media ?? {}),
+          og_image: ogImageUrl,
         },
       },
       contact_form: incomingContact ?? DEFAULT_PUBLIC_SITE_PAYLOAD.contact_form,

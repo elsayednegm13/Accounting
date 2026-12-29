@@ -181,10 +181,11 @@ it('updates CMS and branding settings and invalidates /api/v1/public/site Redis 
     [, $saToken] = createSuperAdminAndToken();
     $headers = ['Authorization' => 'Bearer '.$saToken];
 
-    // Prime cache
+    // Prime cache (Accura Store defaults)
     $this->getJson('/api/v1/public/site')
         ->assertOk()
-        ->assertJsonPath('data.branding.ar.platform_name', 'Accounting');
+        ->assertJsonPath('data.branding.ar.platform_name', PlatformCacheService::DEFAULT_BRAND_NAME_AR)
+        ->assertJsonPath('data.branding.en.platform_name', PlatformCacheService::DEFAULT_BRAND_NAME_EN);
     expect(Cache::has(PlatformCacheService::PUBLIC_SITE_CACHE_KEY))->toBeTrue();
 
     // Update branding + hero CMS via Super Admin

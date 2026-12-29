@@ -2,6 +2,7 @@
 
 namespace App\Mail;
 
+use App\Services\Platform\PlatformCacheService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
@@ -32,12 +33,13 @@ class PlanChangeStatusMail extends Mailable implements ShouldQueue
 
     public function envelope(): Envelope
     {
+        $brand = app(PlatformCacheService::class)->getPublicBrandingPayload();
         $titleAr = $this->status === 'rejected'
-            ? "تحديث طلب تغيير الباقة {$this->requestNumber}"
-            : "تم اعتماد طلب تغيير الباقة {$this->requestNumber}";
+            ? "تحديث طلب تغيير الباقة {$this->requestNumber} ({$brand['name_ar']})"
+            : "تم اعتماد طلب تغيير الباقة {$this->requestNumber} ({$brand['name_ar']})";
         $titleEn = $this->status === 'rejected'
-            ? "Plan Change Request Update {$this->requestNumber}"
-            : "Plan Change Request Approved {$this->requestNumber}";
+            ? "Plan Change Request Update {$this->requestNumber} ({$brand['name_en']})"
+            : "Plan Change Request Approved {$this->requestNumber} ({$brand['name_en']})";
 
         return new Envelope(
             subject: "{$titleAr} | {$titleEn}",
@@ -48,6 +50,9 @@ class PlanChangeStatusMail extends Mailable implements ShouldQueue
     {
         return new Content(
             view: 'emails.plan-change-status',
+            with: [
+                'brand' => app(PlatformCacheService::class)->getPublicBrandingPayload(),
+            ],
         );
     }
 }

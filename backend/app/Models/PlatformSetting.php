@@ -18,6 +18,7 @@ class PlatformSetting extends Model
         'cms_faq',
         'cms_footer',
         'cms_seo',
+        'seo',
         'contact_form',
         'billing',
         'cms_layout',

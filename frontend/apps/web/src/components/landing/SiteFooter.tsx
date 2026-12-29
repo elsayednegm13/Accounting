@@ -18,17 +18,22 @@ export interface SiteFooterProps {
 
 export function SiteFooter({ site, locale, dark }: SiteFooterProps): React.JSX.Element {
   const isAr = locale === 'ar';
+  const [logoFailed, setLogoFailed] = React.useState(false);
   const branding = site.branding[locale];
   const footer = site.cms.footer[locale];
-  const logoUrl = resolveBrandLogo(site, dark);
+  const logoUrl = resolveBrandLogo(site, dark) || '/images/accura-logo.png';
   const visibility = resolveSiteVisibility(site);
+
+  React.useEffect(() => {
+    setLogoFailed(false);
+  }, [logoUrl]);
 
   return (
     <footer className="border-t border-edge-subtle bg-surface-card py-12">
       <div className="mx-auto grid max-w-7xl grid-cols-1 gap-8 px-4 text-start sm:px-6 md:grid-cols-3 lg:px-8">
         <div className="space-y-2.5">
           <div className="flex items-center gap-2.5">
-            {logoUrl ? (
+            {logoUrl && !logoFailed ? (
               <div
                 data-testid="site-footer-logo"
                 className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200/90 bg-white p-1 dark:border-white/15 dark:bg-slate-900"
@@ -36,6 +41,7 @@ export function SiteFooter({ site, locale, dark }: SiteFooterProps): React.JSX.E
                 <img
                   src={logoUrl}
                   alt={branding.platform_name}
+                  onError={() => setLogoFailed(true)}
                   className="h-full w-full object-contain"
                 />
               </div>
@@ -86,7 +92,7 @@ export function SiteFooter({ site, locale, dark }: SiteFooterProps): React.JSX.E
           </p>
           <p className="flex items-center gap-2">
             <Mail className="h-3.5 w-3.5 text-brand-primary" />
-            <span>{footer.email || 'sales@accounting.local'}</span>
+            <span>{footer.email || site.branding.meta?.support_email || 'support@store-accura.com'}</span>
           </p>
           <p className="flex items-center gap-2 tabular-nums">
             <Phone className="h-3.5 w-3.5 text-brand-primary" />

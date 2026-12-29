@@ -1,12 +1,16 @@
+@php
+    $brand = $brand ?? app(\App\Services\Platform\PlatformCacheService::class)->getPublicBrandingPayload();
+@endphp
 <!DOCTYPE html>
 <html lang="ar">
 <head>
     <meta charset="UTF-8">
-    <title>{{ $invoiceNumber }}</title>
+    <title>{{ $invoiceNumber }} — {{ $brand['name_en'] ?? 'Accura Store' }}</title>
 </head>
 <body style="font-family: 'Segoe UI', Tahoma, Arial, sans-serif; background-color: #f8fafc; margin: 0; padding: 24px; color: #0f172a;">
     <div style="max-width: 660px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden;">
         <div style="background: #047857; color: #ffffff; padding: 22px 26px;">
+            @include('emails.partials.brand-header', ['brand' => $brand])
             <h1 style="margin: 0; font-size: 18px;">تم استلام السداد وتفعيل اشتراككم بنجاح — {{ $invoiceNumber }}</h1>
         </div>
 
@@ -49,6 +53,7 @@
                 <p style="margin: 0; font-size: 14px;"><strong>Valid Until:</strong> {{ $subscriptionEndsAt }}</p>
             @endif
         </div>
+        @include('emails.partials.brand-footer', ['brand' => $brand])
     </div>
 </body>
 </html>

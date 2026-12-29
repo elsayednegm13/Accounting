@@ -1,6 +1,6 @@
 import * as React from 'react';
-import { Eye, FileText, Image as ImageIcon, LayoutGrid, Save } from 'lucide-react';
-import { isValidHexColor } from '@accounting/shared';
+import { Eye, FileText, Image as ImageIcon, LayoutGrid, Save, Search } from 'lucide-react';
+import { isValidHexColor, setCachedPlatformBranding } from '@accounting/shared';
 import {
   Button,
   notify,
@@ -17,6 +17,7 @@ import { BrandAndMediaTab } from './cms/BrandAndMediaTab';
 import { ContentEditorTab } from './cms/ContentEditorTab';
 import { LiveSitePreviewTab } from './cms/LiveSitePreviewTab';
 import { SectionVisibilityTab } from './cms/SectionVisibilityTab';
+import { SeoSettingsTab } from './cms/SeoSettingsTab';
 import {
   DEFAULT_CMS_VISIBILITY,
   type CmsBrandingDraft,
@@ -27,6 +28,7 @@ import {
   type CmsHeroDraft,
   type CmsMediaDraft,
   type CmsModuleItem,
+  type CmsSeoDraft,
   type CmsVisibilityKey,
   type CmsVisibilityMap,
 } from './cms/types';
@@ -48,26 +50,44 @@ export function CmsPage(): React.JSX.Element {
   const [slotErrors, setSlotErrors] = React.useState<Partial<Record<CmsMediaSlot, string | null>>>({});
 
   const [branding, setBranding] = React.useState<CmsBrandingDraft>({
-    name_ar: 'Accounting',
-    tagline_ar: '',
-    name_en: 'Accounting',
-    tagline_en: '',
+    name_ar: 'أكيورا ستور',
+    tagline_ar: 'منظومة المحاسبة والمخزون ونقاط البيع السحابية المتكاملة',
+    name_en: 'Accura Store',
+    tagline_en: 'Cloud Accounting, Inventory & POS Platform',
     primary_color: '#0F766E',
     accent_color: '#0284C7',
     radius: '0.75rem',
     vat_number: '310000000000003',
     cr_number: '',
+    website_url: 'https://store-accura.com',
+    support_email: 'support@store-accura.com',
     logo_light_url: null,
     logo_dark_url: null,
     favicon_url: null,
   });
 
   const [media, setMedia] = React.useState<CmsMediaDraft>({
+    og_image: null,
     hero_image: null,
     sector_retail: null,
     sector_pharmacy: null,
     sector_fnb: null,
     sector_services: null,
+  });
+
+  const [seo, setSeo] = React.useState<CmsSeoDraft>({
+    meta_title_ar: 'أكيورا ستور | منظومة المحاسبة والمخزون ونقاط البيع السحابية',
+    meta_title_en: 'Accura Store | Cloud Accounting, Inventory & POS Platform',
+    meta_description_ar:
+      'منظومة سحابية متكاملة لإدارة المبيعات والمخزون ونقاط البيع والمحاسبة والفوترة الإلكترونية للأنشطة التجارية في المملكة والخليج.',
+    meta_description_en:
+      'All-in-one cloud platform for retail sales, multi-branch inventory, point of sale, accounting, and e-invoicing built for Saudi Arabia and the GCC.',
+    keywords_ar: 'أكيورا ستور, برنامج محاسبة سحابي, نقاط بيع, كاشير, الفوترة الإلكترونية, إدارة المخزون, السعودية',
+    keywords_en: 'Accura Store, cloud accounting, point of sale, POS, inventory management, e-invoicing, Saudi Arabia, GCC',
+    canonical_base_url: 'https://store-accura.com',
+    twitter_handle: '',
+    google_site_verification: '',
+    robots_index: true,
   });
 
   const [visibility, setVisibility] = React.useState<CmsVisibilityMap>({ ...DEFAULT_CMS_VISIBILITY });
@@ -127,30 +147,75 @@ export function CmsPage(): React.JSX.Element {
       const bEn = { ...((previewBranding.en ?? {}) as Record<string, unknown>), ...(b?.value_en ?? {}) };
 
       const lightLogo = (bMeta.logo_light_url ?? bMeta.logo_url ?? null) as string | null;
-      setBranding({
-        name_ar: String(bAr.platform_name ?? 'Accounting'),
+      const nextBranding: CmsBrandingDraft = {
+        name_ar: String(bAr.platform_name ?? 'أكيورا ستور'),
         tagline_ar: String(bAr.tagline ?? ''),
-        name_en: String(bEn.platform_name ?? 'Accounting'),
+        name_en: String(bEn.platform_name ?? 'Accura Store'),
         tagline_en: String(bEn.tagline ?? ''),
         primary_color: String(bMeta.primary_color ?? '#0F766E'),
         accent_color: String(bMeta.accent_color ?? '#0284C7'),
         radius: String(bMeta.radius ?? '0.75rem'),
         vat_number: String(bMeta.vat_number ?? '310000000000003'),
         cr_number: String(bMeta.cr_number ?? ''),
+        website_url: String(bMeta.website_url ?? 'https://store-accura.com'),
+        support_email: String(bMeta.support_email ?? 'support@store-accura.com'),
         logo_light_url: lightLogo ? String(lightLogo) : null,
         logo_dark_url: bMeta.logo_dark_url ? String(bMeta.logo_dark_url) : null,
         favicon_url: bMeta.favicon_url ? String(bMeta.favicon_url) : null,
-      });
+      };
+      setBranding(nextBranding);
 
       const previewCms = (preview?.cms ?? {}) as Record<string, unknown>;
       const previewMedia = (previewCms.media ?? {}) as Record<string, unknown>;
       const mMeta = { ...previewMedia, ...(s.cms_media?.meta ?? {}) } as Record<string, unknown>;
       setMedia({
+        og_image: mMeta.og_image ? String(mMeta.og_image) : null,
         hero_image: mMeta.hero_image ? String(mMeta.hero_image) : null,
         sector_retail: mMeta.sector_retail ? String(mMeta.sector_retail) : null,
         sector_pharmacy: mMeta.sector_pharmacy ? String(mMeta.sector_pharmacy) : null,
         sector_fnb: mMeta.sector_fnb ? String(mMeta.sector_fnb) : null,
         sector_services: mMeta.sector_services ? String(mMeta.sector_services) : null,
+      });
+
+      const previewSeo = (preview?.seo ?? {}) as Record<string, unknown>;
+      const seoRow = s.seo;
+      const seoAr = (seoRow?.value_ar ?? {}) as Record<string, unknown>;
+      const seoEn = (seoRow?.value_en ?? {}) as Record<string, unknown>;
+      const seoMeta = (seoRow?.meta ?? {}) as Record<string, unknown>;
+      setSeo({
+        meta_title_ar: String(seoAr.meta_title ?? previewSeo.meta_title_ar ?? `${nextBranding.name_ar} | منظومة المحاسبة والمخزون ونقاط البيع السحابية`),
+        meta_title_en: String(seoEn.meta_title ?? previewSeo.meta_title_en ?? `${nextBranding.name_en} | Cloud Accounting, Inventory & POS Platform`),
+        meta_description_ar: String(seoAr.meta_description ?? previewSeo.meta_description_ar ?? ''),
+        meta_description_en: String(seoEn.meta_description ?? previewSeo.meta_description_en ?? ''),
+        keywords_ar: String(seoAr.keywords ?? previewSeo.keywords_ar ?? ''),
+        keywords_en: String(seoEn.keywords ?? previewSeo.keywords_en ?? ''),
+        canonical_base_url: String(seoMeta.canonical_base_url ?? previewSeo.canonical_base_url ?? nextBranding.website_url ?? 'https://store-accura.com'),
+        twitter_handle: String(seoMeta.twitter_handle ?? previewSeo.twitter_handle ?? ''),
+        google_site_verification: String(seoMeta.google_site_verification ?? previewSeo.google_site_verification ?? ''),
+        robots_index:
+          seoMeta.robots_index !== undefined
+            ? Boolean(seoMeta.robots_index)
+            : previewSeo.robots_index !== undefined
+              ? Boolean(previewSeo.robots_index)
+              : true,
+      });
+
+      // Keep Super Admin chrome, title & favicon synced with the live CMS values
+      setCachedPlatformBranding({
+        name_ar: nextBranding.name_ar,
+        name_en: nextBranding.name_en,
+        tagline_ar: nextBranding.tagline_ar,
+        tagline_en: nextBranding.tagline_en,
+        primary_color: nextBranding.primary_color,
+        secondary_color: nextBranding.accent_color,
+        accent_color: nextBranding.accent_color,
+        radius: nextBranding.radius,
+        logo_light_url: nextBranding.logo_light_url,
+        logo_dark_url: nextBranding.logo_dark_url,
+        favicon_url: nextBranding.favicon_url,
+        og_image_url: mMeta.og_image ? String(mMeta.og_image) : '/images/accura-og-banner.jpg',
+        website_url: nextBranding.website_url,
+        support_email: nextBranding.support_email,
       });
 
       const rawVis = {
@@ -334,14 +399,37 @@ export function CmsPage(): React.JSX.Element {
           value_en: { platform_name: branding.name_en, tagline: branding.tagline_en },
           meta: {
             primary_color: safePrimary,
+            secondary_color: safeAccent,
             accent_color: safeAccent,
             radius: branding.radius,
             vat_number: branding.vat_number.trim(),
             cr_number: branding.cr_number.trim(),
+            website_url: branding.website_url.trim() || 'https://store-accura.com',
+            support_email: branding.support_email.trim() || 'support@store-accura.com',
             logo_light_url: branding.logo_light_url,
             logo_url: branding.logo_light_url,
             logo_dark_url: branding.logo_dark_url,
             favicon_url: branding.favicon_url,
+          },
+        },
+        {
+          key: 'seo',
+          group: 'seo',
+          value_ar: {
+            meta_title: seo.meta_title_ar.trim(),
+            meta_description: seo.meta_description_ar.trim(),
+            keywords: seo.keywords_ar.trim(),
+          },
+          value_en: {
+            meta_title: seo.meta_title_en.trim(),
+            meta_description: seo.meta_description_en.trim(),
+            keywords: seo.keywords_en.trim(),
+          },
+          meta: {
+            canonical_base_url: seo.canonical_base_url.trim() || 'https://store-accura.com',
+            twitter_handle: seo.twitter_handle.trim(),
+            google_site_verification: seo.google_site_verification.trim(),
+            robots_index: seo.robots_index,
           },
         },
         {
@@ -508,6 +596,10 @@ export function CmsPage(): React.JSX.Element {
             <FileText className="me-1.5 h-4 w-4" />
             <span>{isAr ? 'المحتوى والنصوص' : 'Content & Copy'}</span>
           </TabsTrigger>
+          <TabsTrigger value="seo" data-testid="cms-tab-seo">
+            <Search className="me-1.5 h-4 w-4" />
+            <span>{isAr ? 'تحسين محركات البحث' : 'Search & SEO'}</span>
+          </TabsTrigger>
           <TabsTrigger value="preview" data-testid="cms-tab-preview">
             <Eye className="me-1.5 h-4 w-4" />
             <span>{isAr ? 'المعاينة الحية' : 'Live Preview'}</span>
@@ -558,6 +650,15 @@ export function CmsPage(): React.JSX.Element {
             onChangeFaqs={setFaqs}
             onChangeFooter={setFooter}
             onChangeContactConfig={setContactConfig}
+          />
+        </TabsContent>
+
+        <TabsContent value="seo">
+          <SeoSettingsTab
+            isAr={isAr}
+            seo={seo}
+            branding={branding}
+            onChangeSeo={setSeo}
           />
         </TabsContent>
 

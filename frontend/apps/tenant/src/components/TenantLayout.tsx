@@ -59,8 +59,10 @@ import {
   StyledSelect,
   cn,
   useAccountingUi,
+  usePlatformBranding,
 } from '@accounting/ui';
 import { useTenantAuth } from '../context/TenantAuthContext';
+import { API_BASE_URL } from '../lib/api';
 
 type NavGroupId = 'overview' | 'operations' | 'purchasing' | 'inventory' | 'accounting' | 'tools' | 'organization';
 
@@ -398,6 +400,9 @@ export function TenantLayout(): React.JSX.Element {
 
   const isAr = direction === 'rtl';
   const appLocale = normalizeAppLocale(direction);
+  const { branding: platformBranding } = usePlatformBranding({
+    apiBaseUrl: API_BASE_URL,
+  });
 
   const visibleNavItems = React.useMemo(
     () =>
@@ -577,6 +582,16 @@ export function TenantLayout(): React.JSX.Element {
         <LogOut className="h-3.5 w-3.5 shrink-0" />
         {!isCollapsed && <span>{isAr ? 'تسجيل الخروج' : 'Sign Out'}</span>}
       </button>
+      {!isCollapsed && (
+        <div
+          data-testid="tenant-sidebar-powered-by"
+          className="px-2 pt-1 text-center text-[10px] text-slate-500"
+        >
+          {isAr
+            ? `مدعوم من ${platformBranding.name_ar}`
+            : `Powered by ${platformBranding.name_en}`}
+        </div>
+      )}
     </div>
   );
 

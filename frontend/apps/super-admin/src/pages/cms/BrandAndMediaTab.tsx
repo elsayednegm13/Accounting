@@ -141,6 +141,37 @@ export function BrandAndMediaTab({
               />
             </FormField>
           </GridItem>
+
+          <GridItem colSpan={12} mdColSpan={6}>
+            <FormField
+              htmlFor="cms-website-url"
+              label={isAr ? 'رابط الموقع الرسمي' : 'Official Website URL'}
+            >
+              <Input
+                id="cms-website-url"
+                dir="ltr"
+                placeholder="https://store-accura.com"
+                value={branding.website_url}
+                onChange={(e) => onChangeBranding((p) => ({ ...p, website_url: e.target.value }))}
+              />
+            </FormField>
+          </GridItem>
+
+          <GridItem colSpan={12} mdColSpan={6}>
+            <FormField
+              htmlFor="cms-support-email"
+              label={isAr ? 'بريد الدعم الرسمي للمنصة' : 'Official Support Email'}
+            >
+              <Input
+                id="cms-support-email"
+                dir="ltr"
+                type="email"
+                placeholder="support@store-accura.com"
+                value={branding.support_email}
+                onChange={(e) => onChangeBranding((p) => ({ ...p, support_email: e.target.value }))}
+              />
+            </FormField>
+          </GridItem>
         </Grid>
 
         <div className="mt-4 flex items-center gap-2 rounded-xl border border-edge-subtle bg-surface-muted/60 px-3.5 py-2.5 text-xs text-ink-secondary">
@@ -324,25 +355,46 @@ export function BrandAndMediaTab({
         </Grid>
       </SectionCard>
 
-      {/* 4. Drag-and-Drop Hero & Sector Images Studio */}
+      {/* 4. Drag-and-Drop Hero, Social Share (OG), & Sector Images Studio */}
       <SectionCard
-        title={isAr ? 'صور الغلاف والقطاعات التجارية' : 'Hero Banner & Industry Showcase Visuals'}
+        title={isAr ? 'صورة المشاركة الاجتماعية وصور الغلاف والقطاعات' : 'Social Share Banner, Hero & Sector Visuals'}
         description={
           isAr
-            ? 'ارفع صوراً مخصّصة للغلاف الرئيسي ولكل قطاع تجاري، أو استعد الصورة الافتراضية بضغطة زر.'
-            : 'Upload bespoke imagery for the hero section and each business vertical, or restore defaults anytime.'
+            ? 'ارفع بانر المشاركة الاجتماعية (16:9 لواتساب وإكس ولينكدإن وجوجل) وصورة الغلاف الرئيسي وصور القطاعات الأربعة.'
+            : 'Upload a 16:9 social sharing banner plus bespoke imagery for the hero and business verticals.'
         }
         headerAction={
           <Badge variant="default">
             <span className="inline-flex items-center gap-1">
               <ImageIcon className="h-3.5 w-3.5" />
-              {isAr ? '5 مواضع بصرية' : '5 Visual Slots'}
+              {isAr ? '6 مواضع بصرية' : '6 Visual Slots'}
             </span>
           </Badge>
         }
       >
         <Grid cols={12} gap="md">
-          <GridItem colSpan={12}>
+          <GridItem colSpan={12} mdColSpan={6}>
+            <MediaDropzone
+              testId="dropzone-og_image"
+              locale={isAr ? 'ar' : 'en'}
+              label={isAr ? 'صورة المشاركة الاجتماعية (بانر 16:9)' : 'Social Share Banner (16:9 OG Image)'}
+              description={
+                isAr
+                  ? 'تظهر تلقائياً عند مشاركة رابط الموقع في واتساب وX ولينكدإن ونتائج محركات البحث (المقاس المثالي 1200×630).'
+                  : 'Displayed when sharing links on WhatsApp, X, LinkedIn, and search engines (recommended 1200×630).'
+              }
+              accept="image/png,image/jpeg,image/webp"
+              maxSizeMb={5}
+              previewAspect="wide"
+              valueUrl={media.og_image}
+              uploading={uploadingSlot === 'og_image'}
+              error={slotErrors.og_image ?? null}
+              onSelectFile={(file) => onUploadMedia('og_image', file)}
+              onRestoreDefault={() => onDeleteMedia('og_image')}
+            />
+          </GridItem>
+
+          <GridItem colSpan={12} mdColSpan={6}>
             <MediaDropzone
               testId="dropzone-hero_image"
               locale={isAr ? 'ar' : 'en'}

@@ -13,15 +13,34 @@ import {
   ShieldCheck,
   Sun,
 } from 'lucide-react';
-import { BrandMark, Button, Input, Label, notify, useAccountingUi } from '@accounting/ui';
+import { BrandMark, Button, Input, Label, notify, useAccountingUi, usePlatformBranding } from '@accounting/ui';
 import { useAuth } from '../context/AuthContext';
-import { ApiError } from '../lib/api';
+import { ApiError, getApiBaseUrl } from '../lib/api';
 
 export function LoginPage(): React.JSX.Element {
   const { login } = useAuth();
   const navigate = useNavigate();
   const { direction, toggleDirection, resolvedTheme, setThemeMode } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const { branding: platformBranding } = usePlatformBranding({
+    apiBaseUrl: getApiBaseUrl(),
+    title: isAr ? 'أكيورا ستور — تسجيل دخول المشرف العام' : 'Accura Store — Platform Admin Sign In',
+  });
+  const platformName = isAr ? platformBranding.name_ar : platformBranding.name_en;
+  const platformTagline = isAr ? platformBranding.tagline_ar : platformBranding.tagline_en;
+  const darkLogoUrl = platformBranding.logo_dark_url || platformBranding.logo_light_url;
+  const lightLogoUrl =
+    resolvedTheme === 'dark'
+      ? platformBranding.logo_dark_url || platformBranding.logo_light_url
+      : platformBranding.logo_light_url;
+
+  React.useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.title = isAr
+        ? `${platformBranding.name_ar} — تسجيل دخول المشرف العام`
+        : `${platformBranding.name_en} — Platform Admin Sign In`;
+    }
+  }, [isAr, platformBranding.name_ar, platformBranding.name_en]);
 
   const [email, setEmail] = React.useState(import.meta.env.DEV ? 'superadmin@accounting.local' : '');
   const [password, setPassword] = React.useState('');
@@ -113,13 +132,13 @@ export function LoginPage(): React.JSX.Element {
         />
 
         <div className="relative z-10 flex items-center gap-3.5">
-          <BrandMark variant="admin" size="xl" name={isAr ? 'بوابة إدارة المنصة' : 'Platform Admin'} />
+          <BrandMark variant="admin" size="xl" name={platformName} logoUrl={darkLogoUrl} />
           <div className="text-start">
             <p className="text-lg font-extrabold tracking-tight text-white">
-              {isAr ? 'بوابة إدارة المنصة' : 'Platform Command'}
+              {platformName}
             </p>
             <p className="text-xs text-sky-200/80">
-              {isAr ? 'الإدارة التجارية والمالية المركزية' : 'Central Commercial & Financial Control'}
+              {platformTagline}
             </p>
           </div>
         </div>
@@ -159,8 +178,8 @@ export function LoginPage(): React.JSX.Element {
 
         <p className="relative z-10 text-xs text-slate-400 text-start">
           {isAr
-            ? '© 2026 بوابة الإدارة المركزية — جميع العمليات مسجّلة بسجل تدقيق محمي'
-            : '© 2026 Platform Command — All actions are recorded in an immutable audit log'}
+            ? `© 2026 ${platformBranding.name_ar} — جميع العمليات مسجّلة بسجل تدقيق محمي`
+            : `© 2026 ${platformBranding.name_en} — All actions are recorded in an immutable audit log`}
         </p>
       </section>
 
@@ -168,9 +187,9 @@ export function LoginPage(): React.JSX.Element {
       <section className="flex flex-col justify-between px-5 py-6 sm:px-10 lg:col-span-6 lg:px-14">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 lg:hidden">
-            <BrandMark variant="admin" size="sm" name="Platform Admin" />
+            <BrandMark variant="admin" size="sm" name={platformName} logoUrl={lightLogoUrl} />
             <span className="text-sm font-extrabold text-ink-primary">
-              {isAr ? 'إدارة المنصة' : 'Platform Admin'}
+              {platformName}
             </span>
           </div>
           <div className="ms-auto flex items-center gap-2">
@@ -192,10 +211,10 @@ export function LoginPage(): React.JSX.Element {
         <div className="mx-auto my-auto w-full max-w-md py-10">
           <div className="rounded-3xl border border-slate-200/80 bg-[var(--ui-surface)] p-7 shadow-[var(--ui-shadow-card)] dark:border-slate-800 sm:p-8">
             <div className="mb-6 flex items-center gap-3 text-start">
-              <BrandMark variant="admin" size="lg" name={isAr ? 'المشرف العام' : 'Platform Admin'} />
+              <BrandMark variant="admin" size="lg" name={platformName} logoUrl={lightLogoUrl} />
               <div>
                 <h2 className="text-xl font-extrabold tracking-tight text-ink-primary">
-                  {isAr ? 'تسجيل دخول المشرف العام' : 'Platform Admin Sign In'}
+                  {isAr ? `إدارة ${platformBranding.name_ar}` : `${platformBranding.name_en} Admin Sign In`}
                 </h2>
                 <p className="text-xs text-ink-secondary">
                   {isAr

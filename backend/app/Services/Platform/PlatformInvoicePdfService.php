@@ -10,11 +10,13 @@ use chillerlan\QRCode\Common\EccLevel;
 use chillerlan\QRCode\Output\QRMarkupSVG;
 use chillerlan\QRCode\QRCode;
 use chillerlan\QRCode\QROptions;
+use Illuminate\Support\Facades\Storage;
 
 class PlatformInvoicePdfService
 {
     public function __construct(
         private readonly GotenbergPdfService $gotenbergPdf,
+        private readonly PlatformCacheService $cacheService,
     ) {}
 
     /**
@@ -24,16 +26,32 @@ class PlatformInvoicePdfService
     public function renderHtml(PlatformInvoice $invoice): string
     {
         $invoice->loadMissing(['tenant', 'plan', 'subscription']);
+        $brandingPayload = $this->cacheService->buildPublicBrandingPayload();
         $branding = PlatformSetting::query()->where('key', 'branding')->first();
         $footer = PlatformSetting::query()->where('key', 'cms_footer')->first();
+        $mediaRow = PlatformSetting::query()->where('key', 'cms_media')->first();
 
-        $platformNameAr = htmlspecialchars((string) data_get($branding?->value_ar, 'platform_name', 'منصة المحاسبة السحابية'), ENT_QUOTES, 'UTF-8');
-        $platformNameEn = htmlspecialchars((string) data_get($branding?->value_en, 'platform_name', 'Accounting Cloud Platform'), ENT_QUOTES, 'UTF-8');
-        $rawPrimaryColor = (string) data_get($branding?->meta, 'primary_color', '#0F766E');
-        $primaryColor = preg_match('/^#[0-9A-Fa-f]{6}$/', $rawPrimaryColor) === 1 ? $rawPrimaryColor : '#0F766E';
+        $platformNameAr = htmlspecialchars((string) $brandingPayload['name_ar'], ENT_QUOTES, 'UTF-8');
+        $platformNameEn = htmlspecialchars((string) $brandingPayload['name_en'], ENT_QUOTES, 'UTF-8');
+        $primaryColor = $brandingPayload['primary_color'];
         $platformVat = htmlspecialchars((string) data_get($branding?->meta, 'vat_number', '310000000000003'), ENT_QUOTES, 'UTF-8');
         $platformAddressAr = htmlspecialchars((string) data_get($footer?->value_ar, 'address', 'الرياض، المملكة العربية السعودية'), ENT_QUOTES, 'UTF-8');
-        $platformEmail = htmlspecialchars((string) data_get($footer?->value_ar, 'email', 'billing@accounting.local'), ENT_QUOTES, 'UTF-8');
+        $platformEmail = htmlspecialchars((string) $brandingPayload['support_email'], ENT_QUOTES, 'UTF-8');
+        $platformWebsite = htmlspecialchars((string) $brandingPayload['website_url'], ENT_QUOTES, 'UTF-8');
+
+        $logoImgHtml = '';
+        $logoStoragePath = data_get($mediaRow?->meta, 'storage_paths.logo_light');
+        if (is_string($logoStoragePath) && $logoStoragePath !== '' && Storage::disk('public')->exists($logoStoragePath)) {
+            $bytes = Storage::disk('public')->get($logoStoragePath);
+            $ext = strtolower(pathinfo($logoStoragePath, PATHINFO_EXTENSION));
+            $mime = match ($ext) {
+                'jpg', 'jpeg' => 'image/jpeg',
+                'webp' => 'image/webp',
+                default => 'image/png',
+            };
+            $dataUri = 'data:'.$mime.';base64,'.base64_encode($bytes);
+            $logoImgHtml = '<img src="'.$dataUri.'" alt="'.$platformNameEn.'" style="max-height:42px;max-width:140px;object-fit:contain;margin-bottom:6px;display:block;" />';
+        }
 
         $statusLabelAr = match ($invoice->status) {
             PlatformInvoice::STATUS_PAID => 'مدفوعة',
@@ -184,10 +202,11 @@ HTML;
 <body>
   <div class="header">
     <div>
+      {$logoImgHtml}
       <p class="brand-title">{$platformNameAr}</p>
       <p class="brand-sub">{$platformNameEn}</p>
       <p class="brand-sub">الرقم الضريبي / VAT No: {$platformVat}</p>
-      <p class="brand-sub">{$platformAddressAr} — {$platformEmail}</p>
+      <p class="brand-sub">{$platformAddressAr} — {$platformEmail} — {$platformWebsite}</p>
     </div>
     <div class="doc-title">
       <h1>فاتورة اشتراك ضريبية | Tax Invoice</h1>

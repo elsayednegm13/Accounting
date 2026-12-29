@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { getCachedPlatformBranding, subscribePlatformBranding } from '@accounting/shared';
 import { notify, useAccountingUi } from '@accounting/ui';
 import {
   clearTenantApiCache,
@@ -240,11 +241,26 @@ export function TenantAuthProvider({
       }
 
       if (typeof document !== 'undefined') {
-        document.title = `${data.tenant.name} — Accounting`;
+        const pb = getCachedPlatformBranding();
+        const isEnglish = data.user.locale === 'en';
+        const brandLabel = isEnglish ? pb.name_en : pb.name_ar;
+        document.title = `${data.tenant.name} — ${brandLabel}`;
       }
     },
     [setBrandTheme, setDirection]
   );
+
+  // Keep document.title synced if platform branding updates dynamically after bootstrap
+  React.useEffect(() => {
+    const unsubscribe = subscribePlatformBranding((pb) => {
+      if (typeof document === 'undefined' || !bootstrap) {
+        return;
+      }
+      const isEnglish = bootstrap.user.locale === 'en';
+      document.title = `${bootstrap.tenant.name} — ${isEnglish ? pb.name_en : pb.name_ar}`;
+    });
+    return unsubscribe;
+  }, [bootstrap]);
 
   // Sync branding immediately when initialBootstrap is injected (e.g. unit tests)
   React.useEffect(() => {

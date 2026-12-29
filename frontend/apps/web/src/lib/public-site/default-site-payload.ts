@@ -3,6 +3,7 @@ import type {
   CmsSectionVisibility,
   ContactFormConfigMeta,
   PublicCheckoutOptions,
+  PublicSeoConfig,
   PublicSitePayload,
 } from './types';
 
@@ -12,7 +13,7 @@ export const DEFAULT_CONTACT_FORM_META: Required<ContactFormConfigMeta> = {
   show_branches_field: true,
   show_employees_field: true,
   show_plan_selector: true,
-  notification_email: 'sales@accounting.local',
+  notification_email: 'support@store-accura.com',
 };
 
 export const DEFAULT_CMS_VISIBILITY: CmsSectionVisibility = {
@@ -34,35 +35,58 @@ export const DEFAULT_CMS_MEDIA: CmsMediaMap = {
   sector_pharmacy: null,
   sector_fnb: null,
   sector_services: null,
+  og_image: null,
+};
+
+export const DEFAULT_CMS_SEO: PublicSeoConfig = {
+  meta_title_ar: 'أكيورا ستور | منظومة المحاسبة والمخزون ونقاط البيع السحابية',
+  meta_title_en: 'Accura Store | Cloud Accounting, Inventory & POS Platform',
+  meta_description_ar:
+    'أكيورا ستور — منظومة سحابية متكاملة لإدارة المبيعات، المخزون متعدد الفروع، نقاط البيع، المحاسبة، والفوترة الإلكترونية المعتمدة في المملكة والخليج.',
+  meta_description_en:
+    'Accura Store — Unified cloud platform for sales, multi-branch inventory, point of sale, accounting, and GCC e-invoicing.',
+  keywords_ar:
+    'أكيورا ستور, نظام محاسبة سحابي, نقاط البيع, كاشير مطاعم, إدارة المخزون, الفوترة الإلكترونية, السعودية',
+  keywords_en:
+    'Accura Store, cloud accounting, point of sale, inventory management, e-invoicing, Saudi Arabia, GCC',
+  canonical_base_url: 'https://store-accura.com',
+  og_image_url: null,
+  twitter_handle: '@accurastore',
+  google_site_verification: '',
+  robots_index: true,
 };
 
 export const DEFAULT_PUBLIC_SITE_PAYLOAD: PublicSitePayload = {
   branding: {
     ar: {
-      platform_name: 'Accounting',
-      tagline:
-        'منظومة سحابية متكاملة لإدارة المبيعات والمخزون ونقاط البيع والمحاسبة والفوترة الإلكترونية للأنشطة التجارية في المملكة والخليج',
+      platform_name: 'أكيورا ستور',
+      tagline: 'منظومة المحاسبة والمخزون ونقاط البيع السحابية المتكاملة',
     },
     en: {
-      platform_name: 'Accounting',
-      tagline:
-        'Unified Cloud Platform for Retail Sales, Multi-Branch Inventory, Point of Sale, Accounting, and E-Invoicing in Saudi Arabia & GCC',
+      platform_name: 'Accura Store',
+      tagline: 'Cloud Accounting, Inventory & POS Platform',
     },
     meta: {
       primary_color: '#0F766E',
+      secondary_color: '#0284C7',
       accent_color: '#0284C7',
       logo_url: null,
       logo_light_url: null,
       logo_dark_url: null,
       favicon_url: null,
+      og_image_url: null,
       radius: '0.75rem',
       vat_number: '310000000000003',
       cr_number: '',
+      website_url: 'https://store-accura.com',
+      support_email: 'support@store-accura.com',
     },
     logo_light_url: null,
     logo_dark_url: null,
     favicon_url: null,
+    og_image_url: null,
   },
+  seo: { ...DEFAULT_CMS_SEO },
   cms: {
     hero: {
       ar: {
@@ -258,28 +282,26 @@ export const DEFAULT_PUBLIC_SITE_PAYLOAD: PublicSitePayload = {
     },
     footer: {
       ar: {
-        copyright: 'جميع الحقوق محفوظة © 2026 منظومة Accounting لإدارة الأعمال والمحاسبة ونقاط البيع.',
+        copyright: 'جميع الحقوق محفوظة © 2026 أكيورا ستور لإدارة الأعمال والمحاسبة ونقاط البيع.',
         address: 'الرياض، المملكة العربية السعودية',
-        email: 'sales@accounting.local',
+        email: 'support@store-accura.com',
         phone: '+966 11 000 0000',
       },
       en: {
-        copyright: '© 2026 Accounting Business, Inventory & Point of Sale Platform. All rights reserved.',
+        copyright: '© 2026 Accura Store. All rights reserved.',
         address: 'Riyadh, Kingdom of Saudi Arabia',
-        email: 'sales@accounting.local',
+        email: 'support@store-accura.com',
         phone: '+966 11 000 0000',
       },
     },
     seo: {
       ar: {
-        title: 'Accounting | منظومة المبيعات والمخزون ونقاط البيع والمحاسبة السحابية',
-        description:
-          'منظومة سحابية متكاملة لإدارة المبيعات والمخزون ونقاط البيع والمحاسبة والفوترة الإلكترونية للأنشطة التجارية في المملكة والخليج.',
+        title: DEFAULT_CMS_SEO.meta_title_ar,
+        description: DEFAULT_CMS_SEO.meta_description_ar,
       },
       en: {
-        title: 'Accounting | Unified Retail, Inventory, Point of Sale & Cloud Accounting',
-        description:
-          'All-in-one cloud platform for sales, multi-branch inventory, point of sale, accounting, and e-invoicing built for Saudi Arabia and the GCC.',
+        title: DEFAULT_CMS_SEO.meta_title_en,
+        description: DEFAULT_CMS_SEO.meta_description_en,
       },
     },
     visibility: { ...DEFAULT_CMS_VISIBILITY },
@@ -416,8 +438,8 @@ export const DEFAULT_CHECKOUT_OPTIONS: PublicCheckoutOptions = {
       public_config: {
         bank_name_ar: 'مصرف الراجحي',
         bank_name_en: 'Al Rajhi Bank',
-        account_name_ar: 'منصة المحاسبة السحابية',
-        account_name_en: 'Accounting Cloud Platform',
+        account_name_ar: 'منصة أكيورا ستور السحابية',
+        account_name_en: 'Accura Store Cloud Platform',
         iban: 'SA0380000000608010167519',
         account_number: '608010167519',
       },

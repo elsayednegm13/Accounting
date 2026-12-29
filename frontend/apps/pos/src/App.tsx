@@ -1,7 +1,8 @@
 import * as React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { AccountingUiProvider, ErrorBoundary } from '@accounting/ui';
+import { AccountingUiProvider, ErrorBoundary, useAccountingUi, usePlatformBranding } from '@accounting/ui';
 import { PosAuthProvider, usePosAuth } from './context/PosAuthContext';
+import { API_BASE_URL } from './lib/api';
 import { setPosToken } from './lib/tenant';
 
 const KdsPage = React.lazy(() => import('./pages/KdsPage').then((m) => ({ default: m.KdsPage })));
@@ -19,6 +20,16 @@ function RouteLoadingFallback(): React.JSX.Element {
 
 function RequirePosAuth({ children }: { children: React.ReactNode }): React.JSX.Element {
   const { bootstrap, authStatus } = usePosAuth();
+  const { direction } = useAccountingUi();
+  const isAr = direction === 'rtl';
+  const { branding } = usePlatformBranding({ apiBaseUrl: API_BASE_URL });
+
+  React.useEffect(() => {
+    if (typeof document !== 'undefined' && bootstrap) {
+      const brandLabel = isAr ? branding.name_ar : branding.name_en;
+      document.title = `${bootstrap.tenant.name} — ${brandLabel}`;
+    }
+  }, [bootstrap, isAr, branding.name_ar, branding.name_en]);
 
   if (authStatus === 'checking') {
     return (

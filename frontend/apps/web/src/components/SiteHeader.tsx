@@ -30,11 +30,16 @@ export function SiteHeader({
 }: SiteHeaderProps): React.JSX.Element {
   const isAr = locale === 'ar';
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
+  const [logoFailed, setLogoFailed] = React.useState(false);
   const branding = site.branding[locale];
-  const logoUrl = resolveBrandLogo(site, dark);
+  const logoUrl = resolveBrandLogo(site, dark) || '/images/accura-logo.png';
   const visibility = resolveSiteVisibility(site);
   const portalUrl = getTenantPortalBaseUrl();
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
+
+  React.useEffect(() => {
+    setLogoFailed(false);
+  }, [logoUrl]);
 
   const prefix = showSectionLinks ? '' : '/';
   const navItems = [
@@ -59,7 +64,7 @@ export function SiteHeader({
     <header className="glass-surface sticky top-0 z-40 border-b border-edge-subtle/80">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <Link href="/" className="flex min-w-0 items-center gap-2.5">
-          {logoUrl ? (
+          {logoUrl && !logoFailed ? (
             <div
               data-testid="site-header-logo"
               className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200/90 bg-white p-1 shadow-xs dark:border-white/15 dark:bg-slate-900"
@@ -67,6 +72,7 @@ export function SiteHeader({
               <img
                 src={logoUrl}
                 alt={branding.platform_name}
+                onError={() => setLogoFailed(true)}
                 className="h-full w-full object-contain"
               />
             </div>

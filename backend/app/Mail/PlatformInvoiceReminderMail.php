@@ -2,6 +2,7 @@
 
 namespace App\Mail;
 
+use App\Services\Platform\PlatformCacheService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
@@ -34,11 +35,12 @@ class PlatformInvoiceReminderMail extends Mailable implements ShouldQueue
 
     public function envelope(): Envelope
     {
+        $brand = app(PlatformCacheService::class)->getPublicBrandingPayload();
         $prefixAr = $this->isOverdue ? 'تذكير عاجل بسداد فاتورة متأخرة' : 'تذكير بسداد فاتورة اشتراك';
         $prefixEn = $this->isOverdue ? 'Overdue Invoice Reminder' : 'Subscription Payment Reminder';
 
         return new Envelope(
-            subject: "{$prefixAr} {$this->invoiceNumber} | {$prefixEn} {$this->invoiceNumber}",
+            subject: "{$prefixAr} {$this->invoiceNumber} ({$brand['name_ar']}) | {$prefixEn} {$this->invoiceNumber} ({$brand['name_en']})",
         );
     }
 
@@ -46,6 +48,9 @@ class PlatformInvoiceReminderMail extends Mailable implements ShouldQueue
     {
         return new Content(
             view: 'emails.platform-invoice-reminder',
+            with: [
+                'brand' => app(PlatformCacheService::class)->getPublicBrandingPayload(),
+            ],
         );
     }
 }

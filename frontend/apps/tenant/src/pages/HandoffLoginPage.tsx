@@ -1,13 +1,18 @@
 import * as React from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react';
-import { Button, Card, CardContent, CardHeader, CardTitle, notify, useAccountingUi } from '@accounting/ui';
+import { BrandMark, Button, Card, CardContent, CardHeader, CardTitle, notify, useAccountingUi, usePlatformBranding } from '@accounting/ui';
 import { useTenantAuth } from '../context/TenantAuthContext';
+import { API_BASE_URL } from '../lib/api';
 import { getActiveTenantSlug } from '../lib/tenant';
 
 export function HandoffLoginPage(): React.JSX.Element {
   const { direction } = useAccountingUi();
   const isAr = direction === 'rtl';
+  const { branding: platformBranding } = usePlatformBranding({
+    apiBaseUrl: API_BASE_URL,
+  });
+  const platformName = isAr ? platformBranding.name_ar : platformBranding.name_en;
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { loginWithHandoff } = useTenantAuth();
@@ -82,10 +87,14 @@ export function HandoffLoginPage(): React.JSX.Element {
           {status === 'loading' && (
             <p className="text-sm text-ink-secondary">
               {isAr
-                ? 'نُفعّل جلستك الآمنة ونجهّز لوحة التحكم وشجرة الحسابات الذكية الآن.'
-                : 'Activating your secure session and loading your dashboard.'}
+                ? `نُفعّل جلستك الآمنة في ${platformBranding.name_ar} ونجهّز لوحة التحكم وشجرة الحسابات الذكية الآن.`
+                : `Activating your secure ${platformBranding.name_en} session and loading your dashboard.`}
             </p>
           )}
+          <div className="flex items-center justify-center gap-2 pt-2 text-[11px] text-ink-muted">
+            <BrandMark size="sm" name={platformName} logoUrl={platformBranding.logo_light_url} />
+            <span>{isAr ? `مدعوم من ${platformBranding.name_ar}` : `Powered by ${platformBranding.name_en}`}</span>
+          </div>
           {status === 'error' && (
             <>
               <p className="text-sm text-rose-600">{errorMessage}</p>
