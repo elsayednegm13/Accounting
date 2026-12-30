@@ -27,7 +27,7 @@ api.store-accura.com, admin.store-accura.com, app.store-accura.com, pos.store-ac
 	}
 }
 
-*.store-accura.com {
+https:// {
 	tls {
 		on_demand
 	}
