@@ -39,6 +39,8 @@ class SendCampaignEmailJob implements ShouldQueue
         }
 
         try {
+            app(\App\Services\Platform\PlatformMailService::class)->applyRuntimeConfig();
+
             Mail::to($this->recipientEmail)->send(new PlatformCampaignMail(
                 subjectAr: $campaign->subject_ar,
                 subjectEn: $campaign->subject_en,

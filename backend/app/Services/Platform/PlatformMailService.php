@@ -149,8 +149,14 @@ class PlatformMailService
         Config::set('mail.from.address', $config->from_email);
 
         if ($config->driver === PlatformMailConfig::DRIVER_RESEND && ! empty($creds['resend_api_key'])) {
-            Config::set('services.resend.key', (string) $creds['resend_api_key']);
+            $apiKey = (string) $creds['resend_api_key'];
+            Config::set('services.resend.key', $apiKey);
+            Config::set('resend.api_key', $apiKey);
             Config::set('mail.default', 'resend');
+            app()->forgetInstance('resend');
+            app()->forgetInstance(\Resend\Client::class);
+            app()->forgetInstance(\Resend\Contracts\Client::class);
+            Mail::purge('resend');
         } elseif ($config->driver === PlatformMailConfig::DRIVER_SMTP) {
             if (! empty($creds['smtp_host'])) {
                 Config::set('mail.mailers.smtp.host', (string) $creds['smtp_host']);
@@ -165,8 +171,10 @@ class PlatformMailService
                 Config::set('mail.mailers.smtp.password', (string) $creds['smtp_password']);
             }
             Config::set('mail.default', 'smtp');
+            Mail::purge('smtp');
         } elseif ($config->driver === PlatformMailConfig::DRIVER_LOG) {
             Config::set('mail.default', 'log');
+            Mail::purge('log');
         }
 
         return $config->driver;
