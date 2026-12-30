@@ -166,3 +166,5 @@ temp/
 # ------------------------------------------------------------------------------
 scripts/.demo-pids.json
 scripts/logs/
+
+vps-audit-report.txt
