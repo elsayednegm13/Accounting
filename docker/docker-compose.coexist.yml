@@ -1,0 +1,418 @@
+name: accura-store
+
+# ==============================================================================
+# Accura Store (store-accura.com) — Isolated Hostinger Co-Existence Stack
+# Host Target: 191.45.2.5 (Ubuntu 24.04 LTS, 15 GB RAM) alongside /opt/store-message
+#
+# Isolation Guarantees:
+#   - ZERO host-published ports (`ports:` omitted on every service).
+#   - Dedicated `accura_*` containers, volumes, and internal bridge network.
+#   - ONLY `accura_gateway` attaches to `accura_edge` so existing `sm_caddy`
+#     forwards `store-accura.com` traffic with 0 seconds of downtime.
+# ==============================================================================
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+x-backend-env: &backend-internal-env
+  APP_ENV: production
+  APP_DEBUG: "false"
+  BASE_DOMAIN: ${BASE_DOMAIN:-store-accura.com}
+  TENANCY_BASE_DOMAIN: ${BASE_DOMAIN:-store-accura.com}
+  DB_CONNECTION: pgsql
+  DB_HOST: accura_postgres
+  DB_PORT: "5432"
+  DB_DATABASE: ${POSTGRES_DB:-accounting}
+  DB_USERNAME: ${DB_APP_USERNAME:-accounting_app}
+  DB_PASSWORD: ${DB_APP_PASSWORD}
+  DB_MIGRATOR_HOST: accura_postgres
+  DB_MIGRATOR_PORT: "5432"
+  DB_MIGRATOR_DATABASE: ${POSTGRES_DB:-accounting}
+  DB_MIGRATOR_USERNAME: ${POSTGRES_ADMIN_USER:-postgres}
+  DB_MIGRATOR_PASSWORD: ${POSTGRES_ADMIN_PASSWORD}
+  REDIS_HOST: accura_redis
+  REDIS_PORT: "6379"
+  REDIS_PASSWORD: ${REDIS_PASSWORD}
+  GOTENBERG_URL: http://accura_gotenberg:3000
+  REVERB_HOST: accura_reverb
+  REVERB_PORT: "8080"
+  REVERB_SCHEME: http
+  REVERB_APP_ID: ${REVERB_APP_ID}
+  REVERB_APP_KEY: ${REVERB_APP_KEY}
+  REVERB_APP_SECRET: ${REVERB_APP_SECRET}
+  CADDY_ASK_SECRET: ${CADDY_ASK_SECRET:-}
+  FRONTEND_WEB_URL: https://${BASE_DOMAIN:-store-accura.com}
+  TENANT_PORTAL_URL: https://app.${BASE_DOMAIN:-store-accura.com}
+
+services:
+  accura_postgres:
+    image: postgres:16-alpine
+    container_name: accura_postgres
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 3g
+    shm_size: 512m
+    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-accounting}
+      DB_APP_USERNAME: ${DB_APP_USERNAME:-accounting_app}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD}
+      TZ: UTC
+    volumes:
+      - accura_pgdata:/var/lib/postgresql/data
+      - ./postgres/postgresql.prod.conf:/etc/postgresql/postgresql.conf:ro
+      - ./postgres/init-prod.sh:/docker-entrypoint-initdb.d/01-init-prod.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_ADMIN_USER:-postgres} -d ${POSTGRES_DB:-accounting}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    networks:
+      - accura_internal
+
+  accura_redis:
+    image: redis:7-alpine
+    container_name: accura_redis
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 768m
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - "${REDIS_PASSWORD}"
+      - --maxmemory
+      - "512mb"
+      - --maxmemory-policy
+      - "noeviction"
+    volumes:
+      - accura_redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a ${REDIS_PASSWORD} ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - accura_internal
+
+  accura_gotenberg:
+    image: gotenberg/gotenberg:8
+    container_name: accura_gotenberg
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 1536m
+    command:
+      - "gotenberg"
+      - "--api-timeout=45s"
+      - "--chromium-restart-after=100"
+      - "--chromium-disable-javascript=true"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - accura_internal
+
+  accura_backend:
+    build:
+      context: ..
+      dockerfile: docker/backend/Dockerfile
+    image: accura-backend:latest
+    container_name: accura_backend
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 1536m
+    env_file:
+      - path: ../backend/.env
+        required: false
+    environment:
+      <<: *backend-internal-env
+    volumes:
+      - accura_private_storage:/var/www/html/storage/app/private
+      - accura_public_storage:/var/www/html/storage/app/public
+      - accura_backend_logs:/var/www/html/storage/logs
+    depends_on:
+      accura_postgres:
+        condition: service_healthy
+      accura_redis:
+        condition: service_healthy
+      accura_gotenberg:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/v1/health/live || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+    networks:
+      - accura_internal
+
+  accura_queue:
+    image: accura-backend:latest
+    container_name: accura_queue
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 1g
+    env_file:
+      - path: ../backend/.env
+        required: false
+    environment:
+      <<: *backend-internal-env
+    command:
+      - php
+      - artisan
+      - queue:work
+      - redis
+      - --queue=mail,default
+      - --sleep=2
+      - --tries=3
+      - --timeout=120
+      - --backoff=5,15,60
+      - --max-time=3600
+      - --memory=256
+    volumes:
+      - accura_private_storage:/var/www/html/storage/app/private
+      - accura_public_storage:/var/www/html/storage/app/public
+      - accura_backend_logs:/var/www/html/storage/logs
+    depends_on:
+      accura_backend:
+        condition: service_healthy
+      accura_redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f 'artisan queue:work' >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - accura_internal
+
+  accura_scheduler:
+    image: accura-backend:latest
+    container_name: accura_scheduler
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 256m
+    env_file:
+      - path: ../backend/.env
+        required: false
+    environment:
+      <<: *backend-internal-env
+    command:
+      - php
+      - artisan
+      - schedule:work
+    volumes:
+      - accura_private_storage:/var/www/html/storage/app/private
+      - accura_public_storage:/var/www/html/storage/app/public
+      - accura_backend_logs:/var/www/html/storage/logs
+    depends_on:
+      accura_backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f 'artisan schedule:work' >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - accura_internal
+
+  accura_reverb:
+    image: accura-backend:latest
+    container_name: accura_reverb
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 512m
+    env_file:
+      - path: ../backend/.env
+        required: false
+    environment:
+      <<: *backend-internal-env
+    command:
+      - php
+      - artisan
+      - reverb:start
+      - --host=0.0.0.0
+      - --port=8080
+    depends_on:
+      accura_backend:
+        condition: service_healthy
+      accura_redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f 'artisan reverb:start' >/dev/null || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+    networks:
+      - accura_internal
+
+  accura_web:
+    build:
+      context: ..
+      dockerfile: docker/frontend/Dockerfile.web
+      args:
+        NEXT_PUBLIC_API_BASE_URL: https://api.${BASE_DOMAIN:-store-accura.com}/api/v1
+        NEXT_PUBLIC_BASE_DOMAIN: ${BASE_DOMAIN:-store-accura.com}
+        NEXT_PUBLIC_TENANT_BASE_DOMAIN: ${BASE_DOMAIN:-store-accura.com}
+        NEXT_PUBLIC_SUPER_ADMIN_URL: https://admin.${BASE_DOMAIN:-store-accura.com}
+        NEXT_PUBLIC_TENANT_PORTAL_TEMPLATE: https://{slug}.${BASE_DOMAIN:-store-accura.com}
+        NEXT_PUBLIC_TENANT_PORTAL_URL: https://app.${BASE_DOMAIN:-store-accura.com}
+    image: accura-web:latest
+    container_name: accura_web
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 768m
+    environment:
+      NODE_ENV: production
+      API_INTERNAL_BASE_URL: http://accura_backend:8000/api/v1
+      NEXT_PUBLIC_API_BASE_URL: https://api.${BASE_DOMAIN:-store-accura.com}/api/v1
+      NEXT_PUBLIC_BASE_DOMAIN: ${BASE_DOMAIN:-store-accura.com}
+      NEXT_PUBLIC_TENANT_BASE_DOMAIN: ${BASE_DOMAIN:-store-accura.com}
+      NEXT_PUBLIC_TENANT_PORTAL_URL: https://app.${BASE_DOMAIN:-store-accura.com}
+    depends_on:
+      accura_backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/ >/dev/null || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+    networks:
+      - accura_internal
+
+  accura_super_admin:
+    build:
+      context: ..
+      dockerfile: docker/frontend/Dockerfile.spa
+      args:
+        APP_NAME: super-admin
+        VITE_API_BASE_URL: https://api.${BASE_DOMAIN:-store-accura.com}/api/v1
+        VITE_BASE_DOMAIN: ${BASE_DOMAIN:-store-accura.com}
+        VITE_BASE_PATH: /
+    image: accura-super-admin:latest
+    container_name: accura_super_admin
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:80/healthz || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+    networks:
+      - accura_internal
+
+  accura_tenant:
+    build:
+      context: ..
+      dockerfile: docker/frontend/Dockerfile.spa
+      args:
+        APP_NAME: tenant
+        VITE_API_BASE_URL: /
+        VITE_BASE_DOMAIN: ${BASE_DOMAIN:-store-accura.com}
+        VITE_BASE_PATH: /
+        VITE_POS_APP_URL: https://pos.${BASE_DOMAIN:-store-accura.com}
+        VITE_REVERB_APP_KEY: ${REVERB_APP_KEY}
+        VITE_REVERB_HOST: ws.${BASE_DOMAIN:-store-accura.com}
+        VITE_REVERB_PORT: "443"
+        VITE_REVERB_SCHEME: https
+    image: accura-tenant:latest
+    container_name: accura_tenant
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:80/healthz || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+    networks:
+      - accura_internal
+
+  accura_pos:
+    build:
+      context: ..
+      dockerfile: docker/frontend/Dockerfile.spa
+      args:
+        APP_NAME: pos
+        VITE_API_BASE_URL: /
+        VITE_BASE_DOMAIN: ${BASE_DOMAIN:-store-accura.com}
+        VITE_TENANT_BASE_DOMAIN: ${BASE_DOMAIN:-store-accura.com}
+        VITE_BASE_PATH: /
+        VITE_REVERB_APP_KEY: ${REVERB_APP_KEY}
+        VITE_REVERB_HOST: ws.${BASE_DOMAIN:-store-accura.com}
+        VITE_REVERB_PORT: "443"
+        VITE_REVERB_SCHEME: https
+    image: accura-pos:latest
+    container_name: accura_pos
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:80/healthz || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+    networks:
+      - accura_internal
+
+  accura_gateway:
+    image: caddy:2-alpine
+    container_name: accura_gateway
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 256m
+    environment:
+      BASE_DOMAIN: ${BASE_DOMAIN:-store-accura.com}
+      CADDY_ASK_SECRET: ${CADDY_ASK_SECRET:-}
+    volumes:
+      - ./caddy/Caddyfile.accura-gateway:/etc/caddy/Caddyfile:ro
+    depends_on:
+      accura_backend:
+        condition: service_healthy
+      accura_web:
+        condition: service_healthy
+      accura_super_admin:
+        condition: service_healthy
+      accura_tenant:
+        condition: service_healthy
+      accura_pos:
+        condition: service_healthy
+      accura_reverb:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/gateway-healthz >/dev/null 2>&1 || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - accura_edge
+      - accura_internal
+
+volumes:
+  accura_pgdata:
+  accura_redis_data:
+  accura_private_storage:
+  accura_public_storage:
+  accura_backend_logs:
+
+networks:
+  accura_internal:
+    name: accura_internal
+    driver: bridge
+  accura_edge:
+    name: accura_edge
+    driver: bridge

@@ -8,13 +8,13 @@ return [
     |--------------------------------------------------------------------------
     */
 
-    'base_domain' => env('TENANCY_BASE_DOMAIN', 'localhost'),
+    'base_domain' => env('TENANCY_BASE_DOMAIN', env('BASE_DOMAIN', 'localhost')),
 
     'central_domains' => array_values(array_filter(array_map(
         static fn (string $domain): string => strtolower(trim($domain)),
         explode(',', (string) env(
             'TENANCY_CENTRAL_DOMAINS',
-            'localhost,127.0.0.1,api.localhost,superadmin.localhost,domain.com,www.domain.com,api.domain.com,superadmin.domain.com'
+            'localhost,127.0.0.1,api.localhost,superadmin.localhost,admin.localhost,app.localhost,pos.localhost,store-accura.com,www.store-accura.com,api.store-accura.com,admin.store-accura.com,superadmin.store-accura.com,app.store-accura.com,pos.store-accura.com,ws.store-accura.com'
         ))
     ))),
 

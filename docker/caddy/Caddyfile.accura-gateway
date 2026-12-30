@@ -1,0 +1,124 @@
+# ==============================================================================
+# Accura Store — Internal Edge Gateway (`accura_gateway`)
+# Listens ONLY on internal port :80 (TLS is terminated by host `sm_caddy`).
+# Note: `accura_backend` (Nginx + PHP 8.4-FPM) listens on port 8000 internally.
+# ==============================================================================
+{
+	auto_https off
+}
+
+# 0. Internal Health Probe & On-Demand TLS Ask Bridge (called ONLY by sm_caddy on accura_edge)
+http://accura_gateway:80, http://127.0.0.1:80, http://localhost:80 {
+	handle /gateway-healthz {
+		respond "ok" 200
+	}
+
+	handle /internal/caddy/ask {
+		rewrite * /api/v1/internal/caddy/ask
+		reverse_proxy accura_backend:8000 {
+			header_up X-Caddy-Ask-Secret {$CADDY_ASK_SECRET}
+		}
+	}
+
+	handle {
+		respond 404
+	}
+}
+
+# 1. Public Marketing Website & Next.js 15 SEO SSR
+http://store-accura.com {
+	encode zstd gzip
+	reverse_proxy accura_web:3000
+}
+
+# 2. Central Laravel 12 API (blocks /api/v1/internal/* from public requests)
+http://api.store-accura.com {
+	encode zstd gzip
+
+	@internal path /api/v1/internal/*
+	respond @internal 404
+
+	reverse_proxy accura_backend:8000
+}
+
+# 3. Platform Super Admin Portal
+http://admin.store-accura.com, http://superadmin.store-accura.com {
+	encode zstd gzip
+	reverse_proxy accura_super_admin:80
+}
+
+# 4. Unified Tenant Accounting Portal (`app.store-accura.com`)
+http://app.store-accura.com {
+	encode zstd gzip
+
+	@internal path /api/v1/internal/*
+	respond @internal 404
+
+	@api path /api/* /broadcasting/*
+	handle @api {
+		reverse_proxy accura_backend:8000
+	}
+
+	@ws path /app/* /apps/*
+	handle @ws {
+		reverse_proxy accura_reverb:8080
+	}
+
+	handle {
+		reverse_proxy accura_tenant:80
+	}
+}
+
+# 5. Standalone Offline-First Dual POS PWA (`pos.store-accura.com`)
+http://pos.store-accura.com {
+	encode zstd gzip
+
+	@internal path /api/v1/internal/*
+	respond @internal 404
+
+	@api path /api/* /broadcasting/*
+	handle @api {
+		reverse_proxy accura_backend:8000
+	}
+
+	@ws path /app/* /apps/*
+	handle @ws {
+		reverse_proxy accura_reverb:8080
+	}
+
+	handle {
+		reverse_proxy accura_pos:80
+	}
+}
+
+# 6. Laravel Reverb WebSockets (`ws.store-accura.com`)
+http://ws.store-accura.com {
+	reverse_proxy accura_reverb:8080
+}
+
+# 7. Tenant Subdomains (`*.store-accura.com`) & Verified Tenant Custom Domains
+http://*.store-accura.com, :80 {
+	encode zstd gzip
+
+	@internal path /api/v1/internal/*
+	respond @internal 404
+
+	@api path /api/* /broadcasting/*
+	handle @api {
+		reverse_proxy accura_backend:8000
+	}
+
+	@ws path /app/* /apps/*
+	handle @ws {
+		reverse_proxy accura_reverb:8080
+	}
+
+	@pos_redirect path /pos /pos/*
+	handle @pos_redirect {
+		redir https://pos.store-accura.com/ 302
+	}
+
+	handle {
+		reverse_proxy accura_tenant:80
+	}
+}

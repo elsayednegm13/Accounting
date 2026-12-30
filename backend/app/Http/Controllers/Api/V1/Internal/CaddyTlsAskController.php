@@ -14,8 +14,9 @@ class CaddyTlsAskController extends Controller
 
     /**
      * Internal verification endpoint for Caddy On-Demand TLS (`on_demand_tls { ask ... }`).
-     * Returns HTTP 200 ONLY for explicitly authorized platform domains, active tenant subdomains,
-     * or verified tenant custom domains; returns HTTP 404 for everything else to protect ACME quota.
+     * Returns HTTP 200 ONLY for explicitly authorized platform domains, active/trial/readonly/suspended
+     * tenant subdomains, or verified tenant custom domains; returns HTTP 404 for everything else
+     * to protect ACME certificate quota.
      */
     public function __invoke(Request $request): Response
     {
@@ -34,27 +35,75 @@ class CaddyTlsAskController extends Controller
             return response('Domain not allowed', 404, ['Content-Type' => 'text/plain; charset=UTF-8']);
         }
 
-        $baseDomain = strtolower(trim((string) config('tenancy.base_domain', 'localhost')));
-        $centralAllowList = array_unique(array_merge(
-            array_map('strtolower', (array) config('tenancy.central_domains', [])),
-            [
+        $appBaseDomain = strtolower(trim((string) config('app.base_domain', '')));
+        $tenancyBase = strtolower(trim((string) config('tenancy.base_domain', '')));
+        $configuredCentral = array_values(array_filter(array_map(
+            static fn (string $entry): string => strtolower(trim($entry)),
+            (array) config('tenancy.central_domains', [])
+        )));
+
+        $baseDomain = ($tenancyBase !== '' && $tenancyBase !== 'localhost')
+            ? $tenancyBase
+            : ($appBaseDomain !== '' ? $appBaseDomain : 'localhost');
+
+        // Always authorize the full platform suite for config('app.base_domain') (e.g. store-accura.com)
+        $appPlatformDomains = ($appBaseDomain !== '' && $appBaseDomain !== 'localhost')
+            ? [
+                $appBaseDomain,
+                "www.{$appBaseDomain}",
+                "api.{$appBaseDomain}",
+                "admin.{$appBaseDomain}",
+                "superadmin.{$appBaseDomain}",
+                "app.{$appBaseDomain}",
+                "pos.{$appBaseDomain}",
+                "ws.{$appBaseDomain}",
+            ]
+            : [];
+
+        // Respect explicitly narrowed central_domains lists when tenancy.base_domain is overridden
+        $tenancyFallbackDomains = in_array($baseDomain, $configuredCentral, true)
+            ? [
                 $baseDomain,
                 "www.{$baseDomain}",
                 "superadmin.{$baseDomain}",
                 "api.{$baseDomain}",
                 "ws.{$baseDomain}",
             ]
-        ));
+            : [
+                $baseDomain,
+                "www.{$baseDomain}",
+                "api.{$baseDomain}",
+                "admin.{$baseDomain}",
+                "superadmin.{$baseDomain}",
+                "app.{$baseDomain}",
+                "pos.{$baseDomain}",
+                "ws.{$baseDomain}",
+            ];
+
+        $centralAllowList = array_values(array_unique(array_merge(
+            $configuredCentral,
+            $appPlatformDomains,
+            $tenancyFallbackDomains
+        )));
 
         if (in_array($domain, $centralAllowList, true)) {
             return response('OK', 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
         }
 
-        $cacheKey = "caddy:ask:{$domain}";
-        $allowed = Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, function () use ($domain, $baseDomain): bool {
-            // 1. Check `{slug}.{baseDomain}` single-label subdomain
-            $suffix = ".{$baseDomain}";
-            if ($baseDomain !== '' && str_ends_with($domain, $suffix)) {
+        $candidateBaseDomains = array_values(array_unique(array_filter(
+            [$baseDomain, $appBaseDomain],
+            static fn (string $d): bool => $d !== '' && $d !== 'localhost'
+        )));
+
+        $cacheKey = 'caddy:ask:'.implode('|', $candidateBaseDomains).":{$domain}";
+        $allowed = Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, function () use ($domain, $candidateBaseDomains): bool {
+            // 1. Check `{slug}.{baseDomain}` single-label subdomain against authorized base domain(s)
+            foreach ($candidateBaseDomains as $candidateBase) {
+                $suffix = ".{$candidateBase}";
+                if (! str_ends_with($domain, $suffix)) {
+                    continue;
+                }
+
                 $slug = substr($domain, 0, -strlen($suffix));
 
                 // Reject nested multi-label subdomains or malformed slugs

@@ -1,0 +1,43 @@
+# >>> ACCURA_STORE_START >>>
+www.store-accura.com {
+	import security_headers
+	redir https://store-accura.com{uri} permanent
+}
+
+store-accura.com {
+	import security_headers
+	request_body {
+		max_size 25MB
+	}
+	reverse_proxy accura_gateway:80 {
+		header_up Host {host}
+		header_up X-Forwarded-Proto https
+	}
+}
+
+api.store-accura.com, admin.store-accura.com, app.store-accura.com, pos.store-accura.com, ws.store-accura.com {
+	import security_headers
+	header X-Robots-Tag "noindex, nofollow"
+	request_body {
+		max_size 25MB
+	}
+	reverse_proxy accura_gateway:80 {
+		header_up Host {host}
+		header_up X-Forwarded-Proto https
+	}
+}
+
+*.store-accura.com {
+	tls {
+		on_demand
+	}
+	import security_headers
+	request_body {
+		max_size 25MB
+	}
+	reverse_proxy accura_gateway:80 {
+		header_up Host {host}
+		header_up X-Forwarded-Proto https
+	}
+}
+# <<< ACCURA_STORE_END <<<

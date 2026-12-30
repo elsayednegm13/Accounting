@@ -54,6 +54,8 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
+    'base_domain' => env('BASE_DOMAIN', env('TENANCY_BASE_DOMAIN', 'store-accura.com')),
+
     'web_url' => env('FRONTEND_WEB_URL', 'http://localhost:3000'),
 
     'tenant_portal_url' => env('TENANT_PORTAL_URL', env('FRONTEND_TENANT_URL', 'http://localhost:5175')),
